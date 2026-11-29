@@ -301,7 +301,7 @@ th{white-space:nowrap}
   <button data-tab="venue" role="tab">会場・<br>ルール</button>
 </nav>
 <script>
-var VERSION = '11/28-1';
+var VERSION = '11/29-1';
 var SHEET_ID = atob('VWF0TGs1MlVuZ1FVMHp6ek5hNFdReHJ3UlNqWG1lZ0E3UmtLVHhOMVVyNjE=').split('').reverse().join('');
 var AUTO_SEC = 60;
 var store = {
@@ -497,11 +497,12 @@ function buildTag(g){
       var ms = [], last = null;
       (G || []).forEach(function(row){
         var lab = z(row[c0 + 5]); if (lab.indexOf(side) !== 0) return;
-        var no = n(row[c0]), nm = v(row[c0 + 1]), court = n(row[c0 + 6]);
+        var no = n(row[c0]), nm = v(row[c0 + 1]), court = n(z(row[c0 + 6]).replace(/^コート\s*/, ''));
         if (no != null && names[no]) nm = names[no];
         var tm = { name: nm, no: no, res: v(row[c0 + 2]) };
-        if (last && last.court === String(court) && last.teams.length < 2) last.teams.push(tm);
-        else { last = { court: String(court), cs: court != null ? [court] : [], teams: [tm] }; ms.push(last); }
+        var cs = court != null ? [court] : [];
+        if (last && last.court === courtText(cs) && last.teams.length < 2) last.teams.push(tm);
+        else { last = { court: courtText(cs), cs: cs, teams: [tm] }; ms.push(last); }
       });
       ms.forEach(function(m){ decide(m, /^1位|勝/, /^2位|負/); m.side = side; });
       return { k: 't' + (i + 1), side: side, label: side + ' ' + RN[i], matches: ms };
