@@ -5,7 +5,7 @@
 #saveHint:not(:empty){display:block;text-align:left;background:#e5f1ed;color:#153d34;border-radius:7px;padding:10px 14px;font-size:1rem;white-space:pre-line}#saveHint:empty{display:none}</style>
 <header><p>11月23日 ・ 第4回モルック玉野大会</p><h1>玉野大会フォトアルバム</h1>写真をタップすると、大きく見て保存できます。</header>
 <main><div class="bar"><strong id="count"></strong><a href="https://drive.google.com/drive/folders/10pvMxBXIUYV7KDtT1-geC0qb3E8Je7kE">Google ドライブで見る</a></div><section class="grid" aria-label="大会写真" id="grid"></section><nav aria-label="写真一覧のページ"><button id="back">前のページ</button><strong aria-live="polite" id="pages"></strong><button id="next">次のページ</button></nav></main>
-<dialog id="viewer" aria-label="写真の拡大表示"><div class="bar"><strong aria-live="polite" id="number"></strong><button id="closeView">閉じる</button></div><div class="frame" id="frame"><img id="large" alt=""></div><nav aria-label="拡大する写真"><button id="prevPhoto">前の写真</button><button id="nextPhoto">次の写真</button></nav><button class="save" id="save">元の画質で保存する</button><small role="status" id="saveHint"></small><small><a id="original" target="_blank" rel="noopener">Google ドライブで写真を開く</a></small></dialog>
+<dialog id="viewer" aria-label="写真の拡大表示"><div class="bar"><strong aria-live="polite" id="number"></strong><button id="closeView">閉じる</button></div><div class="frame" id="frame"><img id="large" alt=""></div><nav aria-label="拡大する写真"><button id="prevPhoto">前の写真</button><button id="nextPhoto">次の写真</button></nav><a class="save" id="save">原寸の写真を開いて保存</a><small id="saveHint">iPhoneでは、開いた写真を長押しして「“写真”に保存」を選びます。保存後は「写真」→「コレクション」→「最近保存した項目」で確認できます。</small><small><a id="original" target="_blank" rel="noopener">Google ドライブで写真を開く</a></small></dialog>
 <script>
 const photos = [
 "1OnH2PoViEIfudXKO62TPmoG23U2by9Yn",
@@ -388,84 +388,14 @@ function showPage(index) {
   el('back').disabled = page === 0;
   el('next').disabled = page === pageCount-1;
 }
-let sourceRequest;
-let originalImage;
-let originalURL;
-const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-function resetSave() {
-  sourceRequest?.abort();
-  sourceRequest = null;
-  if (originalURL) URL.revokeObjectURL(originalURL);
-  originalURL = null;
-  originalImage = null;
-  el('save').disabled = false;
-  el('save').textContent = '元の画質で保存する';
-  el('saveHint').textContent = '';
-}
-function downloadFile() {
-  const link = document.createElement('a');
-  link.href = originalURL;
-  link.download = originalImage.name;
-  viewer.append(link);
-  link.click();
-  link.remove();
-}
-function canSharePhoto() {
-  return appleMobile && navigator.canShare?.({files:[originalImage]});
-}
-const savedLocation = '保存した写真は「写真」→「コレクション」→「最近保存した項目」で確認できます。';
-el('save').onclick = async () => {
-  if (originalImage) {
-    if (canSharePhoto()) {
-      const sharedPhoto = originalImage;
-      try {
-        await navigator.share({files:[sharedPhoto]});
-        if (originalImage === sharedPhoto) el('saveHint').textContent = savedLocation;
-      }
-      catch (error) {
-        if (error.name !== 'AbortError') el('saveHint').textContent = '上の原寸写真を長押しして「写真に保存」を選んでください。';
-      }
-    } else {
-      downloadFile();
-      el('saveHint').textContent = 'ダウンロードを開始しました。ブラウザのダウンロード一覧で進み具合を確認できます。';
-    }
-    return;
-  }
-  const request = new AbortController();
-  sourceRequest = request;
-  el('save').disabled = true;
-  el('saveHint').textContent = '原寸の写真を読み込んでいます…';
-  try {
-    const response = await fetch('https://drive.usercontent.google.com/download?export=download&confirm=t&id=' + photos[active],
-      {signal:request.signal, credentials:'omit'});
-    if (!response.ok) throw new Error('download failed');
-    const blob = await response.blob();
-    const signature = new Uint8Array(await blob.slice(0,3).arrayBuffer());
-    if (signature.join() !== '255,216,255') throw new Error('invalid JPEG');
-    if (request !== sourceRequest) return;
-    originalImage = new File([blob], 'tamano-' + (active+1) + '.jpg', {type:'image/jpeg'});
-    originalURL = URL.createObjectURL(originalImage);
-    el('large').src = originalURL;
-    el('save').textContent = canSharePhoto() ? '写真の保存メニューを開く' : 'ファイルにダウンロード';
-    const nextStep = appleMobile
-      ? '上の写真を長押しして「写真に保存」を選んでください。\n' + savedLocation
-      : '「ファイルにダウンロード」を押して保存してください。';
-    el('saveHint').textContent = '✓ 原寸写真の読み込みが完了しました。\n' + nextStep;
-  } catch (error) {
-    if (request === sourceRequest) el('saveHint').textContent = '原寸写真を読み込めませんでした。もう一度「元の画質で保存する」を押してください。';
-  } finally {
-    if (request === sourceRequest) el('save').disabled = false;
-  }
-};
 function showPhoto(i) {
   if(i < 0 || i >= photos.length) return;
-  resetSave();
   active = i;
   const id = photos[i];
   el('large').alt = '大会写真 ' + (i+1);
   el('large').src = preview(id,1400);
   el('number').textContent = (i+1) + ' / ' + photos.length + ' 枚';
+  el('save').href = 'https://drive.usercontent.google.com/download?export=download&confirm=t&id=' + id;
   el('original').href = 'https://drive.google.com/file/d/' + id + '/view';
   el('prevPhoto').disabled = i === 0;
   el('nextPhoto').disabled = i === photos.length-1;
@@ -474,7 +404,6 @@ el('back').onclick = () => { showPage(page-1); el('count').scrollIntoView(); };
 el('next').onclick = () => { showPage(page+1); el('count').scrollIntoView(); };
 el('closeView').onclick = () => viewer.close();
 viewer.onclose = () => {
-  resetSave();
   if(page !== Math.floor(active/size)) showPage(Math.floor(active/size));
   el('grid').children[active % size].focus();
 };
