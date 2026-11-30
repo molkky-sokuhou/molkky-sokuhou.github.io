@@ -11,7 +11,7 @@ const firebaseConfig = {
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 2;
+const RULES_NO = 3;
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
@@ -51,7 +51,8 @@ service cloud.firestore {
     function google() { return signed() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
     function owner() { return google() && request.auth.token.email == '__OWNER__'; }
     function isStaff() { return owner() || (google() && request.auth.token.email in get(/databases/$(database)/documents/t3staff/list).data.emails); }
-    function P(box, rest) { return /databases/$(database)/documents/t3/$(box)/$(rest); }
+    // 道筋は区切りごとに入れる。$( ) に「pub/xxx」のようなスラッシュ入りの文字を入れると1つの区切りになり、別の文書を見てしまう（版2までの不具合）
+    function P(box, col, id) { return /databases/$(database)/documents/t3/$(box)/$(col)/$(id); }
     function s(v, n) { return v is string && v.size() <= n; }
     function req(v, n) { return s(v, n) && v.size() > 0; }
     function opt(d, k, n) { return s(d.get(k, ''), n); }
@@ -86,19 +87,19 @@ service cloud.firestore {
           ? (d.status == 'ok' && d.wno == 0 && a.conf == b.conf + 1 && a.wait == b.wait && a.wseq == b.wseq && a.get('q', []) == bq)
           : (d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
         && d.at == request.time
-        && getAfter(P(box, 'pub/' + key)).data.no == d.no
-        && getAfter(P(box, 'mail/' + d.mail)).data.key == key
-        && (d.kind == 'solo' || getAfter(P(box, 'name/' + d.div + '_' + d.nameKey)).data.key == key);
+        && getAfter(P(box, 'pub', key)).data.no == d.no
+        && getAfter(P(box, 'mail', d.mail)).data.key == key
+        && (d.kind == 'solo' || getAfter(P(box, 'name', d.div + '_' + d.nameKey)).data.key == key);
     }
-    function newEnt(box, key) { return key is string && !exists(P(box, 'ent/' + key)) && existsAfter(P(box, 'ent/' + key)); }
+    function newEnt(box, key) { return key is string && !exists(P(box, 'ent', key)) && existsAfter(P(box, 'ent', key)); }
     function pubOk(box, key, d) {
-      let e = getAfter(P(box, 'ent/' + key)).data;
+      let e = getAfter(P(box, 'ent', key)).data;
       return newEnt(box, key) && d.keys().hasOnly(['no','div','kind','status','wno','name','at'])
         && d.no == e.no && d.div == e.div && d.kind == e.kind && d.status == e.status && d.wno == e.wno
         && d.name == (e.kind == 'team' ? e.name : '') && d.at == request.time;
     }
     function confirmedApplicant(box) {
-      return signed() && get(P(box, 'pub/' + get(P(box, 'mail/' + request.auth.token.email)).data.key)).data.status == 'ok';
+      return signed() && get(P(box, 'pub', get(P(box, 'mail', request.auth.token.email)).data.key)).data.status == 'ok';
     }
     match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
     match /rulesVer/{v} { allow get: if isStaff() && int(v) <= ${RULES_NO}; }
@@ -109,7 +110,7 @@ service cloud.firestore {
       allow update: if isStaff() || (openNow(box)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq','conf','wait','wseq','last','q'])
         && newEnt(box, request.resource.data.last)
-        && getAfter(P(box, 'ent/' + request.resource.data.last)).data.pool == p);
+        && getAfter(P(box, 'ent', request.resource.data.last)).data.pool == p);
     }
     match /t3/{box}/ent/{key} {
       allow get, list: if isStaff() || (signed() && resource.data.mail == request.auth.token.email);
@@ -124,13 +125,13 @@ service cloud.firestore {
     match /t3/{box}/mail/{m} {
       allow get: if true;
       allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
-        && getAfter(P(box, 'ent/' + request.resource.data.key)).data.mail == m);
+        && getAfter(P(box, 'ent', request.resource.data.key)).data.mail == m);
       allow update, delete: if isStaff();
     }
     match /t3/{box}/name/{n} {
       allow get: if true;
       allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
-        && getAfter(P(box, 'ent/' + request.resource.data.key)).data.div + '_' + getAfter(P(box, 'ent/' + request.resource.data.key)).data.nameKey == n);
+        && getAfter(P(box, 'ent', request.resource.data.key)).data.div + '_' + getAfter(P(box, 'ent', request.resource.data.key)).data.nameKey == n);
       allow update, delete: if isStaff();
     }
     match /t3/{box}/sec/{d} { allow read: if isStaff() || confirmedApplicant(box); allow write: if isStaff(); }
