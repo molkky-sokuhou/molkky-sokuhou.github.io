@@ -388,7 +388,7 @@ function errText(e) {
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
   if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
-  if (c === 'nopool') return '受付の準備ができていません。運営にお知らせください';
+  if (c === 'nopool') return BOX === 'test' ? 'プレビューの準備ができていません。運営画面の「プレビュー」→「プレビューの申し込みを管理する」で「受付の準備をする」を押してください' : '受付の準備ができていません。運営にお知らせください';
   if (c === 'unavailable' || c === 'deadline-exceeded' || /network|offline|fetch/i.test((e && e.message) || '')) return 'NET';
   return '受け付けられませんでした（' + (c || (e && e.message) || '') + '）。もう一度お試しください';
 }

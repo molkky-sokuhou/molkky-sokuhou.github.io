@@ -164,7 +164,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.11.30-1</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.11.30-2</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -238,11 +238,11 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.11.30-1</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.11.30-2</span></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.11.30-1';
+const VER = '2026.11.30-2';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -631,7 +631,7 @@ function errText(e) {
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
   if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
-  if (c === 'nopool') return '受付の準備ができていません。運営にお知らせください';
+  if (c === 'nopool') return BOX === 'test' ? 'プレビューの準備ができていません。運営画面の「プレビュー」→「プレビューの申し込みを管理する」で「受付の準備をする」を押してください' : '受付の準備ができていません。運営にお知らせください';
   if (c === 'unavailable' || c === 'deadline-exceeded' || /network|offline|fetch/i.test((e && e.message) || '')) return 'NET';
   return '受け付けられませんでした（' + (c || (e && e.message) || '') + '）。もう一度お試しください';
 }
@@ -758,8 +758,15 @@ async function setup() {
     const w = [];
     if (!A.conf) w.push({ op: 'set', path: ROOT + '/conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
     POOLS.forEach((p) => { if (!A.pools[p]) w.push({ op: 'set', path: ROOT + '/pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } }); });
+    /* プレビュー（t3/test）の準備も一緒にする（まだないものだけ） */
+    for (const bx of ['live', 'test']) {
+      const r = 't3/' + bx;
+      if (r === ROOT) continue;
+      if (!(await B.get(r + '/conf/entry'))) w.push({ op: 'set', path: r + '/conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
+      for (const p of POOLS) if (!(await B.get(r + '/pools/' + p))) w.push({ op: 'set', path: r + '/pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } });
+    }
     await B.batch(w);
-    toast('受付の準備をしました');
+    toast('受付の準備をしました（プレビューの準備も済みました）');
   } catch (e) { toast('準備できませんでした（' + ((e && e.code) || '') + '）。先に「システム」でルールを公開してください', true); }
 }
 

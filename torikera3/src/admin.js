@@ -42,8 +42,15 @@ async function setup() {
     const w = [];
     if (!A.conf) w.push({ op: 'set', path: ROOT + '/conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
     POOLS.forEach((p) => { if (!A.pools[p]) w.push({ op: 'set', path: ROOT + '/pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } }); });
+    /* プレビュー（t3/test）の準備も一緒にする（まだないものだけ） */
+    for (const bx of ['live', 'test']) {
+      const r = 't3/' + bx;
+      if (r === ROOT) continue;
+      if (!(await B.get(r + '/conf/entry'))) w.push({ op: 'set', path: r + '/conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
+      for (const p of POOLS) if (!(await B.get(r + '/pools/' + p))) w.push({ op: 'set', path: r + '/pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } });
+    }
     await B.batch(w);
-    toast('受付の準備をしました');
+    toast('受付の準備をしました（プレビューの準備も済みました）');
   } catch (e) { toast('準備できませんでした（' + ((e && e.code) || '') + '）。先に「システム」でルールを公開してください', true); }
 }
 
