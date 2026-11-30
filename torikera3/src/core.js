@@ -287,6 +287,8 @@ function fakeBackend() {
     async get(path) { await delay(); offline(); return readOne(load(), path); },
     async list(col, field, val) {
       await delay(); offline();
+      /* 本番のルールと同じく、メール・チーム名の重複よけは一覧で読めない（だれでも get だけ） */
+      if (/\/(mail|name)$/.test(col)) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; }
       const db = load(), pre = col + '/';
       return Object.keys(db.docs).filter((p) => p.startsWith(pre) && !p.slice(pre.length).includes('/') && (!field || db.docs[p][field] === val)).map((p) => readOne(db, p));
     },

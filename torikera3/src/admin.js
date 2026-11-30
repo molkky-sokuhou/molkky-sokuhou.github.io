@@ -89,7 +89,7 @@ function dialog(html, onOk, okLabel, danger) {
   $('ovIn').innerHTML = html + `<div class="row"><button type="button" class="btn sub" id="ovNo">やめる</button><button type="button" class="btn ${danger ? 'danger' : 'main'}" id="ovOk">${esc(okLabel)}</button></div>`;
   $('ov').hidden = false;
   $('ovNo').onclick = () => { $('ov').hidden = true; };
-  $('ovOk').onclick = async () => { $('ovOk').disabled = true; try { await onOk(); $('ov').hidden = true; } catch (e) { $('ovOk').disabled = false; toast(e && e.message ? e.message : 'できませんでした', true); } };
+  $('ovOk').onclick = async () => { $('ovOk').disabled = true; try { await onOk(); $('ov').hidden = true; } catch (e) { $('ovOk').disabled = false; toast(e && e.code === 'permission-denied' ? 'できませんでした（権限がありません）。Claudeに知らせてください' : e && e.message && !/[a-z]{4}/i.test(e.message) ? e.message : 'できませんでした（' + ((e && (e.code || e.message)) || '') + '）', true); } };
 }
 const label = (x) => x.no + ' ' + (x.kind === 'team' ? x.name : x.rep);
 function askCancel(key) {
@@ -207,14 +207,16 @@ async function saveCaps(ev) {
 async function clearTest() {
   dialog('<h2>プレビューの申し込みをすべて消しますか</h2><p class="note">本番の申し込みは消えません。</p>', async () => {
     const tr = 't3/test/';
-    const cols = ['ent', 'pub', 'mail', 'name', 'log'];
-    const w = [];
-    for (const c of cols) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
+    /* メール・チーム名の重複よけは一覧で読めない（ルール）ので、申込から場所を割り出して消す */
+    const w = [], ents = await B.list(tr + 'ent');
+    ents.forEach((e) => { w.push({ op: 'delete', path: tr + 'ent/' + e.id }); if (e.mail) w.push({ op: 'delete', path: tr + 'mail/' + e.mail }); if (e.kind === 'team' && e.nameKey) w.push({ op: 'delete', path: tr + 'name/' + e.div + '_' + e.nameKey }); });
+    for (const c of ['pub', 'log']) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
     POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } }));
     w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
     for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
     toast('プレビューの申し込みを消しました');
   }, '消す', true);
+  /* 失敗したときに理由が英語で出ないように */
 }
 
 /* ===== Excel・控え ===== */
