@@ -169,7 +169,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.11.30-11</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.11.30-12</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビュー中（本番の申し込みにはなりません）</div>
 <header class="hd">
   <p class="org">徳島モルックの会</p>
@@ -236,11 +236,11 @@ code{word-break:break-all;font-size:.85rem}
     <p class="note">変更・取り消しは、オープンチャットで運営に連絡してください（受付番号とチーム名を書いてください。PINは書かないでください）。</p>
   </section>
 </main>
-<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.11.30-11</span>　<a href="admin/" class="staff">運営</a></p></footer>
+<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.11.30-12</span>　<a href="admin/" class="staff">運営</a></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.11.30-11';
+const VER = '2026.11.30-12';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -625,7 +625,7 @@ function initVersion(idle) {
    ぶつかっただけとみなして送り直す。変わっていなければ本当のルール違反なので、すぐ止める。
    送り直しは最初に送ってから90秒まで（回数では区切らない）。待つ時間は回ごとに伸ばし、ばらつきを入れる（受付開始の朝6時に何十人も同時に申し込むため）。
    上限まで行ったら contended で返し、画面は「送信の結果を確認できていません／いま確かめる」に入る */
-const POOL_KEYS = ['seq', 'conf', 'wait', 'wseq', 'last'];
+const POOL_KEYS = ['cap', 'seq', 'conf', 'wait', 'wseq', 'last'];
 const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
 /* onRetry(n)：ぶつかって送り直すたびに呼ぶ（n は何回目の送り直しか。画面に出す） */
 /* 送り直しは回数ではなく「最初に送ってから90秒まで」（受付開始の朝に50人ほどが一度に来ても、上限に届く人を出さない） */
@@ -636,17 +636,28 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
     const seen = {};
     try { return await submitOnce(B, form, key, byStaff, seen); } catch (e) {
       const c = (e && e.code) || '';
-      let clash = c === 'aborted' || c === 'failed-precondition';
-      if (c === 'permission-denied' && seen.sig) {
-        let now = null;
-        try { now = await B.get(ROOT + '/pools/' + pool); } catch (x) { throw e; }
-        clash = poolSig(now) !== seen.sig;
+      let clash = c === 'aborted';
+      if (c === 'permission-denied' || c === 'failed-precondition') {
+        if (!byStaff && BOX !== 'test') {
+          const conf = await B.get(ROOT + '/conf/entry');
+          const now = Date.now();
+          if (conf && conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
+          if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          if (conf && conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
+        }
+        if (seen.sig) {
+          // 読み直しが通信切れなら、その通信エラーを画面へ返して受付キーを残す。
+          const current = await B.get(ROOT + '/pools/' + pool);
+          clash = current && poolSig(current) !== seen.sig;
+        }
       }
       if (!clash) throw e;
       /* 90秒たったら止める（画面は「確認できていません」へ）。最後の待ちは90秒ちょうどまでに縮めて、もう1回送る */
       const left = RETRY_MS - (Date.now() - t0);
       if (left <= 0) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
-      const base = Math.min(2000, 200 * Math.pow(1.5, i)), wait = Math.min(left, base + Math.random() * base);
+      const base = Math.min(1500, 200 * Math.pow(1.5, i));
+      const upper = Math.min(2000, base * 2);
+      const wait = Math.min(left, base + Math.random() * (upper - base));
       if (onRetry) { try { onRetry(i + 1); } catch (x) {} }
       await new Promise((r) => setTimeout(r, wait));
     }
@@ -685,6 +696,9 @@ function waitRank(pubs, me) {
 }
 function errText(e) {
   const c = (e && e.code) || '';
+  if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
+  if (c === 'entry-before') return 'まだ受付開始前です';
+  if (c === 'entry-closed') return '申し込みの受付は締め切りました';
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
   if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
@@ -789,11 +803,13 @@ function syncMail() {
 }
 function half(s) { return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー－―]/g, '-').replace(/[＋]/g, '+'); }
 function setSend(html, cls) { const b = $('sendBox'); b.hidden = !html; b.className = 'sendbox ' + (cls || ''); b.innerHTML = html || ''; }
+const activeEntries = new Map();
 async function send(ev) {
   if (ev) ev.preventDefault();
   if (E.sending) return;
   /* 送り直しは、この画面で作った申し込み（または開き直したときに残っていた申し込み）だけ */
   let pend = E.pend;
+  const checking = !!pend;
   const v = pend ? pend.form : readForm();
   if (!pend) {
     if (!check(v)) return;
@@ -806,17 +822,38 @@ async function send(ev) {
   /* 混み合って送り直している間は、その状態を出す（「まだ返事を待っています」で上書きしない） */
   let retried = 0;
   const slow = setTimeout(() => { if (!retried) setSend('<p>まだ返事を待っています。電波の弱い場所では時間がかかります。このまま待ってください。</p>', 'busy'); }, 8000);
-  const onRetry = (n) => { retried = n; if (E.sending) setSend(`<p>混み合っています。<wbr>順番に<wbr>送り直しています<wbr>（${n}回目）</p><p class="note">このまま<wbr>待ってください。<wbr>同じ申し込みが<wbr>2つになることは<wbr>ありません。</p>`, 'busy'); };
+  const onRetry = (n) => { retried = n; if (E.sending && E.pend === pend) setSend(`<p>申し込みが集中しています。<wbr>自動で送り直しています<wbr>（${n}回目）</p><p class="note">このまま<wbr>待ってください。<wbr>同じ申し込みが<wbr>2つになることは<wbr>ありません。</p>`, 'busy'); };
+  let watching = true, timeout;
+  const previous = activeEntries.get(pend.key);
+  async function result() {
+    if (checking) {
+      const pub = await B.get(ROOT + '/pub/' + pend.key);
+      if (pub) {
+        const { no, status, wno, div, kind } = pub;
+        return { no, status, wno, div, kind };
+      }
+      if (previous) return previous;
+      if (!watching) throw Object.assign(new Error(), { code: 'deadline-exceeded' });
+    }
+    const submit = () => submitEntry(B, v, pend.key, false, onRetry);
+    const task = navigator.locks
+      ? navigator.locks.request('t3-entry-' + BOX + '-' + pend.key, submit)
+      : submit();
+    activeEntries.set(pend.key, task);
+    try { return await task; }
+    finally { activeEntries.delete(pend.key); }
+  }
   try {
-    /* 打ち切りは100秒。混み合ったときの送り直し（最初に送ってから90秒まで）が終わるより後にする */
-    const r = await Promise.race([submitEntry(B, v, pend.key, false, onRetry), new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'deadline-exceeded'; rej(e); }, 100000))]);
-    clearTimeout(slow);
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(Object.assign(new Error(), { code: 'deadline-exceeded' })), 100000);
+    });
+    const r = await Promise.race([result(), deadline]);
     E.pend = null; E.done = Object.assign({ key: pend.key, mail: v.mail, name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(E.done)); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
     showDone(true);
   } catch (e) {
-    clearTimeout(slow); E.sending = false; $('sendBtn').disabled = false;
+    E.sending = false; $('sendBtn').disabled = false;
     const t = errText(e);
     if (t === 'NET') {
       setSend(`<p><b>送信の結果を確認できていません。</b>申し込みが届いているかを再確認します。</p><p class="note">電波が戻ると自動で確かめます。同じ申し込みが2つになることはありません。</p><button type="button" class="btn main" id="resend">いま確かめる</button>`, 'warn');
@@ -825,6 +862,8 @@ async function send(ev) {
       E.pend = null; try { localStorage.removeItem(LK); } catch (x) {}
       setSend(`<p>${esc(t)}</p>`, 'bad');
     }
+  } finally {
+    watching = false; clearTimeout(slow); clearTimeout(timeout);
   }
 }
 function showDone(fresh) {

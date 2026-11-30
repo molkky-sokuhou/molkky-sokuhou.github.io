@@ -384,7 +384,7 @@ function initVersion(idle) {
    ぶつかっただけとみなして送り直す。変わっていなければ本当のルール違反なので、すぐ止める。
    送り直しは最初に送ってから90秒まで（回数では区切らない）。待つ時間は回ごとに伸ばし、ばらつきを入れる（受付開始の朝6時に何十人も同時に申し込むため）。
    上限まで行ったら contended で返し、画面は「送信の結果を確認できていません／いま確かめる」に入る */
-const POOL_KEYS = ['seq', 'conf', 'wait', 'wseq', 'last'];
+const POOL_KEYS = ['cap', 'seq', 'conf', 'wait', 'wseq', 'last'];
 const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
 /* onRetry(n)：ぶつかって送り直すたびに呼ぶ（n は何回目の送り直しか。画面に出す） */
 /* 送り直しは回数ではなく「最初に送ってから90秒まで」（受付開始の朝に50人ほどが一度に来ても、上限に届く人を出さない） */
@@ -395,17 +395,28 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
     const seen = {};
     try { return await submitOnce(B, form, key, byStaff, seen); } catch (e) {
       const c = (e && e.code) || '';
-      let clash = c === 'aborted' || c === 'failed-precondition';
-      if (c === 'permission-denied' && seen.sig) {
-        let now = null;
-        try { now = await B.get(ROOT + '/pools/' + pool); } catch (x) { throw e; }
-        clash = poolSig(now) !== seen.sig;
+      let clash = c === 'aborted';
+      if (c === 'permission-denied' || c === 'failed-precondition') {
+        if (!byStaff && BOX !== 'test') {
+          const conf = await B.get(ROOT + '/conf/entry');
+          const now = Date.now();
+          if (conf && conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
+          if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          if (conf && conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
+        }
+        if (seen.sig) {
+          // 読み直しが通信切れなら、その通信エラーを画面へ返して受付キーを残す。
+          const current = await B.get(ROOT + '/pools/' + pool);
+          clash = current && poolSig(current) !== seen.sig;
+        }
       }
       if (!clash) throw e;
       /* 90秒たったら止める（画面は「確認できていません」へ）。最後の待ちは90秒ちょうどまでに縮めて、もう1回送る */
       const left = RETRY_MS - (Date.now() - t0);
       if (left <= 0) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
-      const base = Math.min(2000, 200 * Math.pow(1.5, i)), wait = Math.min(left, base + Math.random() * base);
+      const base = Math.min(1500, 200 * Math.pow(1.5, i));
+      const upper = Math.min(2000, base * 2);
+      const wait = Math.min(left, base + Math.random() * (upper - base));
       if (onRetry) { try { onRetry(i + 1); } catch (x) {} }
       await new Promise((r) => setTimeout(r, wait));
     }
@@ -444,6 +455,9 @@ function waitRank(pubs, me) {
 }
 function errText(e) {
   const c = (e && e.code) || '';
+  if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
+  if (c === 'entry-before') return 'まだ受付開始前です';
+  if (c === 'entry-closed') return '申し込みの受付は締め切りました';
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
   if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';

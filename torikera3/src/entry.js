@@ -93,11 +93,13 @@ function syncMail() {
 }
 function half(s) { return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー－―]/g, '-').replace(/[＋]/g, '+'); }
 function setSend(html, cls) { const b = $('sendBox'); b.hidden = !html; b.className = 'sendbox ' + (cls || ''); b.innerHTML = html || ''; }
+const activeEntries = new Map();
 async function send(ev) {
   if (ev) ev.preventDefault();
   if (E.sending) return;
   /* 送り直しは、この画面で作った申し込み（または開き直したときに残っていた申し込み）だけ */
   let pend = E.pend;
+  const checking = !!pend;
   const v = pend ? pend.form : readForm();
   if (!pend) {
     if (!check(v)) return;
@@ -110,17 +112,38 @@ async function send(ev) {
   /* 混み合って送り直している間は、その状態を出す（「まだ返事を待っています」で上書きしない） */
   let retried = 0;
   const slow = setTimeout(() => { if (!retried) setSend('<p>まだ返事を待っています。電波の弱い場所では時間がかかります。このまま待ってください。</p>', 'busy'); }, 8000);
-  const onRetry = (n) => { retried = n; if (E.sending) setSend(`<p>混み合っています。<wbr>順番に<wbr>送り直しています<wbr>（${n}回目）</p><p class="note">このまま<wbr>待ってください。<wbr>同じ申し込みが<wbr>2つになることは<wbr>ありません。</p>`, 'busy'); };
+  const onRetry = (n) => { retried = n; if (E.sending && E.pend === pend) setSend(`<p>申し込みが集中しています。<wbr>自動で送り直しています<wbr>（${n}回目）</p><p class="note">このまま<wbr>待ってください。<wbr>同じ申し込みが<wbr>2つになることは<wbr>ありません。</p>`, 'busy'); };
+  let watching = true, timeout;
+  const previous = activeEntries.get(pend.key);
+  async function result() {
+    if (checking) {
+      const pub = await B.get(ROOT + '/pub/' + pend.key);
+      if (pub) {
+        const { no, status, wno, div, kind } = pub;
+        return { no, status, wno, div, kind };
+      }
+      if (previous) return previous;
+      if (!watching) throw Object.assign(new Error(), { code: 'deadline-exceeded' });
+    }
+    const submit = () => submitEntry(B, v, pend.key, false, onRetry);
+    const task = navigator.locks
+      ? navigator.locks.request('t3-entry-' + BOX + '-' + pend.key, submit)
+      : submit();
+    activeEntries.set(pend.key, task);
+    try { return await task; }
+    finally { activeEntries.delete(pend.key); }
+  }
   try {
-    /* 打ち切りは100秒。混み合ったときの送り直し（最初に送ってから90秒まで）が終わるより後にする */
-    const r = await Promise.race([submitEntry(B, v, pend.key, false, onRetry), new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'deadline-exceeded'; rej(e); }, 100000))]);
-    clearTimeout(slow);
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(Object.assign(new Error(), { code: 'deadline-exceeded' })), 100000);
+    });
+    const r = await Promise.race([result(), deadline]);
     E.pend = null; E.done = Object.assign({ key: pend.key, mail: v.mail, name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(E.done)); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
     showDone(true);
   } catch (e) {
-    clearTimeout(slow); E.sending = false; $('sendBtn').disabled = false;
+    E.sending = false; $('sendBtn').disabled = false;
     const t = errText(e);
     if (t === 'NET') {
       setSend(`<p><b>送信の結果を確認できていません。</b>申し込みが届いているかを再確認します。</p><p class="note">電波が戻ると自動で確かめます。同じ申し込みが2つになることはありません。</p><button type="button" class="btn main" id="resend">いま確かめる</button>`, 'warn');
@@ -129,6 +152,8 @@ async function send(ev) {
       E.pend = null; try { localStorage.removeItem(LK); } catch (x) {}
       setSend(`<p>${esc(t)}</p>`, 'bad');
     }
+  } finally {
+    watching = false; clearTimeout(slow); clearTimeout(timeout);
   }
 }
 function showDone(fresh) {
