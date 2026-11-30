@@ -169,7 +169,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.11.30-13</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.11.30-14</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -243,11 +243,11 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.11.30-13</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.11.30-14</span></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.11.30-13';
+const VER = '2026.11.30-14';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -599,12 +599,30 @@ function initTheme() {
   if (b) b.onclick = () => { t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('t3_theme', t); } catch (e) {} apply(); };
 }
 
+/* ===== サーバーの時刻に合わせる =====
+   受付中かどうかの表示・カウントダウン・断られたあとの開始前／締切後の判断は、スマホの時計ではなくこの時刻で行う。
+   同じサイトへの通信の返事の Date ヘッダー（秒まで）から、スマホの時計とのずれを求めて覚える。読めなければずれ0のまま */
+let CLOCK_SKEW = 0;
+function serverNow() { return Date.now() + CLOCK_SKEW; }
+function learnSkew(r, t0, t1) {
+  try {
+    const d = r && r.headers && r.headers.get('Date'), s = d ? Date.parse(d) : NaN;
+    if (!isNaN(s)) CLOCK_SKEW = s + 500 - Math.round((t0 + t1) / 2); // Date は秒で切り捨てなので0.5秒足す。行きと帰りの真ん中の時刻と比べる
+  } catch (e) {}
+}
+function syncClock() {
+  if (location.protocol === 'file:' && !window.__VER_URL) return Promise.resolve();
+  const t0 = Date.now();
+  return fetch((window.__VER_URL || location.pathname) + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }).then((r) => learnSkew(r, t0, Date.now()), () => {});
+}
+
 /* ===== 新しい版への自動切り替え（開いたとき・画面に戻ったとき・5分ごと・「最新にする」） ===== */
 let verBusy = false;
 function checkVersion(force, idle) {
   if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
   verBusy = true;
-  fetch((window.__VER_URL || location.pathname) + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
+  const t0 = Date.now();
+  fetch((window.__VER_URL || location.pathname) + '?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
     verBusy = false;
     const m = t.match(/const VER = '([^']+)'/);
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
@@ -637,10 +655,12 @@ const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
 /* onRetry(n)：ぶつかって送り直すたびに呼ぶ（n は何回目の送り直しか。画面に出す） */
 /* 送り直しは回数ではなく「最初に送ってから90秒まで」（受付開始の朝に50人ほどが一度に来ても、上限に届く人を出さない） */
 const RETRY_MS = 90000;
+const OPEN_GRACE_MS = 30000; // 受付開始の前後30秒は、断られても「開始前」で止めずに送り直す
 async function submitEntry(B, form, key, byStaff, onRetry) {
   const pool = form.div + '_' + form.kind, t0 = Date.now();
   for (let i = 0; ; i++) {
     const seen = {};
+    let untilOpen = 0;
     try { return await submitOnce(B, form, key, byStaff, seen); } catch (e) {
       const c = (e && e.code) || '';
       let clash = c === 'aborted';
@@ -652,13 +672,15 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
           const current = await B.get(ROOT + '/pools/' + pool);
           clash = !!current && poolSig(current) !== seen.sig;
         }
-        /* 枠が変わっていないときだけ、受付設定を読んで止まった理由を出す。どれでもなければルール違反として止める */
+        /* 枠が変わっていないときだけ、受付設定を読んで止まった理由を出す。どれでもなければルール違反として止める。
+           時刻はサーバーに合わせた時刻（serverNow）。受付開始の前後30秒は、時計の小さなずれで断られただけかもしれないので止めない */
         if (!clash && !byStaff && BOX !== 'test') {
           const conf = await B.get(ROOT + '/conf/entry');
-          const now = Date.now();
+          const now = serverNow();
           if (conf && conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
-          if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
           if (conf && conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
+          if (conf && Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
+          else if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
         }
       }
       if (!clash) throw e;
@@ -667,7 +689,8 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
       if (left <= 0) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
       const base = Math.min(1500, 200 * Math.pow(1.5, i));
       const upper = Math.min(2000, base * 2);
-      const wait = Math.min(left, base + Math.random() * (upper - base));
+      /* 開始前に断られたときは、開始時刻を過ぎるまで待ってから送り直す（少しばらつかせる） */
+      const wait = Math.min(left, untilOpen ? untilOpen + 300 + Math.random() * 700 : base + Math.random() * (upper - base));
       if (onRetry) { try { onRetry(i + 1); } catch (x) {} }
       await new Promise((r) => setTimeout(r, wait));
     }

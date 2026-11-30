@@ -13,7 +13,7 @@ function phase(now) {
 }
 function poolLeft(p) { const x = E.pools[p]; return x ? Math.max(0, x.cap - x.conf) : null; }
 function renderState() {
-  const now = Date.now(), ph = phase(now), el = $('state');
+  const now = serverNow(), ph = phase(now), el = $('state');
   if (ph === 'load') { el.innerHTML = '<p class="muted">読み込んでいます…</p>'; return; }
   if (ph === 'before') {
     const s = Math.max(0, Math.floor((E.conf.openAt - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
@@ -208,7 +208,7 @@ function renderCheck() {
     const x = E.myEnt;
     if (x === undefined) { el.innerHTML = '<p class="muted">申し込みを探しています…</p>'; return; }
     if (E.myErr) { el.innerHTML = `<div class="msg bad"><p>申し込みを読み込めませんでした。電波を確かめてください。</p></div><button type="button" class="btn main" id="reload">もう一度読み込む</button>`; $('reload').onclick = loadMine; return; }
-    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${phase(Date.now()) === 'open' ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
+    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${phase(serverNow()) === 'open' ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
     el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
@@ -262,6 +262,7 @@ async function start() {
   document.querySelectorAll('input[name="kind"]').forEach((r) => { r.onchange = syncKind; });
   $('cancelForm').onclick = () => { $('formBox').hidden = true; renderState(); };
   document.querySelectorAll('[data-ldiv]').forEach((b) => { b.onclick = () => { E.ldiv = b.dataset.ldiv; renderList(); }; });
+  syncClock().then(() => renderState()); // ページを開いたときに、サーバーの時刻とのずれを求める
   initVersion(() => !E.sending && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)));
   try { B = await backend(); } catch (e) { $('state').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
   B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; renderState(); });
@@ -275,7 +276,7 @@ async function start() {
   else if (localStorage.getItem(LD)) showDone(false);
   window.addEventListener('online', () => { if (E.pend && !E.sending) send(); });
   let last = '';
-  setInterval(() => { const ph = phase(Date.now()); if (ph === 'before' || ph !== last) renderState(); last = ph; }, 1000);
+  setInterval(() => { const ph = phase(serverNow()); if (ph === 'before' || ph !== last) renderState(); last = ph; }, 1000);
   if (location.hash === '#check') setTimeout(() => $('checkBox').scrollIntoView(), 400);
 }
 window.__t3 = { get B() { return B; }, E, submitEntry, randKey, ROOT };
