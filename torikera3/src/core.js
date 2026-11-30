@@ -378,17 +378,34 @@ function initVersion(idle) {
 /* ===== 申し込み（参加者の申し込みと、運営の代理登録で同じ処理を使う） =====
    部門の枠の数え直しと申し込みの登録を1回のまとめ書き（トランザクション）で行う。
    同じ key の送り直しは、最初の受付をそのまま返す */
-/* 本物のFirestoreは、同時の申し込みがぶつかると、やり直し（aborted）ではなくルールの判定で断る（permission-denied）ことがある
-   （2026-11-30 最後の1枠に2台で申し込んだ試験で、後の1台がキャンセル待ちにならず断られた）。読み直して2回まで送り直す */
+/* 同時の申し込みがぶつかったときの送り直し。
+   本物のFirestoreは、ぶつかると「やり直し（aborted）」ではなく「権限なし（permission-denied）」で断ることがある
+   （2026-11-30 最後の1枠に2台で申し込んだ試験）。権限なしのときは枠を読み直し、送る前に読んだ枠から進んでいれば
+   ぶつかっただけとみなして送り直す。変わっていなければ本当のルール違反なので、すぐ止める。
+   送り直しは10回まで。待つ時間は回ごとに伸ばし、ばらつきを入れる（受付開始の朝6時に何十人も同時に申し込むため）。
+   上限まで行ったら contended で返し、画面は「送信の結果を確認できていません／いま確かめる」に入る */
+const POOL_KEYS = ['seq', 'conf', 'wait', 'wseq', 'last'];
+const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
 async function submitEntry(B, form, key, byStaff) {
+  const pool = form.div + '_' + form.kind;
   for (let i = 0; ; i++) {
-    try { return await submitOnce(B, form, key, byStaff); } catch (e) {
-      if (!e || e.code !== 'permission-denied' || i >= 2) throw e;
-      await new Promise((r) => setTimeout(r, 400 * (i + 1) + Math.random() * 400));
+    const seen = {};
+    try { return await submitOnce(B, form, key, byStaff, seen); } catch (e) {
+      const c = (e && e.code) || '';
+      let clash = c === 'aborted' || c === 'failed-precondition';
+      if (c === 'permission-denied' && seen.sig) {
+        let now = null;
+        try { now = await B.get(ROOT + '/pools/' + pool); } catch (x) { throw e; }
+        clash = poolSig(now) !== seen.sig;
+      }
+      if (!clash) throw e;
+      if (i >= 9) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
+      const base = Math.min(2000, 200 * Math.pow(1.5, i));
+      await new Promise((r) => setTimeout(r, base + Math.random() * base));
     }
   }
 }
-async function submitOnce(B, form, key, byStaff) {
+async function submitOnce(B, form, key, byStaff, seen) {
   const pool = form.div + '_' + form.kind;
   const mail = normMail(form.mail);
   return B.tx(async (t) => {
@@ -396,6 +413,7 @@ async function submitOnce(B, form, key, byStaff) {
     if (prev) return { again: true, no: prev.no, status: prev.status, wno: prev.wno, div: prev.div, kind: prev.kind };
     const p = await t.get(ROOT + '/pools/' + pool);
     if (!p) { const e = new Error('nopool'); e.code = 'nopool'; throw e; }
+    if (seen) seen.sig = poolSig(p);
     const m = await t.get(ROOT + '/mail/' + mail);
     if (m) { const e = new Error('mail'); e.code = 'dup-mail'; throw e; }
     const nk = form.kind === 'team' ? nameKey(form.name) : '';
@@ -424,6 +442,6 @@ function errText(e) {
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
   if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
   if (c === 'nopool') return BOX === 'test' ? 'プレビューの準備ができていません。運営画面の「プレビュー」→「プレビューの申し込みを管理する」で「受付の準備をする」を押してください' : '受付の準備ができていません。運営にお知らせください';
-  if (c === 'unavailable' || c === 'deadline-exceeded' || /network|offline|fetch/i.test((e && e.message) || '')) return 'NET';
+  if (c === 'contended' || c === 'unavailable' || c === 'deadline-exceeded' || /network|offline|fetch/i.test((e && e.message) || '')) return 'NET';
   return '受け付けられませんでした（' + (c || (e && e.message) || '') + '）。もう一度お試しください';
 }
