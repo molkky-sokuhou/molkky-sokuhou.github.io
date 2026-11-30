@@ -397,17 +397,20 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
       const c = (e && e.code) || '';
       let clash = c === 'aborted';
       if (c === 'permission-denied' || c === 'failed-precondition') {
-        if (!byStaff && BOX !== 'test') {
+        /* まず枠を読み直す。前に読んだ枠から進んでいれば、ぶつかっただけなので受付設定は見ずに送り直す
+           （受付開始の6:00ちょうどは大勢がぶつかる。スマホの時計が遅れていても「開始前」で止めない） */
+        if (seen.sig) {
+          // 読み直しが通信切れなら、その通信エラーを画面へ返して受付キーを残す。
+          const current = await B.get(ROOT + '/pools/' + pool);
+          clash = !!current && poolSig(current) !== seen.sig;
+        }
+        /* 枠が変わっていないときだけ、受付設定を読んで止まった理由を出す。どれでもなければルール違反として止める */
+        if (!clash && !byStaff && BOX !== 'test') {
           const conf = await B.get(ROOT + '/conf/entry');
           const now = Date.now();
           if (conf && conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
           if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
           if (conf && conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
-        }
-        if (seen.sig) {
-          // 読み直しが通信切れなら、その通信エラーを画面へ返して受付キーを残す。
-          const current = await B.get(ROOT + '/pools/' + pool);
-          clash = current && poolSig(current) !== seen.sig;
         }
       }
       if (!clash) throw e;
