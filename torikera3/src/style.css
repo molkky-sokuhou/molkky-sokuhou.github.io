@@ -54,6 +54,8 @@ section{margin:0 0 1.5rem}
 .lnk{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:4px;min-height:32px}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin:.8rem 0}
 form .row .btn{flex:1}
+/* 「この内容で申し込む」を単語の途中で折り返さない（スマホ幅390pxで「む」だけが2行目に落ちていた） */
+form .row .btn.main{flex:2;white-space:nowrap}
 fieldset{border:0;margin:0 0 .8rem;padding:0}
 legend{font-weight:700;margin-bottom:.3rem}
 .seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px}

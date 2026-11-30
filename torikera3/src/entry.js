@@ -112,8 +112,8 @@ async function send(ev) {
   const slow = setTimeout(() => { if (!retried) setSend('<p>まだ返事を待っています。電波の弱い場所では時間がかかります。このまま待ってください。</p>', 'busy'); }, 8000);
   const onRetry = (n) => { retried = n; if (E.sending) setSend(`<p>混み合っています。<wbr>順番に<wbr>送り直しています<wbr>（${n}回目）</p><p class="note">このまま<wbr>待ってください。<wbr>同じ申し込みが<wbr>2つになることは<wbr>ありません。</p>`, 'busy'); };
   try {
-    /* 打ち切りは45秒。混み合ったときの送り直し（最大10回）が終わるより後にする */
-    const r = await Promise.race([submitEntry(B, v, pend.key, false, onRetry), new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'deadline-exceeded'; rej(e); }, 45000))]);
+    /* 打ち切りは100秒。混み合ったときの送り直し（最初に送ってから90秒まで）が終わるより後にする */
+    const r = await Promise.race([submitEntry(B, v, pend.key, false, onRetry), new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'deadline-exceeded'; rej(e); }, 100000))]);
     clearTimeout(slow);
     E.pend = null; E.done = Object.assign({ key: pend.key, mail: v.mail, name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(E.done)); } catch (e) {}

@@ -382,13 +382,15 @@ function initVersion(idle) {
    本物のFirestoreは、ぶつかると「やり直し（aborted）」ではなく「権限なし（permission-denied）」で断ることがある
    （2026-11-30 最後の1枠に2台で申し込んだ試験）。権限なしのときは枠を読み直し、送る前に読んだ枠から進んでいれば
    ぶつかっただけとみなして送り直す。変わっていなければ本当のルール違反なので、すぐ止める。
-   送り直しは10回まで。待つ時間は回ごとに伸ばし、ばらつきを入れる（受付開始の朝6時に何十人も同時に申し込むため）。
+   送り直しは最初に送ってから90秒まで（回数では区切らない）。待つ時間は回ごとに伸ばし、ばらつきを入れる（受付開始の朝6時に何十人も同時に申し込むため）。
    上限まで行ったら contended で返し、画面は「送信の結果を確認できていません／いま確かめる」に入る */
 const POOL_KEYS = ['seq', 'conf', 'wait', 'wseq', 'last'];
 const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
 /* onRetry(n)：ぶつかって送り直すたびに呼ぶ（n は何回目の送り直しか。画面に出す） */
+/* 送り直しは回数ではなく「最初に送ってから90秒まで」（受付開始の朝に50人ほどが一度に来ても、上限に届く人を出さない） */
+const RETRY_MS = 90000;
 async function submitEntry(B, form, key, byStaff, onRetry) {
-  const pool = form.div + '_' + form.kind;
+  const pool = form.div + '_' + form.kind, t0 = Date.now();
   for (let i = 0; ; i++) {
     const seen = {};
     try { return await submitOnce(B, form, key, byStaff, seen); } catch (e) {
@@ -400,10 +402,12 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
         clash = poolSig(now) !== seen.sig;
       }
       if (!clash) throw e;
-      if (i >= 9) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
+      /* 90秒たったら止める（画面は「確認できていません」へ）。最後の待ちは90秒ちょうどまでに縮めて、もう1回送る */
+      const left = RETRY_MS - (Date.now() - t0);
+      if (left <= 0) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
+      const base = Math.min(2000, 200 * Math.pow(1.5, i)), wait = Math.min(left, base + Math.random() * base);
       if (onRetry) { try { onRetry(i + 1); } catch (x) {} }
-      const base = Math.min(2000, 200 * Math.pow(1.5, i));
-      await new Promise((r) => setTimeout(r, base + Math.random() * base));
+      await new Promise((r) => setTimeout(r, wait));
     }
   }
 }
