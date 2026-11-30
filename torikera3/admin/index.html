@@ -167,7 +167,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.11.30-5</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.11.30-6</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -241,11 +241,11 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.11.30-5</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.11.30-6</span></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.11.30-5';
+const VER = '2026.11.30-6';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -565,7 +565,7 @@ function fakeBackend() {
       for (let i = 0; i < 8; i++) {
         const reads = {}, writes = [];
         const T = {
-          async get(path) { await delay(); offline(); const db = load(); reads[path] = db.docs[path] ? JSON.stringify(db.docs[path]) : ''; return readOne(db, path); },
+          async get(path) { if (writes.length) { const e = new Error('Firestore transactions require all reads to be executed before all writes.'); e.code = 'invalid-argument'; throw e; } await delay(); offline(); const db = load(); reads[path] = db.docs[path] ? JSON.stringify(db.docs[path]) : ''; return readOne(db, path); },
           set(path, data) { writes.push({ op: 'set', path, data }); },
           update(path, data) { writes.push({ op: 'update', path, data }); },
           delete(path) { writes.push({ op: 'delete', path }); }
@@ -804,8 +804,9 @@ async function fixQueues() {
   if (!need.length) return;
   try {
     await B.tx(async (t) => {
+      const curs = {}; for (const p of need) curs[p] = await t.get(ROOT + '/pools/' + p); // 読むのを全部先に（Firestoreの決まり）
       for (const p of need) {
-        const cur = await t.get(ROOT + '/pools/' + p);
+        const cur = curs[p];
         if (!cur || Array.isArray(cur.q)) continue;
         const q = A.ents.filter((x) => x.pool === p && x.status === 'wait').sort((a, b) => a.wno - b.wno).map((x) => x.key);
         if (q.length !== cur.wait) throw new Error('待ちの数が合いません（' + p + '）。Claudeに知らせてください');

@@ -61,8 +61,9 @@ async function fixQueues() {
   if (!need.length) return;
   try {
     await B.tx(async (t) => {
+      const curs = {}; for (const p of need) curs[p] = await t.get(ROOT + '/pools/' + p); // 読むのを全部先に（Firestoreの決まり）
       for (const p of need) {
-        const cur = await t.get(ROOT + '/pools/' + p);
+        const cur = curs[p];
         if (!cur || Array.isArray(cur.q)) continue;
         const q = A.ents.filter((x) => x.pool === p && x.status === 'wait').sort((a, b) => a.wno - b.wno).map((x) => x.key);
         if (q.length !== cur.wait) throw new Error('待ちの数が合いません（' + p + '）。Claudeに知らせてください');

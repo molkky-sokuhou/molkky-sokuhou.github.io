@@ -319,7 +319,7 @@ function fakeBackend() {
       for (let i = 0; i < 8; i++) {
         const reads = {}, writes = [];
         const T = {
-          async get(path) { await delay(); offline(); const db = load(); reads[path] = db.docs[path] ? JSON.stringify(db.docs[path]) : ''; return readOne(db, path); },
+          async get(path) { if (writes.length) { const e = new Error('Firestore transactions require all reads to be executed before all writes.'); e.code = 'invalid-argument'; throw e; } await delay(); offline(); const db = load(); reads[path] = db.docs[path] ? JSON.stringify(db.docs[path]) : ''; return readOne(db, path); },
           set(path, data) { writes.push({ op: 'set', path, data }); },
           update(path, data) { writes.push({ op: 'update', path, data }); },
           delete(path) { writes.push({ op: 'delete', path }); }
