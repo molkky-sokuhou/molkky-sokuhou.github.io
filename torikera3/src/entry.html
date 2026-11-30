@@ -8,13 +8,14 @@
 </header>
 <main id="main">
   <section id="state" class="state" aria-live="polite"></section>
+  <p>3人1チームの<wbr>大会です。<wbr>メンバーが<wbr>そろわない人は、<wbr>1人・2人でも<wbr>申し込めます。<wbr>運営が<wbr>ほかの人と組んで、<wbr>3人のチームにします</p>
   <section id="left" class="left"></section>
   <section id="formBox" hidden>
     <h2 class="bar">申し込み</h2>
     <form id="ef" novalidate>
       <fieldset class="seg2"><legend>申し込みのしかた</legend>
         <label class="pick"><input type="radio" name="kind" value="team" checked><span><b>チームで申し込む</b><small>3人＋<wbr>補欠1人まで</small></span></label>
-        <label class="pick"><input type="radio" name="kind" value="solo"><span><b>1人で申し込む</b><small>運営が<wbr>チームを<wbr>組みます</small></span></label>
+        <label class="pick"><input type="radio" name="kind" value="solo"><span><b>1人・2人で<wbr>申し込む</b><small>運営が<wbr>ほかの人と<wbr>3人チームを<wbr>組みます</small></span></label>
       </fieldset>
       <fieldset class="seg2"><legend>部門</legend>
         <label class="pick ex"><input type="radio" name="div" value="ex"><span><b>エキスパート</b><small id="leftEx"></small></span></label>
@@ -33,7 +34,7 @@
         </fieldset>
       </div>
       <label class="fl"><span id="repL">代表者の名前</span><input name="rep" maxlength="40" autocomplete="name"></label><p class="err" id="e_rep" hidden></p>
-      <div id="soloF" hidden><label class="fl">一緒に組みたい人（いれば）<input name="with" maxlength="80" placeholder="例：○○さんと一緒に"></label></div>
+      <div id="soloF" hidden><p class="note">2人で<wbr>参加するときは、<wbr>1人ずつ<wbr>申し込み、<wbr>『一緒に組みたい人』に<wbr>相手の名前を<wbr>書いてください。<wbr>参加費は<wbr>1人1,000円です</p><label class="fl">一緒に組みたい人（いれば）<input name="with" maxlength="80" placeholder="例：○○さんと一緒に"></label></div>
       <label class="fl">電話番号<input name="phone" inputmode="tel" maxlength="20" autocomplete="tel"></label><p class="err" id="e_phone" hidden></p>
       <label class="fl">メールアドレス<input name="mail" type="email" inputmode="email" maxlength="120" autocomplete="email"></label><p class="err" id="e_mail" hidden></p>
       <p class="note" id="mailVerified" hidden></p>

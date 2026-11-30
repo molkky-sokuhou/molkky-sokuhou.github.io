@@ -1,4 +1,11 @@
 /* ===== 参加者のエントリー画面 ===== */
+const entryKinds = { team: KINDS.team, solo: '1人・2人で<wbr>参加' };
+function divisionLabel(div, kind) {
+  const group = kind === 'solo'
+    ? '<span style="white-space:nowrap">（1人・2人で</span><wbr><span style="white-space:nowrap">参加）</span>'
+    : '<span style="white-space:nowrap">（チーム）</span>';
+  return `<span style="white-space:nowrap">${esc(DIVS[div])}</span><wbr>${group}`;
+}
 let B = null;
 const E = { conf: null, pools: {}, pubs: [], ldiv: 'ex', sending: false, me: null, myEnt: undefined, myErr: false, oc: '', checkMsg: '', checkErr: false, linkFail: false, loadSeq: 0 };
 const LK = 't3_pending_' + BOX, LD = 't3_done_' + BOX, LM = 't3_linkmail';
@@ -35,7 +42,7 @@ function renderLeft() {
     const left = Math.max(0, x.cap - x.conf), unit = p.endsWith('team') ? 'チーム' : '人';
     return `<div class="lc"><span class="lk">${label}</span><span class="ln">${left > 0 && !x.wait ? `あと<b>${left}</b>${unit}` : `<b class="w">キャンセル待ち</b>`}</span><span class="lt">${x.conf}／${x.cap}${unit}${x.wait ? `・待ち${x.wait}` : ''}</span></div>`;
   };
-  $('left').innerHTML = ['ex', 'bg'].map((d) => `<div class="lbox ${d}"><h2>${DIVS[d]}</h2>${cell(d + '_team', 'チーム')}${cell(d + '_solo', '個人')}</div>`).join('');
+  $('left').innerHTML = ['ex', 'bg'].map((d) => `<div class="lbox ${d}"><h2>${DIVS[d]}</h2>${cell(d + '_team', 'チーム')}${cell(d + '_solo', entryKinds.solo)}</div>`).join('');
   const lt = (d) => { const p = d + '_' + kindNow(), x = E.pools[p]; if (!x) return ''; const left = x.cap - x.conf; return left > 0 && !x.wait ? `あと${left}${p.endsWith('team') ? 'チーム' : '人'}` : 'キャンセル待ちになります'; };
   if ($('leftEx')) { $('leftEx').textContent = lt('ex'); $('leftBg').textContent = lt('bg'); }
 }
@@ -48,7 +55,7 @@ function renderList() {
   const cap = E.pools[E.ldiv + '_solo'];
   $('list').innerHTML = `<h3>参加が決まったチーム（${ok.length}）</h3>${ok.length ? `<ol class="tl">${ok.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : '<p class="muted">まだありません</p>'}
     ${wt.length ? `<h3>キャンセル待ち（${wt.length}）</h3><ol class="tl wait">${wt.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : ''}
-    <p class="solo">個人エントリー：${soOk}${cap ? '／' + cap.cap : ''}人${soW ? `（キャンセル待ち${soW}人）` : ''}</p>`;
+    <p class="solo">個人エントリー<wbr>（運営が<wbr>3人チームに<wbr>組みます）：<wbr>${soOk}${cap ? '／' + cap.cap : ''}人${soW ? `（キャンセル待ち${soW}人）` : ''}</p>`;
 }
 function kindNow() { const r = document.querySelector('input[name="kind"]:checked'); return r ? r.value : 'team'; }
 function syncKind() {
@@ -163,7 +170,7 @@ function showDone(fresh) {
   const st = pub ? pub.status : d.status, rank = pub && pub.status === 'wait' ? waitRank(E.pubs, pub) : 0;
   $('formBox').hidden = true; $('doneBox').hidden = false;
   $('doneBox').innerHTML = `<h2 class="bar">${st === 'ok' ? '受け付けました' : st === 'wait' ? 'キャンセル待ちで受け付けました' : '取り消し済みの申し込み'}</h2>
-    <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${esc(DIVS[d.div])}（${esc(KINDS[d.kind])}）</dd><dt>名前</dt><dd>${esc(d.name || '')}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd></dl>
+    <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${divisionLabel(d.div, d.kind)}</dd><dt>名前</dt><dd>${esc(d.name || '')}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd></dl>
     <p><b>この画面を<wbr>スクリーンショットで<wbr>残してください。</b></p>
     <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail))}</div>
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}
@@ -212,7 +219,7 @@ function renderCheck() {
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
     el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
-      <dt>部門</dt><dd>${esc(DIVS[x.div])}（${esc(KINDS[x.kind])}）</dd>
+      <dt>部門</dt><dd>${divisionLabel(x.div, x.kind)}</dd>
       ${x.kind === 'team' ? `<dt>チーム名</dt><dd>${esc(x.name)}（${esc(x.kana)}）</dd><dt>メンバー</dt><dd>${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</dd>` : `<dt>一緒に組みたい人</dt><dd>${esc(x.with || 'なし')}</dd>`}
       <dt>代表者</dt><dd>${esc(x.rep)}</dd><dt>電話</dt><dd>${esc(maskPhone(x.phone))}<small>（末尾4桁）</small></dd><dt>メール</dt><dd>${esc(x.mail)}</dd><dt>オープンチャットの名前</dt><dd>${esc(x.oc)}</dd>
       <dt>PIN</dt><dd class="pin">${st === 'cancel' ? '—' : esc(x.pin)}</dd></dl>
