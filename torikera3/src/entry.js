@@ -1,6 +1,6 @@
 /* ===== 参加者のエントリー画面 ===== */
 let B = null;
-const E = { conf: null, pools: {}, pubs: [], ldiv: 'ex', sending: false, me: null, myEnt: null, oc: '', checkMsg: '', checkErr: false };
+const E = { conf: null, pools: {}, pubs: [], ldiv: 'ex', sending: false, me: null, myEnt: undefined, myErr: false, oc: '', checkMsg: '', checkErr: false, linkFail: false, loadSeq: 0 };
 const LK = 't3_pending_' + BOX, LD = 't3_done_' + BOX, LM = 't3_linkmail';
 
 function phase(now) {
@@ -18,7 +18,7 @@ function renderState() {
   if (ph === 'before') {
     const s = Math.max(0, Math.floor((E.conf.openAt - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
     el.className = 'state before';
-    el.innerHTML = `<p class="big">エントリーは<wbr><b>${esc(fmtDT(E.conf.openAt))}</b>から<wbr>受け付けます</p><p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、この画面を開いたままでも申し込めるようになります。</p>`;
+    el.innerHTML = `<p class="big">エントリーは<wbr><b>${esc(fmtDT(E.conf.openAt))}</b>から<wbr>受け付けます</p><p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、この画面を開いたままでも申し込めるようになります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、下の「<a href="#checkBox">申し込みの確認</a>」で、メールが届くかを確かめておいてください（迷惑メールに入ることが多いです）。</p>`;
   } else if (ph === 'closed') {
     el.className = 'state closed';
     el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、下の「申し込みの確認」から見られます。</p>';
@@ -62,7 +62,7 @@ function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; r
 function readForm() {
   const f = $('ef'), g = (n) => String((f.elements[n] && f.elements[n].value) || '').trim();
   const div = (document.querySelector('input[name="div"]:checked') || {}).value || '';
-  return { kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: g('mail'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, agree: f.elements.agree.checked };
+  return { mail2: g('mail2'), kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: g('mail'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, agree: f.elements.agree.checked };
 }
 function check(v) {
   const bad = {};
@@ -71,6 +71,7 @@ function check(v) {
   if (!v.rep) bad.rep = '入れてください';
   if (!/^[0-9０-９+＋()（）\- ー－]{8,20}$/.test(v.phone)) bad.phone = '電話番号を入れてください（数字とハイフン）';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) bad.mail = 'メールアドレスの形を確かめてください';
+  else if (!verifiedMail() && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上と同じメールアドレスを入れてください';
   if (!v.oc) bad.oc = '入れてください';
   if (!v.agree) bad.agree = '要項を読んで、同意のチェックを入れてください';
   document.querySelectorAll('#ef .err').forEach((p) => { p.hidden = true; });
@@ -79,6 +80,16 @@ function check(v) {
   const first = Object.keys(bad)[0];
   if (first) { const inp = $('ef').elements[first]; const el = inp && inp.focus ? inp : (inp && inp[0]) || $('e_' + first); if (el && el.focus) el.focus(); else if (el) el.scrollIntoView(); }
   return !first;
+}
+/* メールの確認を済ませた端末では、そのアドレスで申し込む（ルールでも同じアドレスかを確かめる） */
+function verifiedMail() { return E.me && E.me.verified ? E.me.email : ''; }
+function syncMail() {
+  const m = verifiedMail(), f = $('ef');
+  f.elements.mail.readOnly = !!m; if (m) f.elements.mail.value = m;
+  $('mail2L').hidden = !!m;
+  $('mailVerified').hidden = !m;
+  $('mailVerified').innerHTML = m ? '✓ このアドレスは確認済みです。<button type="button" class="lnk" id="mailOther">別のアドレスで申し込む</button>' : '';
+  if (m) $('mailOther').onclick = () => B.logout();
 }
 function half(s) { return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー－―]/g, '-').replace(/[＋]/g, '+'); }
 function setSend(html, cls) { const b = $('sendBox'); b.hidden = !html; b.className = 'sendbox ' + (cls || ''); b.innerHTML = html || ''; }
@@ -90,7 +101,7 @@ async function send(ev) {
   const v = pend ? pend.form : readForm();
   if (!pend) {
     if (!check(v)) return;
-    v.phone = half(v.phone); v.mail = normMail(v.mail);
+    v.phone = half(v.phone); v.mail = normMail(verifiedMail() || v.mail); delete v.mail2; delete v.agree;
     pend = E.pend = { key: randKey(20), form: v };
     try { localStorage.setItem(LK, JSON.stringify(pend)); } catch (e) {}
   }
@@ -153,18 +164,28 @@ async function sendLink(mail, auto) {
     if (box) { E.mailMsg = t; box.innerHTML = t; } else { E.checkMsg = t + `<p class="note">（${esc((e && e.code) || '')}）</p>`; E.checkErr = true; renderCheck(); }
   }
 }
+function maskPhone(p) { const d = String(p || ''); return d.length > 4 ? '＊'.repeat(Math.min(8, d.length - 4)) + d.slice(-4) : d; }
 function renderCheck() {
   const el = $('check');
+  if (E.linkFail) {
+    el.innerHTML = `<div class="msg bad"><p>メールのリンクを開けませんでした。リンクを送ったときのメールアドレスを入れて、もう一度確かめてください。</p></div>
+      <form id="lf" novalidate><label class="fl">メールアドレス<input name="lm" type="email" inputmode="email" autocomplete="email"></label><button type="submit" class="btn main">このリンクで確かめる</button></form>
+      <p class="note">リンクの期限が切れているときは、下から送り直してください。</p><button type="button" class="btn sub" id="lfNew">リンクを送り直す</button>`;
+    $('lf').onsubmit = (ev) => { ev.preventDefault(); finishWith(normMail($('lf').elements.lm.value)); };
+    $('lfNew').onclick = () => { E.linkFail = false; E.checkMsg = ''; history.replaceState(null, '', linkUrl().replace(location.origin, '')); renderCheck(); };
+    return;
+  }
   if (E.me && E.me.verified) {
     const x = E.myEnt;
     if (x === undefined) { el.innerHTML = '<p class="muted">申し込みを探しています…</p>'; return; }
-    if (!x) { el.innerHTML = `<p>${esc(E.me.email)} での申し込みは見つかりませんでした。</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
+    if (E.myErr) { el.innerHTML = `<div class="msg bad"><p>申し込みを読み込めませんでした。電波を確かめてください。</p></div><button type="button" class="btn main" id="reload">もう一度読み込む</button>`; $('reload').onclick = loadMine; return; }
+    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${phase(Date.now()) === 'open' ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
     el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
       <dt>部門</dt><dd>${esc(DIVS[x.div])}（${esc(KINDS[x.kind])}）</dd>
       ${x.kind === 'team' ? `<dt>チーム名</dt><dd>${esc(x.name)}（${esc(x.kana)}）</dd><dt>メンバー</dt><dd>${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</dd>` : `<dt>一緒に組みたい人</dt><dd>${esc(x.with || 'なし')}</dd>`}
-      <dt>代表者</dt><dd>${esc(x.rep)}</dd><dt>電話</dt><dd>${esc(x.phone)}</dd><dt>メール</dt><dd>${esc(x.mail)}</dd><dt>オープンチャットの名前</dt><dd>${esc(x.oc)}</dd>
+      <dt>代表者</dt><dd>${esc(x.rep)}</dd><dt>電話</dt><dd>${esc(maskPhone(x.phone))}<small>（末尾4桁）</small></dd><dt>メール</dt><dd>${esc(x.mail)}</dd><dt>オープンチャットの名前</dt><dd>${esc(x.oc)}</dd>
       <dt>PIN</dt><dd class="pin">${st === 'cancel' ? '—' : esc(x.pin)}</dd></dl>
       ${st !== 'cancel' ? '<p class="note">PINは大会当日、結果を入れるときに使います。人に見られる場所には書かないでください。</p>' : ''}
       ${st === 'ok' ? (E.oc ? `<div class="ocbox"><p>次に、LINEのオープンチャットに入ってください。「${esc(x.oc)}」の名前で入ってください。</p><a class="btn main wide" href="${esc(E.oc)}" target="_blank" rel="noopener">オープンチャットに入る</a></div>` : '<p class="muted">オープンチャットの案内を準備しています。</p>') : st === 'wait' ? '<p class="note">繰り上がったら、この画面に「参加確定」と出ます。運営からも連絡します。</p>' : ''}
@@ -174,25 +195,34 @@ function renderCheck() {
     return;
   }
   let saved = ''; try { saved = localStorage.getItem(LM) || ''; } catch (e) {}
-  el.innerHTML = `<p>申し込みに使ったメールアドレスに、確認のリンクを送ります。リンクを開くと、申し込みの内容・状態・PINが見られます。</p><p class="hot">メールは迷惑メールのフォルダに入ることが多いです。</p>
+  el.innerHTML = `<p>メールアドレスに確認のリンクを送ります。リンクを開くと、申し込みの内容・状態・PINが見られます。<b>受付開始の前に、メールが届くかを確かめておくのもおすすめです。</b></p><p class="hot">メールは迷惑メールのフォルダに入ることが多いです。</p>
     <form id="cf" novalidate><label class="fl">メールアドレス<input name="cm" type="email" inputmode="email" autocomplete="email" value="${esc(saved)}"></label><button type="submit" class="btn main">確認のリンクを送る</button></form>
     ${E.checkMsg ? `<div class="${E.checkErr ? 'msg bad' : 'msg'}">${E.checkMsg}</div>` : ''}`;
   $('cf').onsubmit = (ev) => { ev.preventDefault(); const m = normMail($('cf').elements.cm.value); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { E.checkMsg = '<p>メールアドレスの形を確かめてください。</p>'; E.checkErr = true; renderCheck(); return; } E.checkMsg = '<p>送っています…</p>'; E.checkErr = false; renderCheck(); sendLink(m, false); };
 }
+async function finishWith(m) {
+  try {
+    await B.finishLink(m, location.href);
+    E.linkFail = false; try { localStorage.removeItem(LM); } catch (e) {}
+    history.replaceState(null, '', linkUrl().replace(location.origin, ''));
+    setTimeout(() => $('checkBox').scrollIntoView(), 300);
+  } catch (e) { E.linkFail = true; renderCheck(); setTimeout(() => $('checkBox').scrollIntoView(), 300); }
+}
 async function finishLinkIfAny() {
   if (!B.isLink(location.href)) return;
   let m = ''; try { m = localStorage.getItem(LM) || ''; } catch (e) {}
-  if (!m) m = normMail(window.prompt('確認のため、申し込みに使ったメールアドレスを入れてください') || '');
-  try { await B.finishLink(m, location.href); history.replaceState(null, '', linkUrl().replace(location.origin, '')); setTimeout(() => $('checkBox').scrollIntoView(), 300); }
-  catch (e) { E.checkMsg = '<p>リンクを開けませんでした。リンクの期限が切れたか、メールアドレスが違います。もう一度リンクを送ってください。</p>'; E.checkErr = true; renderCheck(); }
+  if (!m) { E.linkFail = true; renderCheck(); setTimeout(() => $('checkBox').scrollIntoView(), 300); return; } // 別の端末で開いた：アドレスを入れてもらう
+  await finishWith(m);
 }
+/* 自分の申し込みを読む。読み込み中にログインする人が変わったら、前の人の結果は使わない */
 async function loadMine() {
-  E.myEnt = undefined; E.oc = ''; renderCheck();
-  try {
-    const rows = await B.list(ROOT + '/ent', 'mail', E.me.email);
-    E.myEnt = rows.sort((a, b) => (a.status === 'cancel') - (b.status === 'cancel'))[0] || null;
-  } catch (e) { E.myEnt = null; }
-  if (E.myEnt) { try { const s = await B.get(ROOT + '/sec/oc'); E.oc = (s && s.url) || ''; } catch (e) { E.oc = ''; } }
+  const seq = ++E.loadSeq, who = E.me && E.me.email;
+  E.myEnt = undefined; E.myErr = false; E.oc = ''; renderCheck();
+  let rows = null;
+  try { rows = await B.list(ROOT + '/ent', 'mail', who); } catch (e) { if (seq !== E.loadSeq) return; E.myErr = true; E.myEnt = null; renderCheck(); return; }
+  if (seq !== E.loadSeq || !E.me || E.me.email !== who) return;
+  E.myEnt = rows.sort((a, b) => (a.status === 'cancel') - (b.status === 'cancel'))[0] || null;
+  if (E.myEnt && E.myEnt.status === 'ok') { try { const s2 = await B.get(ROOT + '/sec/oc'); if (seq !== E.loadSeq) return; E.oc = (s2 && s2.url) || ''; } catch (e) { E.oc = ''; } }
   renderCheck();
 }
 
@@ -208,7 +238,7 @@ async function start() {
   B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; renderState(); });
   POOLS.forEach((p) => B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; renderLeft(); }));
   B.subCol(ROOT + '/pub', (rows) => { E.pubs = rows.filter(Boolean); renderList(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); });
-  B.onAuth((u) => { E.me = u; if (u && u.verified) loadMine(); else { E.myEnt = undefined; renderCheck(); } });
+  B.onAuth((u) => { E.me = u; syncMail(); if (u && u.verified) loadMine(); else { E.loadSeq++; E.myEnt = undefined; renderCheck(); } });
   syncKind(); renderCheck();
   await finishLinkIfAny();
   try { E.pend = JSON.parse(localStorage.getItem(LK)); } catch (e) {}

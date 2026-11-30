@@ -38,20 +38,38 @@ function renderStatus() {
   if ($('setup')) $('setup').onclick = setup;
 }
 async function setup() {
+  /* 本番とプレビューの両方。トランザクションの中で読み直し、まだない文書だけを作る（2台で押しても、申込の入った枠を0に戻さない） */
   try {
-    const w = [];
-    if (!A.conf) w.push({ op: 'set', path: ROOT + '/conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
-    POOLS.forEach((p) => { if (!A.pools[p]) w.push({ op: 'set', path: ROOT + '/pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } }); });
-    /* プレビュー（t3/test）の準備も一緒にする（まだないものだけ） */
-    for (const bx of ['live', 'test']) {
-      const r = 't3/' + bx;
-      if (r === ROOT) continue;
-      if (!(await B.get(r + '/conf/entry'))) w.push({ op: 'set', path: r + '/conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
-      for (const p of POOLS) if (!(await B.get(r + '/pools/' + p))) w.push({ op: 'set', path: r + '/pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } });
-    }
-    await B.batch(w);
+    await B.tx(async (t) => {
+      const plan = [];
+      for (const bx of ['live', 'test']) {
+        const r = 't3/' + bx;
+        if (!(await t.get(r + '/conf/entry'))) plan.push([r + '/conf/entry', { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }]);
+        for (const p of POOLS) if (!(await t.get(r + '/pools/' + p))) plan.push([r + '/pools/' + p, { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] }]);
+      }
+      plan.forEach(([path, data]) => t.set(path, data));
+    });
     toast('受付の準備をしました（プレビューの準備も済みました）');
   } catch (e) { toast('準備できませんでした（' + ((e && e.code) || '') + '）。先に「システム」でルールを公開してください', true); }
+}
+/* 版1で作った枠には待ちの列（q）がない。申込の一覧から作る（1回だけ） */
+let qFixed = false;
+async function fixQueues() {
+  if (qFixed || !A.entsLoaded || !POOLS.every((p) => A.pools[p])) return;
+  qFixed = true;
+  const need = POOLS.filter((p) => !Array.isArray(A.pools[p].q));
+  if (!need.length) return;
+  try {
+    await B.tx(async (t) => {
+      for (const p of need) {
+        const cur = await t.get(ROOT + '/pools/' + p);
+        if (!cur || Array.isArray(cur.q)) continue;
+        const q = A.ents.filter((x) => x.pool === p && x.status === 'wait').sort((a, b) => a.wno - b.wno).map((x) => x.key);
+        if (q.length !== cur.wait) throw new Error('待ちの数が合いません（' + p + '）。Claudeに知らせてください');
+        t.update(ROOT + '/pools/' + p, { q });
+      }
+    });
+  } catch (e) { toast(e && e.message ? e.message : '待ちの列を作れませんでした', true); }
 }
 
 /* ===== 申込の一覧 ===== */
@@ -61,12 +79,12 @@ function filtered() {
     && (!q || [x.no, x.name, x.kana, x.rep, x.m1, x.m2, x.m3, x.m4, x.phone, x.mail, x.oc].some((v) => String(v || '').toLowerCase().includes(q))))
     .sort((a, b) => (a.div > b.div ? 1 : a.div < b.div ? -1 : 0) || (a.kind > b.kind ? 1 : a.kind < b.kind ? -1 : 0) || ({ ok: 0, wait: 1, cancel: 2 }[a.status] - { ok: 0, wait: 1, cancel: 2 }[b.status]) || (a.status === 'wait' ? a.wno - b.wno : a.seq - b.seq));
 }
-function firstWait(pool) { return A.ents.filter((x) => x.pool === pool && x.status === 'wait').sort((a, b) => a.wno - b.wno)[0]; }
+function firstWait(pool) { const p = A.pools[pool]; const k = p && Array.isArray(p.q) ? p.q[0] : null; return k ? A.ents.find((x) => x.key === k) : null; }
 function renderList() {
   const rows = filtered();
   $('alist').innerHTML = rows.length ? rows.map((x) => {
     const p = A.pools[x.pool], canUp = x.status === 'wait' && p && p.conf < p.cap && firstWait(x.pool) === x;
-    const rank = x.status === 'wait' ? A.ents.filter((y) => y.pool === x.pool && y.status === 'wait' && y.wno <= x.wno).length : 0;
+    const rank = x.status === 'wait' && p && Array.isArray(p.q) ? p.q.indexOf(x.key) + 1 : 0;
     return `<article class="ent ${x.status}">
       <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}</div>
       <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
@@ -100,12 +118,13 @@ async function cancelEnt(key) {
   await B.tx(async (t) => {
     const e = await t.get(ROOT + '/ent/' + key); if (!e || e.status === 'cancel') throw new Error('すでに取り消されています');
     const p = await t.get(ROOT + '/pools/' + e.pool);
-    t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1 });
+    const mi = await t.get(ROOT + '/mail/' + e.mail), ni = e.kind === 'team' ? await t.get(ROOT + '/name/' + e.div + '_' + e.nameKey) : null;
+    t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1, q: (p.q || []).filter((k) => k !== key) });
     t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email });
     t.update(ROOT + '/pub/' + key, { status: 'cancel' });
-    t.delete(ROOT + '/mail/' + e.mail);
-    if (e.kind === 'team') t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
+    if (mi && mi.key === key) t.delete(ROOT + '/mail/' + e.mail);
+    if (ni && ni.key === key) t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
   });
   toast('取り消しました');
 }
@@ -118,8 +137,8 @@ async function upEnt(key) {
     const e = await t.get(ROOT + '/ent/' + key); if (!e || e.status !== 'wait') throw new Error('キャンセル待ちではなくなっています');
     const p = await t.get(ROOT + '/pools/' + e.pool);
     if (p.conf >= p.cap) throw new Error('空きがありません');
-    const fw = firstWait(e.pool); if (fw && fw.key !== key) throw new Error('先頭の人から繰り上げてください（' + label(fw) + '）');
-    t.update(ROOT + '/pools/' + e.pool, { conf: p.conf + 1, wait: p.wait - 1 });
+    if (!Array.isArray(p.q) || p.q[0] !== key) throw new Error('この人は待ちの先頭ではありません。画面を開き直して、先頭の人から繰り上げてください');
+    t.update(ROOT + '/pools/' + e.pool, { conf: p.conf + 1, wait: p.wait - 1, q: p.q.slice(1) });
     t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false });
     t.update(ROOT + '/pub/' + key, { status: 'ok' });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'up', no: e.no });
@@ -138,11 +157,14 @@ async function saveEdit(x) {
   if (!Object.keys(up).length) return;
   await B.tx(async (t) => {
     const e = await t.get(ROOT + '/ent/' + x.key);
+    if (!e || e.status === 'cancel') throw new Error('この申し込みは取り消されています（ほかの運営が操作しました）');
     if (up.name !== undefined) {
       const nk = nameKey(up.name);
       if (nk !== e.nameKey) {
         const n = await t.get(ROOT + '/name/' + e.div + '_' + nk); if (n) throw new Error('同じチーム名がすでにあります');
-        t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey); t.set(ROOT + '/name/' + e.div + '_' + nk, { key: x.key, at: TS });
+        const old = await t.get(ROOT + '/name/' + e.div + '_' + e.nameKey);
+        if (old && old.key === x.key) t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
+        t.set(ROOT + '/name/' + e.div + '_' + nk, { key: x.key, at: TS });
         up.nameKey = nk;
       }
       t.update(ROOT + '/pub/' + x.key, { name: up.name });
@@ -174,6 +196,8 @@ function renderConf() {
   const pf = $('pf');
   if (document.activeElement && pf.contains(document.activeElement)) return;
   pf.elements.openAt.value = toLocal(c.openAt); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
+  if ($('capf') && $('capf').contains(document.activeElement)) return;
+  A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; });
   $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}（確定 ${x.conf || 0}）<input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
   $('capf').onsubmit = saveCaps;
   if (document.activeElement !== $('ocf').elements.url) $('ocf').elements.url.value = A.oc || '';
@@ -197,7 +221,15 @@ async function saveCaps(ev) {
   try {
     await B.tx(async (t) => {
       const cur = {}; for (const p of POOLS) cur[p] = await t.get(ROOT + '/pools/' + p);
-      for (const p of POOLS) { const v = Math.floor(Number(fm.elements[p].value)); if (!(v >= cur[p].conf)) throw new Error(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)] + 'は、確定している ' + cur[p].conf + ' より少なくできません'); if (v !== cur[p].cap) t.update(ROOT + '/pools/' + p, { cap: v }); }
+      let n = 0;
+      for (const p of POOLS) {
+        const v = Math.floor(Number(fm.elements[p].value)), nm = DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)];
+        if (v === A.capSnap[p]) continue; // 変えていない枠は保存しない（ほかの人の変更を戻さない）
+        if (cur[p].cap !== A.capSnap[p]) throw new Error(nm + 'の枠は、ほかの運営が ' + cur[p].cap + ' に変えています。画面を確かめてから、もう一度保存してください');
+        if (!(v >= cur[p].conf)) throw new Error(nm + 'は、確定している ' + cur[p].conf + ' より少なくできません');
+        t.update(ROOT + '/pools/' + p, { cap: v }); n++;
+      }
+      if (!n) throw new Error('変えた枠がありません');
     });
     toast('枠の数を保存しました。空きができてキャンセル待ちの人がいれば、繰り上げてください');
   } catch (e) { toast(e && e.message ? e.message : '保存できませんでした', true); }
@@ -211,7 +243,7 @@ async function clearTest() {
     const w = [], ents = await B.list(tr + 'ent');
     ents.forEach((e) => { w.push({ op: 'delete', path: tr + 'ent/' + e.id }); if (e.mail) w.push({ op: 'delete', path: tr + 'mail/' + e.mail }); if (e.kind === 'team' && e.nameKey) w.push({ op: 'delete', path: tr + 'name/' + e.div + '_' + e.nameKey }); });
     for (const c of ['pub', 'log']) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
-    POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } }));
+    POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
     w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
     for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
     toast('プレビューの申し込みを消しました');
@@ -294,8 +326,8 @@ async function enter() {
   }
   A.staff = st; renderLogin(); $('appBox').hidden = false;
   A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); }));
-  POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); })));
-  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows.filter(Boolean); renderList(); }, () => toast('申込を読めませんでした', true)));
+  POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); fixQueues(); })));
+  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; renderList(); fixQueues(); }, () => toast('申込を読めませんでした', true)));
   A.unsub.push(B.subDoc(ROOT + '/sec/oc', (x) => { A.oc = (x && x.url) || ''; renderStatus(); renderConf(); }));
   A.unsub.push(B.subDoc('t3/live/conf/deploy', (x) => { A.deploy = x || {}; renderSys(); }));
   checkRules();
@@ -316,7 +348,7 @@ async function start() {
   $('rulesCidSave').onclick = () => { const v = $('rulesCid').value.trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return toast('形が違います（…apps.googleusercontent.com で終わる文字です）', true); B.batch([{ op: 'set', path: 't3/live/conf/deploy', data: { clientId: v } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
   initVersion(() => $('ov').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
   try { B = await backend(); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
-  B.onAuth((u) => { A.me = u; A.staff = null; if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
+  B.onAuth((u) => { A.me = u; A.staff = null; if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
 window.__t3 = { get B() { return B; }, A, ROOT };

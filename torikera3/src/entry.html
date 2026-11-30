@@ -36,7 +36,9 @@
       <div id="soloF" hidden><label class="fl">一緒に組みたい人（いれば）<input name="with" maxlength="80" placeholder="例：○○さんと一緒に"></label></div>
       <label class="fl">電話番号<input name="phone" inputmode="tel" maxlength="20" autocomplete="tel"></label><p class="err" id="e_phone" hidden></p>
       <label class="fl">メールアドレス<input name="mail" type="email" inputmode="email" maxlength="120" autocomplete="email"></label><p class="err" id="e_mail" hidden></p>
-      <div class="mailwarn"><p><b>申し込みのあと、このアドレスに確認のメールが届きます。</b>メールのリンクを開くと、PINとオープンチャットの案内が出ます。</p><p><b>迷惑メールのフォルダに入ることが多いです。</b>届かないときは、迷惑メールのフォルダを見てください。差出人は <span class="addr">noreply@<wbr>torikera3-afec3.<wbr>firebaseapp.com</span> です。</p></div>
+      <p class="note" id="mailVerified" hidden></p>
+      <label class="fl" id="mail2L">確認のため、もう一度<input name="mail2" type="email" inputmode="email" maxlength="120" autocomplete="off"></label><p class="err" id="e_mail2" hidden></p>
+      <div class="mailwarn"><p><b>申し込みのあと、このアドレスに確認のメールが届きます。</b>メールのリンクを開くと、申し込みの内容・PIN・オープンチャットの案内が出ます。</p><p class="hot">アドレスを打ち間違えると、ほかの人に届いてしまいます。入力の誤りは、申し込んだ人の責任になります。</p><p><b>迷惑メールのフォルダに<wbr>入ることが<wbr>多いです。</b>差出人は <span class="addr">noreply@<wbr>torikera3-afec3.<wbr>firebaseapp.com</span> です。</p><p class="note">受付開始の前に、下の「申し込みの確認」で、メールが届くことを確かめておくのがおすすめです。確かめた端末では、そのアドレスで申し込めます。</p></div>
       <label class="fl">オープンチャットで使う名前<input name="oc" maxlength="40" placeholder="名前（チーム名）"></label><p class="err" id="e_oc" hidden></p>
       <label class="fl">所属チーム（あれば）<input name="club" maxlength="40"></label>
       <label class="fl">地域（都道府県）<input name="pref" maxlength="10" placeholder="例：徳島県"></label>
