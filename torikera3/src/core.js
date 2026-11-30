@@ -378,7 +378,17 @@ function initVersion(idle) {
 /* ===== 申し込み（参加者の申し込みと、運営の代理登録で同じ処理を使う） =====
    部門の枠の数え直しと申し込みの登録を1回のまとめ書き（トランザクション）で行う。
    同じ key の送り直しは、最初の受付をそのまま返す */
+/* 本物のFirestoreは、同時の申し込みがぶつかると、やり直し（aborted）ではなくルールの判定で断る（permission-denied）ことがある
+   （2026-11-30 最後の1枠に2台で申し込んだ試験で、後の1台がキャンセル待ちにならず断られた）。読み直して2回まで送り直す */
 async function submitEntry(B, form, key, byStaff) {
+  for (let i = 0; ; i++) {
+    try { return await submitOnce(B, form, key, byStaff); } catch (e) {
+      if (!e || e.code !== 'permission-denied' || i >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 400 * (i + 1) + Math.random() * 400));
+    }
+  }
+}
+async function submitOnce(B, form, key, byStaff) {
   const pool = form.div + '_' + form.kind;
   const mail = normMail(form.mail);
   return B.tx(async (t) => {
