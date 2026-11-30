@@ -2,7 +2,7 @@
 <html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>玉野大会フォトアルバム｜第4回モルック玉野大会</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#173534;background:#f8faf9;font:16px/1.65 "Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif}main{max-width:1200px;margin:auto;padding:0 clamp(16px,4vw,56px) 48px}header{border-top:6px solid #14675f;background:#e5f1ed;padding:clamp(26px,6vw,64px) max(calc((100vw - 1100px)/2),5vw)}header p{margin:0;color:#275950;font-weight:bold}h1{font-size:clamp(1.8rem,5vw,3.7rem);line-height:1.2;margin:.35em 0;letter-spacing:-.035em}.bar,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0}.bar a{font-size:.9rem;color:#235a53}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(205px,45%),1fr));gap:clamp(7px,1.5vw,16px)}button,.save{font:inherit;cursor:pointer;border-radius:7px;background:white;border:1px solid #aabfb7;color:#173534;padding:9px 15px}button:disabled{opacity:.4;cursor:default}.tile{position:relative;background:#dde8e4;padding:0;overflow:hidden;aspect-ratio:4/3;border:0}.tile img{width:100%;height:100%;object-fit:cover;display:block}.tile span{position:absolute;bottom:5px;left:6px;color:white;background:#142828c9;padding:0 6px;border-radius:3px;font-size:.85rem}dialog{background:#112826;color:white;width:min(960px,100%);max-width:100%;max-height:100dvh;overflow:auto;border:none;border-radius:12px;padding:16px}dialog::backdrop{background:#071614e6}dialog[open]{display:grid;gap:12px}dialog .bar,dialog nav{margin:0}.frame{display:grid;place-items:center;height:min(56dvh,610px);touch-action:pan-y pinch-zoom}.frame img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}dialog a{color:white}.save{background:#bbf1cf;color:#123c32;text-decoration:none;font-weight:bold;text-align:center}dialog small{text-align:center}button:focus-visible,a:focus-visible{outline:3px solid #dc8d20;outline-offset:2px}body:has(dialog[open]){overflow:hidden}
-</style>
+#saveHint:not(:empty){display:block;text-align:left;background:#e5f1ed;color:#153d34;border-radius:7px;padding:10px 14px;font-size:1rem;white-space:pre-line}#saveHint:empty{display:none}</style>
 <header><p>11月23日 ・ 第4回モルック玉野大会</p><h1>玉野大会フォトアルバム</h1>写真をタップすると、大きく見て保存できます。</header>
 <main><div class="bar"><strong id="count"></strong><a href="https://drive.google.com/drive/folders/10pvMxBXIUYV7KDtT1-geC0qb3E8Je7kE">Google ドライブで見る</a></div><section class="grid" aria-label="大会写真" id="grid"></section><nav aria-label="写真一覧のページ"><button id="back">前のページ</button><strong aria-live="polite" id="pages"></strong><button id="next">次のページ</button></nav></main>
 <dialog id="viewer" aria-label="写真の拡大表示"><div class="bar"><strong aria-live="polite" id="number"></strong><button id="closeView">閉じる</button></div><div class="frame" id="frame"><img id="large" alt=""></div><nav aria-label="拡大する写真"><button id="prevPhoto">前の写真</button><button id="nextPhoto">次の写真</button></nav><button class="save" id="save">元の画質で保存する</button><small role="status" id="saveHint"></small><small><a id="original" target="_blank" rel="noopener">Google ドライブで写真を開く</a></small></dialog>
@@ -414,14 +414,22 @@ function downloadFile() {
 function canSharePhoto() {
   return appleMobile && navigator.canShare?.({files:[originalImage]});
 }
+const savedLocation = '保存した写真は「写真」→「コレクション」→「最近保存した項目」で確認できます。';
 el('save').onclick = async () => {
   if (originalImage) {
     if (canSharePhoto()) {
-      try { await navigator.share({files:[originalImage]}); }
+      const sharedPhoto = originalImage;
+      try {
+        await navigator.share({files:[sharedPhoto]});
+        if (originalImage === sharedPhoto) el('saveHint').textContent = savedLocation;
+      }
       catch (error) {
         if (error.name !== 'AbortError') el('saveHint').textContent = '上の原寸写真を長押しして「写真に保存」を選んでください。';
       }
-    } else downloadFile();
+    } else {
+      downloadFile();
+      el('saveHint').textContent = 'ダウンロードを開始しました。ブラウザのダウンロード一覧で進み具合を確認できます。';
+    }
     return;
   }
   const request = new AbortController();
@@ -440,9 +448,10 @@ el('save').onclick = async () => {
     originalURL = URL.createObjectURL(originalImage);
     el('large').src = originalURL;
     el('save').textContent = canSharePhoto() ? '写真の保存メニューを開く' : 'ファイルにダウンロード';
-    el('saveHint').textContent = appleMobile
-      ? '上の原寸写真を長押しして「写真に保存」を選べます。'
-      : 'ボタンを押すと原寸のJPEGを保存できます。';
+    const nextStep = appleMobile
+      ? '上の写真を長押しして「写真に保存」を選んでください。\n' + savedLocation
+      : '「ファイルにダウンロード」を押して保存してください。';
+    el('saveHint').textContent = '✓ 原寸写真の読み込みが完了しました。\n' + nextStep;
   } catch (error) {
     if (request === sourceRequest) el('saveHint').textContent = '原寸写真を読み込めませんでした。もう一度「元の画質で保存する」を押してください。';
   } finally {
