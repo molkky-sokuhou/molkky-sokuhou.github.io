@@ -85,7 +85,10 @@ legend{font-weight:700;margin-bottom:.3rem}
 .rcpt dd{margin:0}
 .rcpt .no{font:900 1.8rem/1.2 "M PLUS 1p",sans-serif;letter-spacing:.04em}
 .rcpt .pin{font:900 1.6rem/1.2 ui-monospace,monospace;letter-spacing:.2em}
-.mailnote{border-left:4px solid var(--or);padding-left:.7rem}
+.mailwarn{border:3px solid var(--or);background:var(--bg);padding:.5rem .8rem;margin:.8rem 0}
+.mailwarn p{margin:.3rem 0}
+.hot{font-weight:700;color:var(--bad)}
+.addr{font-family:ui-monospace,monospace;font-size:.9em}
 .tabs{display:flex;gap:0;border-bottom:3px solid var(--or)}
 .tabs button{flex:1;min-height:44px;font:inherit;font-weight:700;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-bottom:0;cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--or);color:#1c1c1c}

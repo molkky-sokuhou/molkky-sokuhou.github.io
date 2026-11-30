@@ -124,26 +124,33 @@ function showDone(fresh) {
   $('formBox').hidden = true; $('doneBox').hidden = false;
   $('doneBox').innerHTML = `<h2 class="bar">${st === 'ok' ? '受け付けました' : st === 'wait' ? 'キャンセル待ちで受け付けました' : '取り消し済みの申し込み'}</h2>
     <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${esc(DIVS[d.div])}（${esc(KINDS[d.kind])}）</dd><dt>名前</dt><dd>${esc(d.name || '')}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd></dl>
-    <p><b>この画面をスクリーンショットで残してください。</b></p>
-    <div class="mailnote" id="mailNote">${fresh ? '<p>確認のメールを送っています…</p>' : ''}</div>
-    <p class="note">PINとオープンチャットの案内は、メールのリンクから開く「申し込みの確認」に出ます。${st === 'wait' ? '繰り上がったときは、運営からオープンチャットなどで連絡します。' : ''}</p>
+    <p><b>この画面を<wbr>スクリーンショットで<wbr>残してください。</b></p>
+    <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail))}</div>
+    ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
   $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); syncKind(); $('doneBox').hidden = true; openForm(); };
   if (fresh) sendLink(d.mail, true);
   renderState();
 }
 /* ===== 申し込みの確認（登録したメールに届くリンクで開く） ===== */
+/* 確認メールの案内。迷惑メールに入りやすいことをはっきり書く（2026-11-30 丸岡さんの試しで迷惑メールに入った） */
+function MAILHELP(mail, sent) {
+  return `<p>${sent ? '' : ''}<b>${esc(mail)}</b> に<wbr>確認のメールを${sent ? '送りました' : '送っています'}。メールのリンクを開くと、<wbr>PINと<wbr>オープンチャットの<wbr>案内が出ます。</p>
+    <p class="hot">迷惑メールのフォルダに<wbr>入っていることが<wbr>多いです。<wbr>受信箱に<wbr>なければ、<wbr>迷惑メールを<wbr>見てください。</p>
+    <p class="note">差出人：<span class="addr">noreply@<wbr>torikera3-afec3.<wbr>firebaseapp.com</span><br>件名：「…にログイン」<wbr>（英語のこともあります）<br>数分たっても<wbr>どこにもないときは、<wbr>下の「申し込みの確認」から<wbr>送り直せます。</p>`;
+}
 function linkUrl() { const q = new URLSearchParams(location.search); ['oobCode', 'mode', 'apiKey', 'lang', 'v'].forEach((k) => q.delete(k)); const s = q.toString(); return location.origin + location.pathname + (s ? '?' + s : '') + '#check'; }
 async function sendLink(mail, auto) {
-  const box = auto ? $('mailNote') : null;
+  const box = auto ? { set innerHTML(v) { const el = $('mailNote'); if (el) el.innerHTML = v; } } : null;
+  if (auto) E.mailMsg = '';
   try {
     await B.sendLink(normMail(mail), linkUrl());
     try { localStorage.setItem(LM, normMail(mail)); } catch (e) {}
-    const t = `<p><b>${esc(mail)}</b> に確認のリンクを送りました。メールのリンクを開くと、申し込みの内容とPINが出ます。</p><p class="note">届かないときは、迷惑メールのフォルダも見てください。差出人は noreply@torikera3-afec3.firebaseapp.com です。</p>`;
-    if (box) box.innerHTML = t; else { E.checkMsg = t; E.checkErr = false; renderCheck(); }
+    const t = MAILHELP(mail, true);
+    if (box) { E.mailMsg = t; box.innerHTML = t; } else { E.checkMsg = t; E.checkErr = false; renderCheck(); }
   } catch (e) {
     const t = '<p>確認のメールを送れませんでした。少し時間をおいて、下の「申し込みの確認」から送り直してください。</p>';
-    if (box) box.innerHTML = t; else { E.checkMsg = t + `<p class="note">（${esc((e && e.code) || '')}）</p>`; E.checkErr = true; renderCheck(); }
+    if (box) { E.mailMsg = t; box.innerHTML = t; } else { E.checkMsg = t + `<p class="note">（${esc((e && e.code) || '')}）</p>`; E.checkErr = true; renderCheck(); }
   }
 }
 function renderCheck() {
@@ -167,7 +174,7 @@ function renderCheck() {
     return;
   }
   let saved = ''; try { saved = localStorage.getItem(LM) || ''; } catch (e) {}
-  el.innerHTML = `<p>申し込みに使ったメールアドレスに、確認のリンクを送ります。リンクを開くと、申し込みの内容・状態・PINが見られます。</p>
+  el.innerHTML = `<p>申し込みに使ったメールアドレスに、確認のリンクを送ります。リンクを開くと、申し込みの内容・状態・PINが見られます。</p><p class="hot">メールは迷惑メールのフォルダに入ることが多いです。</p>
     <form id="cf" novalidate><label class="fl">メールアドレス<input name="cm" type="email" inputmode="email" autocomplete="email" value="${esc(saved)}"></label><button type="submit" class="btn main">確認のリンクを送る</button></form>
     ${E.checkMsg ? `<div class="${E.checkErr ? 'msg bad' : 'msg'}">${E.checkMsg}</div>` : ''}`;
   $('cf').onsubmit = (ev) => { ev.preventDefault(); const m = normMail($('cf').elements.cm.value); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { E.checkMsg = '<p>メールアドレスの形を確かめてください。</p>'; E.checkErr = true; renderCheck(); return; } E.checkMsg = '<p>送っています…</p>'; E.checkErr = false; renderCheck(); sendLink(m, false); };
