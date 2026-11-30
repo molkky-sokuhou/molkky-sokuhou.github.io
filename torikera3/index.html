@@ -167,7 +167,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.11.30-9</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.11.30-10</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビュー中（本番の申し込みにはなりません）</div>
 <header class="hd">
   <p class="org">徳島モルックの会</p>
@@ -234,11 +234,11 @@ code{word-break:break-all;font-size:.85rem}
     <p class="note">変更・取り消しは、オープンチャットで運営に連絡してください（受付番号とチーム名を書いてください。PINは書かないでください）。</p>
   </section>
 </main>
-<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.11.30-9</span>　<a href="admin/" class="staff">運営</a></p></footer>
+<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.11.30-10</span>　<a href="admin/" class="staff">運営</a></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.11.30-9';
+const VER = '2026.11.30-10';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -625,7 +625,8 @@ function initVersion(idle) {
    上限まで行ったら contended で返し、画面は「送信の結果を確認できていません／いま確かめる」に入る */
 const POOL_KEYS = ['seq', 'conf', 'wait', 'wseq', 'last'];
 const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
-async function submitEntry(B, form, key, byStaff) {
+/* onRetry(n)：ぶつかって送り直すたびに呼ぶ（n は何回目の送り直しか。画面に出す） */
+async function submitEntry(B, form, key, byStaff, onRetry) {
   const pool = form.div + '_' + form.kind;
   for (let i = 0; ; i++) {
     const seen = {};
@@ -639,6 +640,7 @@ async function submitEntry(B, form, key, byStaff) {
       }
       if (!clash) throw e;
       if (i >= 9) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
+      if (onRetry) { try { onRetry(i + 1); } catch (x) {} }
       const base = Math.min(2000, 200 * Math.pow(1.5, i));
       await new Promise((r) => setTimeout(r, base + Math.random() * base));
     }
@@ -795,9 +797,13 @@ async function send(ev) {
   }
   E.sending = true; $('sendBtn').disabled = true;
   setSend(`<p>申し込みを送っています（${esc(DIVS[v.div])}・${v.kind === 'team' ? esc(v.name) : esc(v.rep)}）…</p>`, 'busy');
-  const slow = setTimeout(() => setSend('<p>まだ返事を待っています。電波の弱い場所では時間がかかります。このまま待ってください。</p>', 'busy'), 8000);
+  /* 混み合って送り直している間は、その状態を出す（「まだ返事を待っています」で上書きしない） */
+  let retried = 0;
+  const slow = setTimeout(() => { if (!retried) setSend('<p>まだ返事を待っています。電波の弱い場所では時間がかかります。このまま待ってください。</p>', 'busy'); }, 8000);
+  const onRetry = (n) => { retried = n; if (E.sending) setSend(`<p>混み合っています。<wbr>順番に<wbr>送り直しています<wbr>（${n}回目）</p><p class="note">このまま<wbr>待ってください。<wbr>同じ申し込みが<wbr>2つになることは<wbr>ありません。</p>`, 'busy'); };
   try {
-    const r = await Promise.race([submitEntry(B, v, pend.key, false), new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'deadline-exceeded'; rej(e); }, 25000))]);
+    /* 打ち切りは45秒。混み合ったときの送り直し（最大10回）が終わるより後にする */
+    const r = await Promise.race([submitEntry(B, v, pend.key, false, onRetry), new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'deadline-exceeded'; rej(e); }, 45000))]);
     clearTimeout(slow);
     E.pend = null; E.done = Object.assign({ key: pend.key, mail: v.mail, name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(E.done)); } catch (e) {}

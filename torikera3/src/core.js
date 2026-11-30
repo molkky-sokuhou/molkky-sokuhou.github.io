@@ -386,7 +386,8 @@ function initVersion(idle) {
    上限まで行ったら contended で返し、画面は「送信の結果を確認できていません／いま確かめる」に入る */
 const POOL_KEYS = ['seq', 'conf', 'wait', 'wseq', 'last'];
 const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
-async function submitEntry(B, form, key, byStaff) {
+/* onRetry(n)：ぶつかって送り直すたびに呼ぶ（n は何回目の送り直しか。画面に出す） */
+async function submitEntry(B, form, key, byStaff, onRetry) {
   const pool = form.div + '_' + form.kind;
   for (let i = 0; ; i++) {
     const seen = {};
@@ -400,6 +401,7 @@ async function submitEntry(B, form, key, byStaff) {
       }
       if (!clash) throw e;
       if (i >= 9) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
+      if (onRetry) { try { onRetry(i + 1); } catch (x) {} }
       const base = Math.min(2000, 200 * Math.pow(1.5, i));
       await new Promise((r) => setTimeout(r, base + Math.random() * base));
     }
