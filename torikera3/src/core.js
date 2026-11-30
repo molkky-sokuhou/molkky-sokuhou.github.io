@@ -1,0 +1,394 @@
+/* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
+const VER = '@@VER@@';
+const FB_VER = '13.2.0';
+const FB_PROJECT = 'torikera3-afec3';
+const firebaseConfig = {
+  apiKey: 'AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw',
+  authDomain: 'torikera3-afec3.firebaseapp.com',
+  projectId: 'torikera3-afec3',
+  storageBucket: 'torikera3-afec3.firebasestorage.app',
+  messagingSenderId: '504219934521',
+  appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
+};
+/* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
+const RULES_NO = 1;
+const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
+const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
+const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
+const KINDS = { team: 'チーム', solo: '個人' };
+const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 22, bg_solo: 9 };
+const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00');
+const TS = { __ts: true }; // サーバーの時刻を入れる印
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const qs = new URLSearchParams(location.search);
+const BOX = qs.get('box') === 'test' ? 'test' : 'live';
+const FAKE = qs.get('fake') === '1' || !!window.__FAKE;
+const ROOT = 't3/' + BOX;
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+/* 日本時間で表示する（端末の時刻の設定に左右されない） */
+function jst(ms) { const d = new Date(ms + 9 * 3600e3); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WD[d.getUTCDay()], h: d.getUTCHours(), mi: d.getUTCMinutes() }; }
+function fmtDT(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + t.h + ':' + String(t.mi).padStart(2, '0'); }
+function fmtDTY(ms) { const t = jst(ms); return t.y + '年' + fmtDT(ms); }
+function randKey(n) { const a = new Uint8Array(n || 20); crypto.getRandomValues(a); return Array.from(a, (x) => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''); }
+function randPin() { const a = new Uint32Array(1); for (;;) { crypto.getRandomValues(a); if (a[0] < 4294000000) return String(a[0] % 1000000).padStart(6, '0'); } }
+function normMail(s) { return String(s || '').trim().toLowerCase(); }
+function nameKey(s) { return String(s || '').normalize('NFKC').toLowerCase().replace(/[\s　・･.。、,！!？?ー\-－―〜~]/g, '').replace(/\//g, '／').slice(0, 40); }
+function toast(msg, bad) {
+  let t = $('toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = 'toast'; }, bad ? 6000 : 3500);
+}
+
+/* ===== Firestore のルール（運営画面から公開する。__OWNER__ は公開する人のGoogleアカウント） ===== */
+const RULES = `rules_version = '2';
+// トリケラスリー2歩目 エントリー  ルールの版 ${RULES_NO}
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null && request.auth.token.email_verified == true; }
+    function owner() { return signed() && request.auth.token.email == '__OWNER__'; }
+    function isStaff() { return owner() || (signed() && request.auth.token.email in get(/databases/$(database)/documents/t3staff/list).data.emails); }
+    function P(box, rest) { return /databases/$(database)/documents/t3/$(box)/$(rest); }
+    function s(v, n) { return v is string && v.size() <= n; }
+    function req(v, n) { return s(v, n) && v.size() > 0; }
+    function openNow(box) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return box == 'test' || (request.time.toMillis() >= c.openAt && (c.closeAt == 0 || request.time.toMillis() < c.closeAt) && c.stopped != true);
+    }
+    function entOk(box, key, d) {
+      let pp = /databases/$(database)/documents/t3/$(box)/pools/$(d.pool);
+      let b = get(pp).data;
+      let a = getAfter(pp).data;
+      let room = b.conf < b.cap && b.wait == 0;
+      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','pin','at','dev'])
+        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns'])
+        && d.pool in ['ex_team','ex_solo','bg_team','bg_solo']
+        && d.div == d.pool.split('_')[0] && d.kind == d.pool.split('_')[1]
+        && d.key == key && key.size() >= 16 && key.size() <= 40
+        && req(d.rep, 40) && req(d.phone, 20) && req(d.oc, 40) && s(d.club, 40) && s(d.pref, 10) && s(d.with, 80) && s(d.dev, 40) && d.sns is bool
+        && d.mail is string && d.mail.size() <= 120 && d.mail.lower() == d.mail && d.mail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && d.pin is string && d.pin.matches('^[0-9]{6}$')
+        && (d.kind == 'solo' || (req(d.name, 30) && req(d.kana, 40) && req(d.nameKey, 40) && req(d.m1, 40) && req(d.m2, 40) && req(d.m3, 40) && s(d.m4, 40)))
+        && d.seq == b.seq + 1 && a.seq == d.seq && a.last == key && a.cap == b.cap
+        && d.no == {'ex_team':'E','ex_solo':'ES','bg_team':'B','bg_solo':'BS'}[d.pool] + string(d.seq)
+        && (room
+          ? (d.status == 'ok' && d.wno == 0 && a.conf == b.conf + 1 && a.wait == b.wait && a.wseq == b.wseq)
+          : (d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf))
+        && d.at == request.time
+        && getAfter(P(box, 'pub/' + key)).data.no == d.no
+        && getAfter(P(box, 'mail/' + d.mail)).data.key == key
+        && (d.kind == 'solo' || getAfter(P(box, 'name/' + d.div + '_' + d.nameKey)).data.key == key);
+    }
+    function newEnt(box, key) { return !exists(P(box, 'ent/' + key)) && existsAfter(P(box, 'ent/' + key)); }
+    function confirmedApplicant(box) {
+      return signed() && get(P(box, 'pub/' + get(P(box, 'mail/' + request.auth.token.email)).data.key)).data.status == 'ok';
+    }
+    match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
+    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= ${RULES_NO}; }
+    match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
+    match /t3/{box}/pools/{p} {
+      allow read: if true;
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (openNow(box)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq','conf','wait','wseq','last'])
+        && newEnt(box, request.resource.data.last));
+    }
+    match /t3/{box}/ent/{key} {
+      allow get, list: if isStaff() || (signed() && resource.data.mail == request.auth.token.email);
+      allow create: if isStaff() || (openNow(box) && entOk(box, key, request.resource.data));
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/pub/{key} {
+      allow read: if true;
+      allow create: if isStaff() || (newEnt(box, key)
+        && request.resource.data.keys().hasOnly(['no','div','kind','status','wno','name','at'])
+        && request.resource.data.no == getAfter(P(box, 'ent/' + key)).data.no
+        && request.resource.data.div == getAfter(P(box, 'ent/' + key)).data.div
+        && request.resource.data.kind == getAfter(P(box, 'ent/' + key)).data.kind
+        && request.resource.data.status == getAfter(P(box, 'ent/' + key)).data.status
+        && request.resource.data.wno == getAfter(P(box, 'ent/' + key)).data.wno
+        && request.resource.data.name == (request.resource.data.kind == 'team' ? getAfter(P(box, 'ent/' + key)).data.name : '')
+        && request.resource.data.at == request.time);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/mail/{m} {
+      allow get: if true;
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
+        && getAfter(P(box, 'ent/' + request.resource.data.key)).data.mail == m);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/name/{n} {
+      allow get: if true;
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
+        && getAfter(P(box, 'ent/' + request.resource.data.key)).data.div + '_' + getAfter(P(box, 'ent/' + request.resource.data.key)).data.nameKey == n);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/sec/{d} { allow read: if isStaff() || confirmedApplicant(box); allow write: if isStaff(); }
+    match /t3/{box}/log/{id} { allow read, write: if isStaff(); }
+  }
+}`;
+
+/* ===== 模擬サーバー用のルール（上のルールと同じ判定。試験とプレビューの練習用） ===== */
+function fakeRules(before, after, writes, auth, now, staffList) {
+  const G = (p) => (before[p] || null), A = (p) => (after[p] || null);
+  const signed = !!(auth && auth.verified);
+  const staff = signed && (auth.email === (window.__OWNER || 'owner@example.com') || (staffList || []).includes(auth.email));
+  const sz = (v, n) => typeof v === 'string' && v.length <= n, rq = (v, n) => sz(v, n) && v.length > 0;
+  for (const w of writes) {
+    const seg = w.path.split('/'), isNew = !G(w.path), d = A(w.path);
+    if (staff) continue;
+    if (seg[0] !== 't3') return 'permission-denied';
+    const box = seg[1], col = seg[2], id = seg[3];
+    const c = (G('t3/' + box + '/conf/entry') || {});
+    const open = box === 'test' || (now >= c.openAt && (!c.closeAt || now < c.closeAt) && c.stopped !== true);
+    const P = (r) => 't3/' + box + '/' + r;
+    const newEnt = (k) => !G(P('ent/' + k)) && !!A(P('ent/' + k));
+    if (w.op === 'delete') return 'permission-denied';
+    if (col === 'pools') {
+      if (isNew || !open) return 'permission-denied';
+      const b = G(w.path); const ks = Object.keys(Object.assign({}, b, d)).filter((k) => JSON.stringify(b[k]) !== JSON.stringify(d[k]));
+      if (!ks.every((k) => ['seq', 'conf', 'wait', 'wseq', 'last'].includes(k)) || !newEnt(d.last)) return 'permission-denied';
+    } else if (col === 'ent') {
+      if (!isNew || !open) return 'permission-denied';
+      const pp = P('pools/' + d.pool), b = G(pp), a = A(pp);
+      if (!b || !a) return 'permission-denied';
+      const room = b.conf < b.cap && b.wait === 0;
+      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'pin', 'at', 'dev'];
+      const ok = Object.keys(d).every((k) => okKeys.includes(k))
+        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns'].every((k) => k in d)
+        && POOLS.includes(d.pool) && d.div === d.pool.split('_')[0] && d.kind === d.pool.split('_')[1]
+        && d.key === id && id.length >= 16 && id.length <= 40
+        && rq(d.rep, 40) && rq(d.phone, 20) && rq(d.oc, 40) && (d.club == null || sz(d.club, 40)) && (d.pref == null || sz(d.pref, 10)) && (d.with == null || sz(d.with, 80)) && typeof d.sns === 'boolean'
+        && sz(d.mail, 120) && d.mail.toLowerCase() === d.mail && /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(d.mail)
+        && /^[0-9]{6}$/.test(d.pin)
+        && (d.kind === 'solo' || (rq(d.name, 30) && rq(d.kana, 40) && rq(d.nameKey, 40) && rq(d.m1, 40) && rq(d.m2, 40) && rq(d.m3, 40) && (d.m4 == null || sz(d.m4, 40))))
+        && d.seq === b.seq + 1 && a.seq === d.seq && a.last === id && a.cap === b.cap
+        && d.no === PREFIX[d.pool] + d.seq
+        && (room ? (d.status === 'ok' && d.wno === 0 && a.conf === b.conf + 1 && a.wait === b.wait && a.wseq === b.wseq)
+          : (d.status === 'wait' && d.wno === b.wseq + 1 && a.wseq === d.wno && a.wait === b.wait + 1 && a.conf === b.conf))
+        && d.at === now
+        && (A(P('pub/' + id)) || {}).no === d.no
+        && (A(P('mail/' + d.mail)) || {}).key === id
+        && (d.kind === 'solo' || (A(P('name/' + d.div + '_' + d.nameKey)) || {}).key === id);
+      if (!ok) return 'permission-denied';
+    } else if (col === 'pub') {
+      const e = A(P('ent/' + id)) || {};
+      if (!isNew || !newEnt(id) || !Object.keys(d).every((k) => ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'].includes(k))
+        || d.no !== e.no || d.div !== e.div || d.kind !== e.kind || d.status !== e.status || d.wno !== e.wno || d.name !== (d.kind === 'team' ? e.name : '') || d.at !== now) return 'permission-denied';
+    } else if (col === 'mail' || col === 'name') {
+      const e = A(P('ent/' + (d && d.key))) || {};
+      if (!isNew || !Object.keys(d).every((k) => ['key', 'at'].includes(k)) || !newEnt(d.key)) return 'permission-denied';
+      if (col === 'mail' && e.mail !== id) return 'permission-denied';
+      if (col === 'name' && e.div + '_' + e.nameKey !== id) return 'permission-denied';
+    } else return 'permission-denied';
+  }
+  return '';
+}
+function fakeCanRead(path, data, auth, staffList, docs) {
+  const signed = !!(auth && auth.verified);
+  const staff = signed && (auth.email === (window.__OWNER || 'owner@example.com') || (staffList || []).includes(auth.email));
+  if (staff) return true;
+  const seg = path.split('/');
+  if (seg[0] !== 't3') return false;
+  const col = seg[2];
+  if (['conf', 'pools', 'pub', 'mail', 'name'].includes(col)) return true;
+  if (col === 'ent') return signed && data && data.mail === auth.email;
+  if (col === 'sec') { const box = seg[1], m = docs && docs['t3/' + box + '/mail/' + (auth && auth.email)], p = m && docs['t3/' + box + '/pub/' + m.key]; return signed && !!p && p.status === 'ok'; }
+  return false;
+}
+
+/* ===== 保存先：Firebase ===== */
+async function fireBackend() {
+  const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
+  const [A, F, U] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
+  const app = A.initializeApp(firebaseConfig);
+  const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
+  const auth = U.getAuth(app);
+  auth.languageCode = 'ja';
+  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k]; }); return r; };
+  const plain = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { const v = o[k]; r[k] = v && typeof v.toMillis === 'function' ? v.toMillis() : v; }); return r; };
+  const one = (d) => (d.exists() ? Object.assign({ id: d.id }, plain(d.data({ serverTimestamps: 'estimate' }))) : null);
+  return {
+    kind: 'fire',
+    async get(path) { return one(await F.getDocFromServer(F.doc(db, path))); },
+    async list(col, field, val) {
+      const q = field ? F.query(F.collection(db, col), F.where(field, '==', val)) : F.collection(db, col);
+      return (await F.getDocsFromServer(q)).docs.map(one);
+    },
+    subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), (d) => cb(one(d)), err || (() => {})); },
+    subCol(col, cb, err) { return F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one)), err || (() => {})); },
+    tx(fn) {
+      return F.runTransaction(db, async (t) => {
+        const T = {
+          async get(path) { return one(await t.get(F.doc(db, path))); },
+          set(path, data) { t.set(F.doc(db, path), conv(data)); },
+          update(path, data) { t.update(F.doc(db, path), conv(data)); },
+          delete(path) { t.delete(F.doc(db, path)); }
+        };
+        return fn(T);
+      }, { maxAttempts: 8 });
+    },
+    batch(writes) {
+      const b = F.writeBatch(db);
+      writes.forEach((w) => { const r = F.doc(db, w.path); if (w.op === 'delete') b.delete(r); else if (w.op === 'update') b.update(r, conv(w.data)); else if (w.op === 'merge') b.set(r, conv(w.data), { merge: true }); else b.set(r, conv(w.data)); });
+      return b.commit();
+    },
+    user() { const u = auth.currentUser; return u ? { email: normMail(u.email), verified: !!u.emailVerified, uid: u.uid } : null; },
+    onAuth(cb) { return U.onAuthStateChanged(auth, () => cb(this.user())); },
+    googleLogin() { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, p); },
+    logout() { return U.signOut(auth); },
+    sendLink(email, url) { return U.sendSignInLinkToEmail(auth, email, { url, handleCodeInApp: true }); },
+    isLink(url) { return U.isSignInWithEmailLink(auth, url); },
+    finishLink(email, url) { return U.signInWithEmailLink(auth, email, url); }
+  };
+}
+
+/* ===== 保存先：模擬サーバー（?fake=1。この端末のブラウザの中だけ。同じブラウザの別タブで2台の申し込みを試せる） ===== */
+function fakeBackend() {
+  const LS = 't3_fake_db';
+  const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || { docs: {}, n: 0 }; } catch (e) { return { docs: {}, n: 0 }; } };
+  const save = (db) => { localStorage.setItem(LS, JSON.stringify(db)); };
+  const subs = new Set();
+  const lock = (fn) => (navigator.locks ? navigator.locks.request('t3_fake', fn) : fn());
+  const fire = () => subs.forEach((f) => { try { f(); } catch (e) {} });
+  window.addEventListener('storage', (e) => { if (e.key === LS) fire(); });
+  const strip = (o) => (o ? JSON.parse(JSON.stringify(o)) : null);
+  let me = null;
+  try { me = JSON.parse(sessionStorage.getItem('t3_fake_auth')); } catch (e) {}
+  const authSubs = new Set();
+  const setMe = (u) => { me = u; try { sessionStorage.setItem('t3_fake_auth', JSON.stringify(u)); } catch (e) {} authSubs.forEach((f) => f(u)); };
+  const staffList = () => ((load().docs['t3staff/list'] || {}).emails || []);
+  const delay = () => new Promise((r) => setTimeout(r, Number(window.__FAKE_DELAY || 60)));
+  const offline = () => { if (window.__FAKE_OFFLINE) { const e = new Error('offline'); e.code = 'unavailable'; throw e; } };
+  const readOne = (db, path) => { const d = db.docs[path]; if (!d) return null; if (!fakeCanRead(path, d, me, staffList(), db.docs)) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; } return Object.assign({ id: path.split('/').pop() }, strip(d)); };
+  async function commit(writes, reads) {
+    await delay(); offline();
+    const res = await lock(async () => {
+      const db = load(), before = db.docs, after = Object.assign({}, before), now = Date.now();
+      for (const [p, v] of Object.entries(reads || {})) if ((before[p] ? JSON.stringify(before[p]) : '') !== v) return { code: 'aborted' };
+      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k]; }); return r; };
+      for (const w of writes) {
+        if (w.op === 'delete') delete after[w.path];
+        else if (w.op === 'update') { if (!after[w.path]) return { code: 'not-found' }; after[w.path] = Object.assign({}, after[w.path], fill(w.data)); }
+        else if (w.op === 'merge') after[w.path] = Object.assign({}, after[w.path] || {}, fill(w.data));
+        else after[w.path] = fill(w.data);
+      }
+      const why = fakeRules(before, after, writes, me, now, staffList());
+      if (why) { if (window.__FAKE_LOG) console.log('denied', JSON.stringify(writes.map((w) => w.path))); return { code: why }; }
+      db.docs = after; db.n++; save(db); return { ok: true };
+    });
+    fire();
+    if (!res.ok) { const e = new Error(res.code); e.code = res.code; throw e; }
+    if (window.__FAKE_DROP_REPLY) { window.__FAKE_DROP_REPLY = false; const e = new Error('通信が切れました（試験）'); e.code = 'unavailable'; throw e; }
+  }
+  return {
+    kind: 'fake',
+    async get(path) { await delay(); offline(); return readOne(load(), path); },
+    async list(col, field, val) {
+      await delay(); offline();
+      const db = load(), pre = col + '/';
+      return Object.keys(db.docs).filter((p) => p.startsWith(pre) && !p.slice(pre.length).includes('/') && (!field || db.docs[p][field] === val)).map((p) => readOne(db, p));
+    },
+    subDoc(path, cb, err) { const f = () => { try { cb(readOne(load(), path)); } catch (e) { (err || (() => {}))(e); } }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subCol(col, cb, err) { const f = () => { this.list(col).then(cb, err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    async tx(fn) {
+      for (let i = 0; i < 8; i++) {
+        const reads = {}, writes = [];
+        const T = {
+          async get(path) { await delay(); offline(); const db = load(); reads[path] = db.docs[path] ? JSON.stringify(db.docs[path]) : ''; return readOne(db, path); },
+          set(path, data) { writes.push({ op: 'set', path, data }); },
+          update(path, data) { writes.push({ op: 'update', path, data }); },
+          delete(path) { writes.push({ op: 'delete', path }); }
+        };
+        const out = await fn(T);
+        try { await commit(writes, reads); return out; } catch (e) { if (e.code !== 'aborted') throw e; }
+      }
+      const e = new Error('混み合っています'); e.code = 'aborted'; throw e;
+    },
+    batch(writes) { return commit(writes, null); },
+    user() { return me; },
+    onAuth(cb) { authSubs.add(cb); setTimeout(() => cb(me), 0); return () => authSubs.delete(cb); },
+    async googleLogin() { const em = normMail(window.prompt('練習用：運営のGoogleアカウント（メールアドレス）', window.__OWNER || 'owner@example.com') || ''); if (em) setMe({ email: em, verified: true, uid: 'fake-' + em }); },
+    async logout() { setMe(null); },
+    async sendLink(email, url) { await delay(); offline(); const h = url.indexOf('#'), base = h < 0 ? url : url.slice(0, h), hash = h < 0 ? '' : url.slice(h); localStorage.setItem('t3_fake_link', JSON.stringify({ email, url: base + (base.includes('?') ? '&' : '?') + 'oobCode=fake' + hash })); },
+    isLink(url) { return /[?&]oobCode=/.test(url); },
+    async finishLink(email, url) { const l = JSON.parse(localStorage.getItem('t3_fake_link') || '{}'); if (normMail(email) !== normMail(l.email)) { const e = new Error('mail'); e.code = 'auth/invalid-email'; throw e; } setMe({ email: normMail(email), verified: true, uid: 'fake-' + email }); }
+  };
+}
+async function backend() { return FAKE ? fakeBackend() : fireBackend(); }
+
+/* ===== 明るい画面・暗い画面の切り替え（この端末で覚える） ===== */
+function initTheme() {
+  let t = ''; try { t = localStorage.getItem('t3_theme') || ''; } catch (e) {}
+  const apply = () => { document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); const b = $('themeBtn'); if (b) { const dk = document.documentElement.dataset.theme === 'dark'; b.textContent = dk ? '明るい画面' : '暗い画面'; b.setAttribute('aria-pressed', dk ? 'true' : 'false'); } };
+  apply();
+  const b = $('themeBtn');
+  if (b) b.onclick = () => { t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('t3_theme', t); } catch (e) {} apply(); };
+}
+
+/* ===== 新しい版への自動切り替え（開いたとき・画面に戻ったとき・5分ごと・「最新にする」） ===== */
+let verBusy = false;
+function checkVersion(force, idle) {
+  if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
+  verBusy = true;
+  fetch((window.__VER_URL || location.pathname) + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
+    verBusy = false;
+    const m = t.match(/const VER = '([^']+)'/);
+    if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
+      let tried = ''; try { tried = sessionStorage.getItem('t3_ver') || ''; } catch (e) {}
+      if (m[1] === tried && !force) return;
+      const go = () => { try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
+      const wait = () => { if (!idle || idle()) go(); else setTimeout(wait, 5000); };
+      wait();
+    } else if (force) toast('いまの版（' + VER + '）が最新です');
+  }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
+}
+function initVersion(idle) {
+  setTimeout(() => checkVersion(false, idle), 4000);
+  setInterval(() => { if (document.visibilityState === 'visible') checkVersion(false, idle); }, 300000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(false, idle); });
+  document.querySelectorAll('[data-vercheck]').forEach((b) => { b.onclick = () => checkVersion(true, idle); });
+}
+
+/* ===== 申し込み（参加者の申し込みと、運営の代理登録で同じ処理を使う） =====
+   部門の枠の数え直しと申し込みの登録を1回のまとめ書き（トランザクション）で行う。
+   同じ key の送り直しは、最初の受付をそのまま返す */
+async function submitEntry(B, form, key, byStaff) {
+  const pool = form.div + '_' + form.kind;
+  const mail = normMail(form.mail);
+  return B.tx(async (t) => {
+    const prev = await t.get(ROOT + '/pub/' + key);
+    if (prev) return { again: true, no: prev.no, status: prev.status, wno: prev.wno, div: prev.div, kind: prev.kind };
+    const p = await t.get(ROOT + '/pools/' + pool);
+    if (!p) { const e = new Error('nopool'); e.code = 'nopool'; throw e; }
+    const m = await t.get(ROOT + '/mail/' + mail);
+    if (m) { const e = new Error('mail'); e.code = 'dup-mail'; throw e; }
+    const nk = form.kind === 'team' ? nameKey(form.name) : '';
+    if (nk) { const n = await t.get(ROOT + '/name/' + form.div + '_' + nk); if (n) { const e = new Error('name'); e.code = 'dup-name'; throw e; } }
+    const room = p.conf < p.cap && p.wait === 0;
+    const seq = p.seq + 1, no = PREFIX[pool] + seq, wno = room ? 0 : p.wseq + 1, status = room ? 'ok' : 'wait';
+    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
+    if (form.kind === 'team') Object.assign(d, { name: form.name, kana: form.kana, nameKey: nk, m1: form.m1, m2: form.m2, m3: form.m3, m4: form.m4 || '' });
+    else d.with = form.with || '';
+    t.update(ROOT + '/pools/' + pool, room ? { seq, conf: p.conf + 1, last: key } : { seq, wait: p.wait + 1, wseq: wno, last: key });
+    t.set(ROOT + '/ent/' + key, d);
+    t.set(ROOT + '/pub/' + key, { no, div: form.div, kind: form.kind, status, wno, name: form.kind === 'team' ? form.name : '', at: TS });
+    t.set(ROOT + '/mail/' + mail, { key, at: TS });
+    if (nk) t.set(ROOT + '/name/' + form.div + '_' + nk, { key, at: TS });
+    return { no, status, wno, div: form.div, kind: form.kind };
+  });
+}
+/* キャンセル待ちの何番目か（同じ部門・同じ種類で、まだ待っている人の中の順番） */
+function waitRank(pubs, me) {
+  return pubs.filter((x) => x.div === me.div && x.kind === me.kind && x.status === 'wait' && x.wno <= me.wno).length;
+}
+function errText(e) {
+  const c = (e && e.code) || '';
+  if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
+  if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
+  if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
+  if (c === 'nopool') return '受付の準備ができていません。運営にお知らせください';
+  if (c === 'unavailable' || c === 'deadline-exceeded' || /network|offline|fetch/i.test((e && e.message) || '')) return 'NET';
+  return '受け付けられませんでした（' + (c || (e && e.message) || '') + '）。もう一度お試しください';
+}

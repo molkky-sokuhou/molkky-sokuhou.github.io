@@ -1,0 +1,75 @@
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 @@VER@@</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
+<header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
+<main id="main" class="adm">
+  <section id="loginBox"></section>
+  <div id="appBox" hidden>
+    <section id="statusBox" class="astatus"></section>
+    <nav class="atabs" role="tablist">
+      <button type="button" role="tab" data-tab="list" aria-selected="true">申込</button>
+      <button type="button" role="tab" data-tab="add" aria-selected="false">代理登録</button>
+      <button type="button" role="tab" data-tab="conf" aria-selected="false">設定</button>
+      <button type="button" role="tab" data-tab="prev" aria-selected="false">プレビュー</button>
+      <button type="button" role="tab" data-tab="sys" aria-selected="false">システム</button>
+    </nav>
+    <section data-pane="list">
+      <div class="filters">
+        <label>部門<select id="fDiv"><option value="">すべて</option><option value="ex">エキスパート</option><option value="bg">ビギナー</option></select></label>
+        <label>種類<select id="fKind"><option value="">すべて</option><option value="team">チーム</option><option value="solo">個人</option></select></label>
+        <label>状態<select id="fSt"><option value="live">確定＋待ち</option><option value="ok">確定</option><option value="wait">キャンセル待ち</option><option value="cancel">取り消し</option><option value="">すべて</option></select></label>
+        <label class="grow">さがす<input id="fQ" placeholder="名前・番号・電話・メール"></label>
+      </div>
+      <div class="row"><button type="button" class="btn sub" id="xlsxBtn">Excelで保存</button><button type="button" class="btn sub" id="bkBtn">控え（JSON）を保存</button></div>
+      <div id="alist"></div>
+    </section>
+    <section data-pane="add" hidden>
+      <p class="note">受付の時間外でも登録できます。電話などで受けた申し込みを入れるときに使います。</p>
+      <form id="af" novalidate class="af">
+        <div class="row2"><label class="fl">種類<select name="kind"><option value="team">チーム</option><option value="solo">個人</option></select></label><label class="fl">部門<select name="div"><option value="ex">エキスパート</option><option value="bg">ビギナー</option></select></label></div>
+        <label class="fl t">チーム名<input name="name"></label><label class="fl t">ふりがな<input name="kana"></label>
+        <label class="fl t">1人目<input name="m1"></label><label class="fl t">2人目<input name="m2"></label><label class="fl t">3人目<input name="m3"></label><label class="fl t">補欠<input name="m4"></label>
+        <label class="fl">代表者（個人は本人）の名前<input name="rep"></label><label class="fl s">一緒に組みたい人<input name="with"></label>
+        <label class="fl">電話番号<input name="phone" inputmode="tel"></label><label class="fl">メールアドレス<input name="mail" type="email"></label>
+        <label class="fl">オープンチャットで使う名前<input name="oc"></label><label class="fl">所属チーム<input name="club"></label><label class="fl">地域<input name="pref"></label>
+        <label class="ck"><input type="checkbox" name="sns"> SNSに載せてもよい</label>
+        <p class="err" id="afErr" hidden></p>
+        <button type="submit" class="btn main">登録する</button>
+      </form>
+    </section>
+    <section data-pane="conf" hidden>
+      <h2 class="bar">受付の期間</h2>
+      <form id="pf" class="af" novalidate>
+        <label class="fl">受付開始（日本時間）<input type="datetime-local" name="openAt"></label>
+        <label class="fl">締め切り（空ならなし）<input type="datetime-local" name="closeAt"></label>
+        <label class="ck"><input type="checkbox" name="stopped"> 受付を止める（締め切りの前でも、すぐ止める）</label>
+        <button type="submit" class="btn main">期間を保存</button>
+      </form>
+      <h2 class="bar">枠の数</h2>
+      <div id="capBox"></div>
+      <h2 class="bar">オープンチャット</h2>
+      <form id="ocf" class="af" novalidate><label class="fl">リンク（参加が確定した人の「申し込みの確認」にだけ出ます）<input name="url" inputmode="url"></label><button type="submit" class="btn main">保存</button></form>
+      <h2 class="bar">運営メンバー</h2>
+      <div id="staffBox"></div>
+    </section>
+    <section data-pane="prev" hidden>
+      <p>プレビューでは、受付の前でも本番と同じ画面で、申し込みから完了・申し込みの確認までを試せます。試した申し込みは本番とは別に保存され、枠の数や公開の一覧には入りません。</p>
+      <p><a class="btn main" href="../?box=test" target="_blank" rel="noopener">プレビューを開く</a></p>
+      <p class="note">メンバーに試してもらうときは、このリンクを送ってください：<br><code id="prevUrl"></code></p>
+      <div class="row"><a class="btn sub" href="./?box=test">プレビューの申し込みを管理する</a><a class="btn sub" href="./">本番の管理に戻る</a></div>
+      <h2 class="bar">片付け</h2>
+      <p class="note">受付開始の前に、プレビューの申し込みをすべて消してください。本番の申し込みは消えません。</p>
+      <button type="button" class="btn sub" id="clearTest">プレビューの申し込みをすべて消す</button>
+    </section>
+    <section data-pane="sys" hidden>
+      <h2 class="bar" id="rulesH">データを守るルール</h2>
+      <p id="rulesState" class="rulestate"></p>
+      <p class="note">ルールを変えた版が出たら、ここで公開します。「ルールを公開」ボタンを使うには、はじめに1回だけGoogle Cloudでクライアントの設定が必要です。設定がなくても、下の全文をコピーして、Firebaseのコンソールの「Firestore Database」→「ルール」に貼り付けて「公開」を押せば同じです。</p>
+      <div class="row"><button type="button" class="btn main" id="rulesPub">ルールを公開</button><button type="button" class="btn sub" id="rulesCopy">ルールの全文をコピー</button><button type="button" class="btn sub" id="rulesCheck">ルールを確かめる</button></div>
+      <p id="rulesMsg" class="muted"></p>
+      <label class="fl">公開ボタンの設定（クライアントID）<input id="rulesCid" placeholder="….apps.googleusercontent.com"></label><button type="button" class="btn sub" id="rulesCidSave">保存</button>
+      <textarea id="rulesTa" readonly rows="8" aria-label="ルールの全文"></textarea>
+    </section>
+  </div>
+</main>
+<div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
+<footer class="ft"><p><span class="ver">版 @@VER@@</span></p></footer>

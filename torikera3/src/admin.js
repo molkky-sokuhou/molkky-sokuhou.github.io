@@ -1,0 +1,314 @@
+/* ===== 運営画面 ===== */
+let B = null;
+const A = { me: null, staff: null, conf: null, pools: {}, ents: [], tab: 'list', oc: '', deploy: {}, rules: '', rulesMsg: '', busy: false, unsub: [] };
+const isOwner = () => A.me && A.staff && A.staff.owner === A.me.email;
+
+function renderLogin() {
+  const el = $('loginBox');
+  if (A.me && A.staff !== false) { el.innerHTML = `<p class="who">${esc(A.me.email)} でログイン中 <button type="button" class="lnk" id="logout">ログアウト</button></p>`; $('logout').onclick = () => B.logout(); return; }
+  el.innerHTML = `${A.me ? `<p class="bad">${esc(A.me.email)} は運営メンバーに登録されていません。運営メンバーの追加は、持ち主（丸岡さん）が「設定」で行います。初めて使うときは、先に「システム」のルールを公開してください。</p>` : '<p>運営メンバーのGoogleアカウントでログインしてください。</p>'}
+    <button type="button" class="btn main" id="login">Googleでログイン</button>${A.me ? ' <button type="button" class="btn sub" id="logout">ログアウト</button>' : ''}
+    ${A.me ? '<details class="boot"><summary>はじめて使うとき（ルールの公開）</summary><p class="note">ログインしたアカウントを持ち主として、ルールの全文を作ります。コピーして、Firebaseのコンソールの「Firestore Database」→「ルール」に貼り付けて「公開」を押してください。公開のあと、この画面を開き直します。</p><button type="button" class="btn sub" id="bootCopy">ルールの全文をコピー</button></details>' : ''}`;
+  $('login').onclick = () => B.googleLogin().catch((e) => toast('ログインできませんでした（' + ((e && e.code) || '') + '）', true));
+  if ($('logout')) $('logout').onclick = () => B.logout();
+  if ($('bootCopy')) $('bootCopy').onclick = () => copyText(rulesFor(A.me.email));
+}
+function rulesFor(owner) { return RULES.replace('__OWNER__', owner); }
+function copyText(t) {
+  const ta = $('rulesTa') || document.createElement('textarea');
+  const fb = () => { ta.value = t; if (!ta.parentNode) document.body.appendChild(ta); ta.removeAttribute('readonly'); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.setAttribute('readonly', ''); toast(ok ? 'コピーしました' : '全文を選択しました。コピーしてください', !ok); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => toast('コピーしました'), fb); else fb();
+}
+
+/* ===== いまの状態（いちばん上） ===== */
+function renderStatus() {
+  const c = A.conf, now = Date.now();
+  const ready = c && POOLS.every((p) => A.pools[p]);
+  let html = '';
+  if (!ready) {
+    html = `<p class="big">受付の準備がまだです</p><p>受付開始の日時（${esc(fmtDT(DEFAULT_OPEN))}）と枠の数を、初めの値で作ります。あとから「設定」で変えられます。</p><button type="button" class="btn main" id="setup">受付の準備をする</button>`;
+  } else {
+    const ph = BOX === 'test' ? 'プレビュー（いつでも申し込める）' : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（${fmtDT(c.openAt)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : '受付中';
+    const waiting = POOLS.filter((p) => A.pools[p].wait > 0 && A.pools[p].conf < A.pools[p].cap);
+    html = `<p class="big">${esc(ph)}</p><div class="pgrid">${POOLS.map((p) => { const x = A.pools[p]; return `<div class="pc ${p.slice(0, 2)}"><b>${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}</b><span>確定 ${x.conf}／${x.cap}</span><span>待ち ${x.wait}</span></div>`; }).join('')}</div>
+      ${waiting.length ? `<p class="warn">空きがあり、キャンセル待ちの人がいます：${waiting.map((p) => esc(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)])).join('、')}。「申込」で先頭の人を繰り上げて、オープンチャットで連絡してください。</p>` : ''}
+      ${!A.oc && BOX === 'live' ? '<p class="warn">オープンチャットのリンクがまだです。「設定」で入れてください。</p>' : ''}`;
+  }
+  $('statusBox').innerHTML = html;
+  if ($('setup')) $('setup').onclick = setup;
+}
+async function setup() {
+  try {
+    const w = [];
+    if (!A.conf) w.push({ op: 'set', path: ROOT + '/conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
+    POOLS.forEach((p) => { if (!A.pools[p]) w.push({ op: 'set', path: ROOT + '/pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } }); });
+    await B.batch(w);
+    toast('受付の準備をしました');
+  } catch (e) { toast('準備できませんでした（' + ((e && e.code) || '') + '）。先に「システム」でルールを公開してください', true); }
+}
+
+/* ===== 申込の一覧 ===== */
+function filtered() {
+  const d = $('fDiv').value, k = $('fKind').value, st = $('fSt').value, q = $('fQ').value.trim().toLowerCase();
+  return A.ents.filter((x) => (!d || x.div === d) && (!k || x.kind === k) && (!st || (st === 'live' ? x.status !== 'cancel' : x.status === st))
+    && (!q || [x.no, x.name, x.kana, x.rep, x.m1, x.m2, x.m3, x.m4, x.phone, x.mail, x.oc].some((v) => String(v || '').toLowerCase().includes(q))))
+    .sort((a, b) => (a.div > b.div ? 1 : a.div < b.div ? -1 : 0) || (a.kind > b.kind ? 1 : a.kind < b.kind ? -1 : 0) || ({ ok: 0, wait: 1, cancel: 2 }[a.status] - { ok: 0, wait: 1, cancel: 2 }[b.status]) || (a.status === 'wait' ? a.wno - b.wno : a.seq - b.seq));
+}
+function firstWait(pool) { return A.ents.filter((x) => x.pool === pool && x.status === 'wait').sort((a, b) => a.wno - b.wno)[0]; }
+function renderList() {
+  const rows = filtered();
+  $('alist').innerHTML = rows.length ? rows.map((x) => {
+    const p = A.pools[x.pool], canUp = x.status === 'wait' && p && p.conf < p.cap && firstWait(x.pool) === x;
+    const rank = x.status === 'wait' ? A.ents.filter((y) => y.pool === x.pool && y.status === 'wait' && y.wno <= x.wno).length : 0;
+    return `<article class="ent ${x.status}">
+      <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}</div>
+      <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
+      ${x.kind === 'team' ? `<p class="mm">${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</p>` : x.with ? `<p class="mm">一緒に：${esc(x.with)}</p>` : ''}
+      <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}</p>
+      <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button></p>
+      <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
+        <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
+      <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}</div>
+    </article>`;
+  }).join('') : '<p class="muted">該当する申し込みはありません</p>';
+  $('alist').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => { const x = A.ents.find((y) => y.key === b.dataset.pin); b.outerHTML = '<b class="pin">' + esc(x.pin) + '</b>'; }; });
+  $('alist').querySelectorAll('[data-contact]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.contact, data: { contacted: c.checked } }]).catch(() => toast('保存できませんでした', true)); });
+  $('alist').querySelectorAll('[data-memo]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.memo, data: { memo: c.value.slice(0, 300) } }]).then(() => toast('メモを保存しました'), () => toast('保存できませんでした', true)); });
+  $('alist').querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => askCancel(b.dataset.cancel); });
+  $('alist').querySelectorAll('[data-up]').forEach((b) => { b.onclick = () => askUp(b.dataset.up); });
+  $('alist').querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => openEdit(b.dataset.edit); });
+}
+function dialog(html, onOk, okLabel, danger) {
+  $('ovIn').innerHTML = html + `<div class="row"><button type="button" class="btn sub" id="ovNo">やめる</button><button type="button" class="btn ${danger ? 'danger' : 'main'}" id="ovOk">${esc(okLabel)}</button></div>`;
+  $('ov').hidden = false;
+  $('ovNo').onclick = () => { $('ov').hidden = true; };
+  $('ovOk').onclick = async () => { $('ovOk').disabled = true; try { await onOk(); $('ov').hidden = true; } catch (e) { $('ovOk').disabled = false; toast(e && e.message ? e.message : 'できませんでした', true); } };
+}
+const label = (x) => x.no + ' ' + (x.kind === 'team' ? x.name : x.rep);
+function askCancel(key) {
+  const x = A.ents.find((y) => y.key === key);
+  dialog(`<h2>取り消しますか</h2><p><b>${esc(label(x))}</b>（${x.status === 'ok' ? '確定' : 'キャンセル待ち'}）</p><p class="note">オープンチャットで本人に「取り消します。よろしいですか」と確かめてから押してください。取り消すと枠が1つ空きます。${x.status === 'ok' ? 'キャンセル待ちの人がいれば、このあと先頭の人を繰り上げてください。' : ''}</p>`, () => cancelEnt(key), '取り消す', true);
+}
+async function cancelEnt(key) {
+  await B.tx(async (t) => {
+    const e = await t.get(ROOT + '/ent/' + key); if (!e || e.status === 'cancel') throw new Error('すでに取り消されています');
+    const p = await t.get(ROOT + '/pools/' + e.pool);
+    t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1 });
+    t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email });
+    t.update(ROOT + '/pub/' + key, { status: 'cancel' });
+    t.delete(ROOT + '/mail/' + e.mail);
+    if (e.kind === 'team') t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
+    t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
+  });
+  toast('取り消しました');
+}
+function askUp(key) {
+  const x = A.ents.find((y) => y.key === key);
+  dialog(`<h2>繰り上げますか</h2><p><b>${esc(label(x))}</b> をキャンセル待ちから「参加確定」にします。</p><p class="note">繰り上げたら、オープンチャットなどで本人に連絡し、「連絡済み」にチェックを入れてください。</p>`, () => upEnt(key), '繰り上げる');
+}
+async function upEnt(key) {
+  await B.tx(async (t) => {
+    const e = await t.get(ROOT + '/ent/' + key); if (!e || e.status !== 'wait') throw new Error('キャンセル待ちではなくなっています');
+    const p = await t.get(ROOT + '/pools/' + e.pool);
+    if (p.conf >= p.cap) throw new Error('空きがありません');
+    const fw = firstWait(e.pool); if (fw && fw.key !== key) throw new Error('先頭の人から繰り上げてください（' + label(fw) + '）');
+    t.update(ROOT + '/pools/' + e.pool, { conf: p.conf + 1, wait: p.wait - 1 });
+    t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false });
+    t.update(ROOT + '/pub/' + key, { status: 'ok' });
+    t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'up', no: e.no });
+  });
+  toast('繰り上げました。本人に連絡してください');
+}
+function openEdit(key) {
+  const x = A.ents.find((y) => y.key === key);
+  const f = (n, l) => `<label class="fl">${l}<input name="${n}" value="${esc(x[n] || '')}"></label>`;
+  dialog(`<h2>${esc(x.no)} を直す</h2><form id="edf" class="af">${x.kind === 'team' ? f('name', 'チーム名') + f('kana', 'ふりがな') + f('m1', '1人目') + f('m2', '2人目') + f('m3', '3人目') + f('m4', '補欠') : f('with', '一緒に組みたい人')}${f('rep', '代表者の名前')}${f('phone', '電話番号')}${f('oc', 'オープンチャットの名前')}${f('club', '所属チーム')}${f('pref', '地域')}</form><p class="note">メールアドレスは直せません（申し込みの確認に使うため）。変えたいときは、取り消してから代理登録してください。</p>`, () => saveEdit(x), '保存');
+}
+async function saveEdit(x) {
+  const fm = $('edf'), g = (n) => (fm.elements[n] ? String(fm.elements[n].value).trim() : undefined);
+  const up = {}; ['name', 'kana', 'm1', 'm2', 'm3', 'm4', 'with', 'rep', 'phone', 'oc', 'club', 'pref'].forEach((k) => { const v = g(k); if (v !== undefined && v !== (x[k] || '')) up[k] = v; });
+  if (x.kind === 'team' && (up.name === '' || up.m1 === '' || up.m2 === '' || up.m3 === '')) throw new Error('チーム名とメンバー3人は空にできません');
+  if (!Object.keys(up).length) return;
+  await B.tx(async (t) => {
+    const e = await t.get(ROOT + '/ent/' + x.key);
+    if (up.name !== undefined) {
+      const nk = nameKey(up.name);
+      if (nk !== e.nameKey) {
+        const n = await t.get(ROOT + '/name/' + e.div + '_' + nk); if (n) throw new Error('同じチーム名がすでにあります');
+        t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey); t.set(ROOT + '/name/' + e.div + '_' + nk, { key: x.key, at: TS });
+        up.nameKey = nk;
+      }
+      t.update(ROOT + '/pub/' + x.key, { name: up.name });
+    }
+    t.update(ROOT + '/ent/' + x.key, Object.assign({ editAt: TS, editBy: A.me.email }, up));
+  });
+  toast('保存しました');
+}
+
+/* ===== 代理登録 ===== */
+async function addEntry(ev) {
+  ev.preventDefault();
+  const fm = $('af'), g = (n) => String(fm.elements[n].value || '').trim();
+  const v = { kind: g('kind'), div: g('div'), name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: normMail(g('mail')), oc: g('oc'), club: g('club'), pref: g('pref'), sns: fm.elements.sns.checked };
+  const miss = (v.kind === 'team' ? ['name', 'kana', 'm1', 'm2', 'm3'] : []).concat(['rep', 'phone', 'mail', 'oc']).filter((k) => !v[k]);
+  const er = $('afErr');
+  if (miss.length || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) { er.textContent = '入っていない項目か、メールアドレスの形の誤りがあります'; er.hidden = false; return; }
+  er.hidden = true;
+  try { const r = await submitEntry(B, v, randKey(20), true); toast('登録しました：' + r.no + '（' + (r.status === 'ok' ? '確定' : 'キャンセル待ち') + '）'); fm.reset(); syncAddKind(); }
+  catch (e) { const t = errText(e); er.textContent = t === 'NET' ? '送れませんでした。電波を確かめてください' : t; er.hidden = false; }
+}
+function syncAddKind() { const solo = $('af').elements.kind.value === 'solo'; $('af').querySelectorAll('.t').forEach((x) => { x.hidden = solo; }); $('af').querySelectorAll('.s').forEach((x) => { x.hidden = !solo; }); }
+
+/* ===== 設定 ===== */
+function toLocal(ms) { if (!ms) return ''; const t = jst(ms); const p = (n) => String(n).padStart(2, '0'); return t.y + '-' + p(t.mo) + '-' + p(t.d) + 'T' + p(t.h) + ':' + p(t.mi); }
+function fromLocal(s) { return s ? Date.parse(s + ':00+09:00') : 0; }
+function renderConf() {
+  const c = A.conf || {};
+  const pf = $('pf');
+  if (document.activeElement && pf.contains(document.activeElement)) return;
+  pf.elements.openAt.value = toLocal(c.openAt); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
+  $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}（確定 ${x.conf || 0}）<input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
+  $('capf').onsubmit = saveCaps;
+  if (document.activeElement !== $('ocf').elements.url) $('ocf').elements.url.value = A.oc || '';
+  const st = A.staff || {};
+  $('staffBox').innerHTML = `<p class="note">運営画面に入れる人のGoogleアカウントです。持ち主：${esc(st.owner || '')}</p><ul class="sl">${(st.emails || []).map((m) => `<li>${esc(m)} ${isOwner() && m !== st.owner ? `<button type="button" class="lnk" data-rm="${esc(m)}">外す</button>` : ''}</li>`).join('')}</ul>
+    ${isOwner() ? '<form id="stf" class="af" novalidate><label class="fl">追加するGoogleアカウント<input name="m" type="email"></label><button type="submit" class="btn sub">追加</button></form>' : '<p class="note">追加・削除は持ち主だけができます。</p>'}`;
+  if ($('stf')) $('stf').onsubmit = (ev) => { ev.preventDefault(); const m = normMail($('stf').elements.m.value); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) return toast('メールアドレスの形を確かめてください', true); saveStaff((st.emails || []).concat([m])); };
+  $('staffBox').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => saveStaff((st.emails || []).filter((m) => m !== b.dataset.rm)); });
+}
+function saveStaff(list) { const u = Array.from(new Set(list)); B.batch([{ op: 'set', path: 't3staff/list', data: { owner: A.staff.owner, emails: u } }]).then(() => { A.staff.emails = u; renderConf(); toast('保存しました'); }, () => toast('保存できませんでした', true)); }
+async function savePeriod(ev) {
+  ev.preventDefault();
+  const pf = $('pf'), o = fromLocal(pf.elements.openAt.value), c = fromLocal(pf.elements.closeAt.value);
+  if (!o) return toast('受付開始の日時を入れてください', true);
+  if (c && c <= o) return toast('締め切りは受付開始より後にしてください', true);
+  try { await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { openAt: o, closeAt: c, stopped: pf.elements.stopped.checked } }]); toast('期間を保存しました。エントリー画面にすぐ反映されます'); } catch (e) { toast('保存できませんでした（' + ((e && e.code) || '') + '）', true); }
+}
+async function saveCaps(ev) {
+  ev.preventDefault();
+  const fm = $('capf');
+  try {
+    await B.tx(async (t) => {
+      const cur = {}; for (const p of POOLS) cur[p] = await t.get(ROOT + '/pools/' + p);
+      for (const p of POOLS) { const v = Math.floor(Number(fm.elements[p].value)); if (!(v >= cur[p].conf)) throw new Error(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)] + 'は、確定している ' + cur[p].conf + ' より少なくできません'); if (v !== cur[p].cap) t.update(ROOT + '/pools/' + p, { cap: v }); }
+    });
+    toast('枠の数を保存しました。空きができてキャンセル待ちの人がいれば、繰り上げてください');
+  } catch (e) { toast(e && e.message ? e.message : '保存できませんでした', true); }
+}
+
+/* ===== プレビューの片付け ===== */
+async function clearTest() {
+  dialog('<h2>プレビューの申し込みをすべて消しますか</h2><p class="note">本番の申し込みは消えません。</p>', async () => {
+    const tr = 't3/test/';
+    const cols = ['ent', 'pub', 'mail', 'name', 'log'];
+    const w = [];
+    for (const c of cols) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
+    POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '' } }));
+    w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
+    for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
+    toast('プレビューの申し込みを消しました');
+  }, '消す', true);
+}
+
+/* ===== Excel・控え ===== */
+function download(name, data, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+function stamp() { const t = jst(Date.now()); const p = (n) => String(n).padStart(2, '0'); return t.y + p(t.mo) + p(t.d) + '_' + p(t.h) + p(t.mi); }
+function saveXlsx() {
+  const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', 'PIN', '申込日時', '連絡済み', 'メモ', '代理'];
+  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : ''];
+  const all = A.ents.slice().sort((a, b) => (a.pool > b.pool ? 1 : a.pool < b.pool ? -1 : a.seq - b.seq));
+  const sheets = [{ name: '申込一覧', rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.map(rowOf)), freeze: 1 }].concat(['ex', 'bg'].map((d) => ({ name: DIVS[d], rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.filter((x) => x.div === d && x.status !== 'cancel').map(rowOf)), freeze: 1 })));
+  download('トリケラスリー2歩目_エントリー_' + stamp() + '.xlsx', buildXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+function saveBackup() { download('torikera3_entry_' + BOX + '_' + stamp() + '.json', JSON.stringify({ savedAt: Date.now(), by: A.me && A.me.email, box: BOX, conf: A.conf, pools: A.pools, ents: A.ents }, null, 1), 'application/json'); toast('控えを保存しました。NASのフォルダに入れておいてください'); }
+
+/* ===== ルールの公開（月いちと同じ。Googleでログインして Firebase Rules API で公開） ===== */
+const RS = { state: '', busy: false, token: '', exp: 0 };
+async function checkRules() {
+  RS.state = 'checking'; renderSys();
+  try {
+    try { await B.get('rulesVer/' + RULES_NO); } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'old' : 'err'; renderSys(); return RS.state; }
+    try { await B.get('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'ok' : 'err'; }
+  } catch (e) { RS.state = 'err'; }
+  renderSys(); return RS.state;
+}
+function renderSys() {
+  $('rulesH').textContent = 'データを守るルール（ルールの版 ' + RULES_NO + '）';
+  const st = { ok: '✓ |本番の|ルールは|最新です', old: '本番の|ルールが|古いです。|「ルールを公開」を|押してください', newer: 'この画面より|新しいルールが|公開されています。|ページを|再読み込みしてください', err: '本番の|ルールを|確かめられませんでした', checking: '確かめています…', '': '' }[RS.state] || '';
+  $('rulesState').innerHTML = st.split('|').map(esc).join('<wbr>');
+  $('rulesState').className = 'rulestate ' + (RS.state === 'ok' ? 'ok' : RS.state === 'old' || RS.state === 'newer' ? 'old' : '');
+  $('rulesMsg').textContent = A.rulesMsg;
+  $('rulesPub').disabled = RS.busy || RS.state === 'newer' || !isOwner();
+  if (document.activeElement !== $('rulesCid')) $('rulesCid').value = A.deploy.clientId || '';
+  $('rulesTa').value = A.staff && A.staff.owner ? rulesFor(A.staff.owner) : '';
+}
+function loadGsi() { if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve(); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+function msg(m) { A.rulesMsg = m; renderSys(); }
+function publishRules() {
+  const cid = String(A.deploy.clientId || '').trim();
+  if (!isOwner()) return msg('ルールの公開は持ち主だけができます');
+  if (!cid) return msg('「公開ボタンの設定」がまだです。かわりに「ルールの全文をコピー」して、Firebaseのコンソールに貼り付けてください');
+  if (RS.token && RS.exp > Date.now() + 60000) return doPublish();
+  if (!(window.google && google.accounts && google.accounts.oauth2)) { loadGsi().then(() => msg('準備ができました。もう一度「ルールを公開」を押してください'), () => msg('Googleのログイン画面を読み込めませんでした')); return msg('Googleのログイン画面を読み込んでいます…'); }
+  google.accounts.oauth2.initTokenClient({ client_id: cid, scope: 'https://www.googleapis.com/auth/firebase', callback: (r) => { if (!r || !r.access_token) return msg('ログインできませんでした'); RS.token = r.access_token; RS.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; doPublish(); } }).requestAccessToken();
+}
+async function doPublish() {
+  RS.busy = true; msg('本番のルールの版を確かめています…');
+  if (await checkRules() === 'newer') { RS.busy = false; return msg('この画面より新しいルールが公開されています。再読み込みしてください'); }
+  const H = { Authorization: 'Bearer ' + RS.token, 'Content-Type': 'application/json' }, base = 'https://firebaserules.googleapis.com/v1/projects/' + FB_PROJECT;
+  try {
+    const r1 = await fetch(base + '/rulesets', { method: 'POST', headers: H, body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rulesFor(A.staff.owner) }] } }) });
+    if (!r1.ok) throw new Error('ルールを送れませんでした（' + r1.status + '）');
+    const rs = await r1.json();
+    const r2 = await fetch(base + '/releases/cloud.firestore', { method: 'PATCH', headers: H, body: JSON.stringify({ release: { name: 'projects/' + FB_PROJECT + '/releases/cloud.firestore', rulesetName: rs.name } }) });
+    if (!r2.ok) throw new Error('ルールを切り替えられませんでした（' + r2.status + '）');
+    RS.busy = false; msg('公開しました。行き渡るまで1分ほどかかります');
+    setTimeout(checkRules, 30000);
+  } catch (e) { RS.busy = false; msg(e.message || '公開できませんでした'); }
+}
+
+/* ===== 読み込み ===== */
+function stopSubs() { A.unsub.forEach((f) => { try { f(); } catch (e) {} }); A.unsub = []; }
+async function enter() {
+  stopSubs();
+  /* 運営かどうかは、運営だけが読める名簿が読めるかで確かめる（名簿がまだなければ、ルールの持ち主として作る） */
+  let st = null;
+  try { st = await B.get('t3staff/list'); }
+  catch (e) { A.staff = false; renderLogin(); $('appBox').hidden = true; return; }
+  if (!st) {
+    try { await B.batch([{ op: 'set', path: 't3staff/list', data: { owner: A.me.email, emails: [A.me.email] } }]); st = { owner: A.me.email, emails: [A.me.email] }; }
+    catch (e) { A.staff = false; renderLogin(); $('appBox').hidden = true; return; }
+  }
+  A.staff = st; renderLogin(); $('appBox').hidden = false;
+  A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); }));
+  POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); })));
+  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows.filter(Boolean); renderList(); }, () => toast('申込を読めませんでした', true)));
+  A.unsub.push(B.subDoc(ROOT + '/sec/oc', (x) => { A.oc = (x && x.url) || ''; renderStatus(); renderConf(); }));
+  A.unsub.push(B.subDoc('t3/live/conf/deploy', (x) => { A.deploy = x || {}; renderSys(); }));
+  checkRules();
+}
+function setTab(t) { A.tab = t; document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false')); document.querySelectorAll('[data-pane]').forEach((s) => { s.hidden = s.dataset.pane !== t; }); }
+async function start() {
+  initTheme();
+  if (BOX === 'test') { $('prevBar').hidden = false; $('toPart').href = '../?box=test'; }
+  $('prevUrl').textContent = location.origin + location.pathname.replace(/admin\/?$/, '') + '?box=test';
+  document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
+  ['fDiv', 'fKind', 'fSt'].forEach((id) => { $(id).onchange = renderList; }); $('fQ').oninput = renderList;
+  $('af').onsubmit = addEntry; $('af').elements.kind.onchange = syncAddKind; syncAddKind();
+  $('pf').onsubmit = savePeriod;
+  $('ocf').onsubmit = (ev) => { ev.preventDefault(); const u = $('ocf').elements.url.value.trim(); if (u && !/^https:\/\/line\.me\//.test(u)) return toast('LINEのオープンチャットのリンク（https://line.me/…）を入れてください', true); B.batch([{ op: 'set', path: ROOT + '/sec/oc', data: { url: u.replace(/\?.*$/, ''), at: TS } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
+  $('clearTest').onclick = clearTest;
+  $('xlsxBtn').onclick = saveXlsx; $('bkBtn').onclick = saveBackup;
+  $('rulesPub').onclick = publishRules; $('rulesCheck').onclick = checkRules; $('rulesCopy').onclick = () => copyText($('rulesTa').value);
+  $('rulesCidSave').onclick = () => { const v = $('rulesCid').value.trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return toast('形が違います（…apps.googleusercontent.com で終わる文字です）', true); B.batch([{ op: 'set', path: 't3/live/conf/deploy', data: { clientId: v } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
+  initVersion(() => $('ov').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
+  try { B = await backend(); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
+  B.onAuth((u) => { A.me = u; A.staff = null; if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
+  setInterval(renderStatus, 30000);
+}
+window.__t3 = { get B() { return B; }, A, ROOT };
+start();

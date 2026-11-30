@@ -1,0 +1,216 @@
+/* ===== 参加者のエントリー画面 ===== */
+let B = null;
+const E = { conf: null, pools: {}, pubs: [], ldiv: 'ex', sending: false, me: null, myEnt: null, oc: '', checkMsg: '', checkErr: false };
+const LK = 't3_pending_' + BOX, LD = 't3_done_' + BOX, LM = 't3_linkmail';
+
+function phase(now) {
+  const c = E.conf;
+  if (!c) return 'load';
+  if (BOX === 'test') return 'open';
+  if (now < c.openAt) return 'before';
+  if (c.stopped || (c.closeAt && now >= c.closeAt)) return 'closed';
+  return 'open';
+}
+function poolLeft(p) { const x = E.pools[p]; return x ? Math.max(0, x.cap - x.conf) : null; }
+function renderState() {
+  const now = Date.now(), ph = phase(now), el = $('state');
+  if (ph === 'load') { el.innerHTML = '<p class="muted">読み込んでいます…</p>'; return; }
+  if (ph === 'before') {
+    const s = Math.max(0, Math.floor((E.conf.openAt - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+    el.className = 'state before';
+    el.innerHTML = `<p class="big">エントリーは<wbr><b>${esc(fmtDT(E.conf.openAt))}</b>から<wbr>受け付けます</p><p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、この画面を開いたままでも申し込めるようになります。</p>`;
+  } else if (ph === 'closed') {
+    el.className = 'state closed';
+    el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、下の「申し込みの確認」から見られます。</p>';
+  } else {
+    el.className = 'state open';
+    el.innerHTML = `<p class="big">エントリー受付中</p>${E.conf.closeAt ? `<p class="note">締め切り：${esc(fmtDT(E.conf.closeAt))}（枠が埋まったあとはキャンセル待ちで受け付けます）</p>` : '<p class="note">枠が埋まったあとは、キャンセル待ちで受け付けます。</p>'}
+      ${$('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">申し込む</button>' : ''}`;
+    const b = $('openForm'); if (b) b.onclick = openForm;
+  }
+}
+function renderLeft() {
+  const cell = (p, label) => {
+    const x = E.pools[p]; if (!x) return '';
+    const left = Math.max(0, x.cap - x.conf), unit = p.endsWith('team') ? 'チーム' : '人';
+    return `<div class="lc"><span class="lk">${label}</span><span class="ln">${left > 0 && !x.wait ? `あと<b>${left}</b>${unit}` : `<b class="w">キャンセル待ち</b>`}</span><span class="lt">${x.conf}／${x.cap}${unit}${x.wait ? `・待ち${x.wait}` : ''}</span></div>`;
+  };
+  $('left').innerHTML = ['ex', 'bg'].map((d) => `<div class="lbox ${d}"><h2>${DIVS[d]}</h2>${cell(d + '_team', 'チーム')}${cell(d + '_solo', '個人')}</div>`).join('');
+  const lt = (d) => { const p = d + '_' + kindNow(), x = E.pools[p]; if (!x) return ''; const left = x.cap - x.conf; return left > 0 && !x.wait ? `あと${left}${p.endsWith('team') ? 'チーム' : '人'}` : 'キャンセル待ちになります'; };
+  if ($('leftEx')) { $('leftEx').textContent = lt('ex'); $('leftBg').textContent = lt('bg'); }
+}
+function renderList() {
+  document.querySelectorAll('[data-ldiv]').forEach((b) => b.setAttribute('aria-selected', b.dataset.ldiv === E.ldiv ? 'true' : 'false'));
+  const ps = E.pubs.filter((x) => x.div === E.ldiv);
+  const ok = ps.filter((x) => x.kind === 'team' && x.status === 'ok').sort((a, b) => (a.at || 0) - (b.at || 0));
+  const wt = ps.filter((x) => x.kind === 'team' && x.status === 'wait').sort((a, b) => a.wno - b.wno);
+  const so = ps.filter((x) => x.kind === 'solo'), soOk = so.filter((x) => x.status === 'ok').length, soW = so.filter((x) => x.status === 'wait').length;
+  const cap = E.pools[E.ldiv + '_solo'];
+  $('list').innerHTML = `<h3>参加が決まったチーム（${ok.length}）</h3>${ok.length ? `<ol class="tl">${ok.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : '<p class="muted">まだありません</p>'}
+    ${wt.length ? `<h3>キャンセル待ち（${wt.length}）</h3><ol class="tl wait">${wt.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : ''}
+    <p class="solo">個人エントリー：${soOk}${cap ? '／' + cap.cap : ''}人${soW ? `（キャンセル待ち${soW}人）` : ''}</p>`;
+}
+function kindNow() { const r = document.querySelector('input[name="kind"]:checked'); return r ? r.value : 'team'; }
+function syncKind() {
+  const solo = kindNow() === 'solo';
+  $('teamF').hidden = solo; $('soloF').hidden = !solo;
+  $('repL').textContent = solo ? '名前' : '代表者の名前';
+  $('feeNote').firstChild.textContent = solo ? '参加費は当日、受付で払います（1人1,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。' : '参加費は当日、受付で払います（1チーム3,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。';
+  renderLeft();
+}
+function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; renderState(); $('formBox').scrollIntoView({ behavior: 'smooth' }); }
+function readForm() {
+  const f = $('ef'), g = (n) => String((f.elements[n] && f.elements[n].value) || '').trim();
+  const div = (document.querySelector('input[name="div"]:checked') || {}).value || '';
+  return { kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: g('mail'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, agree: f.elements.agree.checked };
+}
+function check(v) {
+  const bad = {};
+  if (!v.div) bad.div = '部門を選んでください';
+  if (v.kind === 'team') { ['name', 'kana', 'm1', 'm2', 'm3'].forEach((k) => { if (!v[k]) bad[k] = '入れてください'; }); }
+  if (!v.rep) bad.rep = '入れてください';
+  if (!/^[0-9０-９+＋()（）\- ー－]{8,20}$/.test(v.phone)) bad.phone = '電話番号を入れてください（数字とハイフン）';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) bad.mail = 'メールアドレスの形を確かめてください';
+  if (!v.oc) bad.oc = '入れてください';
+  if (!v.agree) bad.agree = '要項を読んで、同意のチェックを入れてください';
+  document.querySelectorAll('#ef .err').forEach((p) => { p.hidden = true; });
+  document.querySelectorAll('#ef [aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+  Object.keys(bad).forEach((k) => { const p = $('e_' + k); if (p) { p.textContent = bad[k]; p.hidden = false; } const inp = $('ef').elements[k]; if (inp && inp.setAttribute) inp.setAttribute('aria-invalid', 'true'); });
+  const first = Object.keys(bad)[0];
+  if (first) { const inp = $('ef').elements[first]; const el = inp && inp.focus ? inp : (inp && inp[0]) || $('e_' + first); if (el && el.focus) el.focus(); else if (el) el.scrollIntoView(); }
+  return !first;
+}
+function half(s) { return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー－―]/g, '-').replace(/[＋]/g, '+'); }
+function setSend(html, cls) { const b = $('sendBox'); b.hidden = !html; b.className = 'sendbox ' + (cls || ''); b.innerHTML = html || ''; }
+async function send(ev) {
+  if (ev) ev.preventDefault();
+  if (E.sending) return;
+  /* 送り直しは、この画面で作った申し込み（または開き直したときに残っていた申し込み）だけ */
+  let pend = E.pend;
+  const v = pend ? pend.form : readForm();
+  if (!pend) {
+    if (!check(v)) return;
+    v.phone = half(v.phone); v.mail = normMail(v.mail);
+    pend = E.pend = { key: randKey(20), form: v };
+    try { localStorage.setItem(LK, JSON.stringify(pend)); } catch (e) {}
+  }
+  E.sending = true; $('sendBtn').disabled = true;
+  setSend(`<p>申し込みを送っています（${esc(DIVS[v.div])}・${v.kind === 'team' ? esc(v.name) : esc(v.rep)}）…</p>`, 'busy');
+  const slow = setTimeout(() => setSend('<p>まだ返事を待っています。電波の弱い場所では時間がかかります。このまま待ってください。</p>', 'busy'), 8000);
+  try {
+    const r = await Promise.race([submitEntry(B, v, pend.key, false), new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'deadline-exceeded'; rej(e); }, 25000))]);
+    clearTimeout(slow);
+    E.pend = null; E.done = Object.assign({ key: pend.key, mail: v.mail, name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
+    try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(E.done)); } catch (e) {}
+    E.sending = false; $('sendBtn').disabled = false; setSend('');
+    showDone(true);
+  } catch (e) {
+    clearTimeout(slow); E.sending = false; $('sendBtn').disabled = false;
+    const t = errText(e);
+    if (t === 'NET') {
+      setSend(`<p><b>送信の結果を確認できていません。</b>申し込みが届いているかを再確認します。</p><p class="note">電波が戻ると自動で確かめます。同じ申し込みが2つになることはありません。</p><button type="button" class="btn main" id="resend">いま確かめる</button>`, 'warn');
+      $('resend').onclick = send;
+    } else {
+      E.pend = null; try { localStorage.removeItem(LK); } catch (x) {}
+      setSend(`<p>${esc(t)}</p>`, 'bad');
+    }
+  }
+}
+function showDone(fresh) {
+  let d = E.done; if (!d) { try { d = E.done = JSON.parse(localStorage.getItem(LD)); } catch (e) {} }
+  if (!d) return;
+  const pub = E.pubs.find((x) => x.no === d.no && x.div === d.div && x.kind === d.kind);
+  const st = pub ? pub.status : d.status, rank = pub && pub.status === 'wait' ? waitRank(E.pubs, pub) : 0;
+  $('formBox').hidden = true; $('doneBox').hidden = false;
+  $('doneBox').innerHTML = `<h2 class="bar">${st === 'ok' ? '受け付けました' : st === 'wait' ? 'キャンセル待ちで受け付けました' : '取り消し済みの申し込み'}</h2>
+    <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${esc(DIVS[d.div])}（${esc(KINDS[d.kind])}）</dd><dt>名前</dt><dd>${esc(d.name || '')}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd></dl>
+    <p><b>この画面をスクリーンショットで残してください。</b></p>
+    <div class="mailnote" id="mailNote">${fresh ? '<p>確認のメールを送っています…</p>' : ''}</div>
+    <p class="note">PINとオープンチャットの案内は、メールのリンクから開く「申し込みの確認」に出ます。${st === 'wait' ? '繰り上がったときは、運営からオープンチャットなどで連絡します。' : ''}</p>
+    <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
+  $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); syncKind(); $('doneBox').hidden = true; openForm(); };
+  if (fresh) sendLink(d.mail, true);
+  renderState();
+}
+/* ===== 申し込みの確認（登録したメールに届くリンクで開く） ===== */
+function linkUrl() { const q = new URLSearchParams(location.search); ['oobCode', 'mode', 'apiKey', 'lang', 'v'].forEach((k) => q.delete(k)); const s = q.toString(); return location.origin + location.pathname + (s ? '?' + s : '') + '#check'; }
+async function sendLink(mail, auto) {
+  const box = auto ? $('mailNote') : null;
+  try {
+    await B.sendLink(normMail(mail), linkUrl());
+    try { localStorage.setItem(LM, normMail(mail)); } catch (e) {}
+    const t = `<p><b>${esc(mail)}</b> に確認のリンクを送りました。メールのリンクを開くと、申し込みの内容とPINが出ます。</p><p class="note">届かないときは、迷惑メールのフォルダも見てください。差出人は noreply@torikera3-afec3.firebaseapp.com です。</p>`;
+    if (box) box.innerHTML = t; else { E.checkMsg = t; E.checkErr = false; renderCheck(); }
+  } catch (e) {
+    const t = '<p>確認のメールを送れませんでした。少し時間をおいて、下の「申し込みの確認」から送り直してください。</p>';
+    if (box) box.innerHTML = t; else { E.checkMsg = t + `<p class="note">（${esc((e && e.code) || '')}）</p>`; E.checkErr = true; renderCheck(); }
+  }
+}
+function renderCheck() {
+  const el = $('check');
+  if (E.me && E.me.verified) {
+    const x = E.myEnt;
+    if (x === undefined) { el.innerHTML = '<p class="muted">申し込みを探しています…</p>'; return; }
+    if (!x) { el.innerHTML = `<p>${esc(E.me.email)} での申し込みは見つかりませんでした。</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
+    const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
+    const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
+    el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
+      <dt>部門</dt><dd>${esc(DIVS[x.div])}（${esc(KINDS[x.kind])}）</dd>
+      ${x.kind === 'team' ? `<dt>チーム名</dt><dd>${esc(x.name)}（${esc(x.kana)}）</dd><dt>メンバー</dt><dd>${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</dd>` : `<dt>一緒に組みたい人</dt><dd>${esc(x.with || 'なし')}</dd>`}
+      <dt>代表者</dt><dd>${esc(x.rep)}</dd><dt>電話</dt><dd>${esc(x.phone)}</dd><dt>メール</dt><dd>${esc(x.mail)}</dd><dt>オープンチャットの名前</dt><dd>${esc(x.oc)}</dd>
+      <dt>PIN</dt><dd class="pin">${st === 'cancel' ? '—' : esc(x.pin)}</dd></dl>
+      ${st !== 'cancel' ? '<p class="note">PINは大会当日、結果を入れるときに使います。人に見られる場所には書かないでください。</p>' : ''}
+      ${st === 'ok' ? (E.oc ? `<div class="ocbox"><p>次に、LINEのオープンチャットに入ってください。「${esc(x.oc)}」の名前で入ってください。</p><a class="btn main wide" href="${esc(E.oc)}" target="_blank" rel="noopener">オープンチャットに入る</a></div>` : '<p class="muted">オープンチャットの案内を準備しています。</p>') : st === 'wait' ? '<p class="note">繰り上がったら、この画面に「参加確定」と出ます。運営からも連絡します。</p>' : ''}
+      <p class="note">内容の変更・取り消しは、オープンチャットで運営に連絡してください。</p>
+      <button type="button" class="btn sub" id="logoutA">この端末での確認を終える</button>`;
+    $('logoutA').onclick = () => B.logout();
+    return;
+  }
+  let saved = ''; try { saved = localStorage.getItem(LM) || ''; } catch (e) {}
+  el.innerHTML = `<p>申し込みに使ったメールアドレスに、確認のリンクを送ります。リンクを開くと、申し込みの内容・状態・PINが見られます。</p>
+    <form id="cf" novalidate><label class="fl">メールアドレス<input name="cm" type="email" inputmode="email" autocomplete="email" value="${esc(saved)}"></label><button type="submit" class="btn main">確認のリンクを送る</button></form>
+    ${E.checkMsg ? `<div class="${E.checkErr ? 'msg bad' : 'msg'}">${E.checkMsg}</div>` : ''}`;
+  $('cf').onsubmit = (ev) => { ev.preventDefault(); const m = normMail($('cf').elements.cm.value); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { E.checkMsg = '<p>メールアドレスの形を確かめてください。</p>'; E.checkErr = true; renderCheck(); return; } E.checkMsg = '<p>送っています…</p>'; E.checkErr = false; renderCheck(); sendLink(m, false); };
+}
+async function finishLinkIfAny() {
+  if (!B.isLink(location.href)) return;
+  let m = ''; try { m = localStorage.getItem(LM) || ''; } catch (e) {}
+  if (!m) m = normMail(window.prompt('確認のため、申し込みに使ったメールアドレスを入れてください') || '');
+  try { await B.finishLink(m, location.href); history.replaceState(null, '', linkUrl().replace(location.origin, '')); setTimeout(() => $('checkBox').scrollIntoView(), 300); }
+  catch (e) { E.checkMsg = '<p>リンクを開けませんでした。リンクの期限が切れたか、メールアドレスが違います。もう一度リンクを送ってください。</p>'; E.checkErr = true; renderCheck(); }
+}
+async function loadMine() {
+  E.myEnt = undefined; E.oc = ''; renderCheck();
+  try {
+    const rows = await B.list(ROOT + '/ent', 'mail', E.me.email);
+    E.myEnt = rows.sort((a, b) => (a.status === 'cancel') - (b.status === 'cancel'))[0] || null;
+  } catch (e) { E.myEnt = null; }
+  if (E.myEnt) { try { const s = await B.get(ROOT + '/sec/oc'); E.oc = (s && s.url) || ''; } catch (e) { E.oc = ''; } }
+  renderCheck();
+}
+
+async function start() {
+  initTheme();
+  if (BOX === 'test') { $('prevBar').hidden = false; document.title = '【プレビュー】' + document.title; }
+  $('ef').onsubmit = send;
+  document.querySelectorAll('input[name="kind"]').forEach((r) => { r.onchange = syncKind; });
+  $('cancelForm').onclick = () => { $('formBox').hidden = true; renderState(); };
+  document.querySelectorAll('[data-ldiv]').forEach((b) => { b.onclick = () => { E.ldiv = b.dataset.ldiv; renderList(); }; });
+  initVersion(() => !E.sending && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)));
+  try { B = await backend(); } catch (e) { $('state').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
+  B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; renderState(); });
+  POOLS.forEach((p) => B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; renderLeft(); }));
+  B.subCol(ROOT + '/pub', (rows) => { E.pubs = rows.filter(Boolean); renderList(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); });
+  B.onAuth((u) => { E.me = u; if (u && u.verified) loadMine(); else { E.myEnt = undefined; renderCheck(); } });
+  syncKind(); renderCheck();
+  await finishLinkIfAny();
+  try { E.pend = JSON.parse(localStorage.getItem(LK)); } catch (e) {}
+  if (E.pend) { openForm(); send(); }
+  else if (localStorage.getItem(LD)) showDone(false);
+  window.addEventListener('online', () => { if (E.pend && !E.sending) send(); });
+  let last = '';
+  setInterval(() => { const ph = phase(Date.now()); if (ph === 'before' || ph !== last) renderState(); last = ph; }, 1000);
+  if (location.hash === '#check') setTimeout(() => $('checkBox').scrollIntoView(), 400);
+}
+window.__t3 = { get B() { return B; }, E, submitEntry, randKey, ROOT };
+start();
