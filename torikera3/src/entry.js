@@ -10,31 +10,45 @@ let B = null;
 const E = { conf: null, pools: {}, pubs: [], ldiv: 'ex', sending: false, me: null, myEnt: undefined, myErr: false, oc: '', checkMsg: '', checkErr: false, linkFail: false, loadSeq: 0 };
 const LK = 't3_pending_' + BOX, LD = 't3_done_' + BOX, LM = 't3_linkmail';
 
+/* 受付の時期：before（先行受付の前）・pre（徳島県民の先行受付中）・open（一般受付中）・closed。プレビューは受付開始を見ないが、先行と一般の区切りは本番と同じ */
 function phase(now) {
   const c = E.conf;
   if (!c) return 'load';
-  if (BOX === 'test') return 'open';
+  const gen = generalOf(c);
+  if (BOX === 'test') return now < gen ? 'pre' : 'open';
   if (now < c.openAt) return 'before';
   if (c.stopped || (c.closeAt && now >= c.closeAt)) return 'closed';
-  return 'open';
+  return now < gen ? 'pre' : 'open';
 }
+const nw = (t) => `<span style="white-space:nowrap">${esc(t)}</span>`;
+/* 「12月26日（土）」「朝6:00」をそれぞれ途中で折り返さない */
+function dtHtml(ms) { const t = fmtDTm(ms), i = t.indexOf('）') + 1; return nw(t.slice(0, i)) + '<wbr>' + nw(t.slice(i)); }
+const openBtn = () => ($('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">申し込む</button>' : '');
+const closeNote = () => (E.conf.closeAt ? `<p class="note">締め切り：<wbr>${dtHtml(E.conf.closeAt)}<wbr>（枠が埋まったあとは<wbr>キャンセル待ちで<wbr>受け付けます）</p>` : '<p class="note">枠が埋まったあとは、<wbr>キャンセル待ちで<wbr>受け付けます。</p>');
 function poolLeft(p) { const x = E.pools[p]; return x ? Math.max(0, x.cap - x.conf) : null; }
 function renderState() {
   const now = serverNow(), ph = phase(now), el = $('state');
   if (ph === 'load') { el.innerHTML = '<p class="muted">読み込んでいます…</p>'; return; }
+  const gen = generalOf(E.conf);
   if (ph === 'before') {
     const s = Math.max(0, Math.floor((E.conf.openAt - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
     el.className = 'state before';
-    el.innerHTML = `<p class="big">エントリーは<wbr><b>${esc(fmtDT(E.conf.openAt))}</b>から<wbr>受け付けます</p><p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、<wbr>この画面を<wbr>開いたままでも<wbr>申し込めるように<wbr>なります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、<wbr>下の「<a href="#checkBox">申し込みの確認</a>」で、<wbr>メールが届くかを<wbr>確かめておいてください<wbr>（迷惑メールに<wbr>入ることが<wbr>多いです）。</p>`;
+    const head = gen > E.conf.openAt
+      ? `<p class="big">徳島県民の<wbr>先行受付は<wbr><b>${dtHtml(E.conf.openAt)}</b>から</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から</p>`
+      : `<p class="big">エントリーは<wbr><b>${dtHtml(E.conf.openAt)}</b>から<wbr>受け付けます</p>`;
+    el.innerHTML = `${head}<p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、<wbr>この画面を<wbr>開いたままでも<wbr>申し込めるように<wbr>なります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、<wbr>下の「<a href="#checkBox">申し込みの確認</a>」で、<wbr>メールが届くかを<wbr>確かめておいてください<wbr>（迷惑メールに<wbr>入ることが<wbr>多いです）。</p>`;
   } else if (ph === 'closed') {
     el.className = 'state closed';
-    el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、下の「申し込みの確認」から見られます。</p>';
+    el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、<wbr>下の「申し込みの確認」から<wbr>見られます。</p>';
+  } else if (ph === 'pre') {
+    el.className = 'state open';
+    el.innerHTML = `<p class="big">いまは<wbr>徳島県民の<wbr>先行受付中です</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から<wbr>申し込めます</p><p class="note">チームは<wbr>3人のうち<wbr>2人以上、<wbr>1人・2人の<wbr>申し込みは<wbr>本人が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している<wbr>ことが条件です<wbr>（自己申告）。</p>${closeNote()}${openBtn()}`;
   } else {
     el.className = 'state open';
-    el.innerHTML = `<p class="big">エントリー受付中</p>${E.conf.closeAt ? `<p class="note">締め切り：${esc(fmtDT(E.conf.closeAt))}（枠が埋まったあとはキャンセル待ちで受け付けます）</p>` : '<p class="note">枠が埋まったあとは、キャンセル待ちで受け付けます。</p>'}
-      ${$('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">申し込む</button>' : ''}`;
-    const b = $('openForm'); if (b) b.onclick = openForm;
+    el.innerHTML = `<p class="big">エントリー受付中</p>${closeNote()}${openBtn()}`;
   }
+  const b = $('openForm'); if (b) b.onclick = openForm;
+  syncLocal();
 }
 function renderLeft() {
   const cell = (p, label) => {
@@ -57,11 +71,23 @@ function renderList() {
     ${wt.length ? `<h3>キャンセル待ち（${wt.length}）</h3><ol class="tl wait">${wt.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : ''}
     <p class="solo">個人エントリー<wbr>（運営が<wbr>3人チームに<wbr>組みます）：<wbr>${soOk}${cap ? '／' + cap.cap : ''}人${soW ? `（キャンセル待ち${soW}人）` : ''}</p>`;
 }
+/* 徳島県民の条件のチェック：チームと1人・2人で文言を変える。先行受付中は、チェックがないと申し込めないことを出す */
+function syncLocal() {
+  const l = $('localL'); if (!l) return;
+  l.innerHTML = kindNow() === 'solo'
+    ? '本人が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している'
+    : '3人のうち<wbr>2人以上が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している';
+  const ph = phase(serverNow()), gen = generalOf(E.conf);
+  $('localNow').innerHTML = ph === 'open'
+    ? '一般受付中です。<wbr>チェックがなくても<wbr>申し込めます。<wbr>当てはまる方は<wbr>チェックしてください。'
+    : `<b>${ph === 'pre' ? 'いまは<wbr>徳島県民の<wbr>先行受付中です。' : ''}<wbr>${dtHtml(gen)}<wbr>までは、<wbr>チェックがないと<wbr>申し込めません。</b>`;
+}
 function kindNow() { const r = document.querySelector('input[name="kind"]:checked'); return r ? r.value : 'team'; }
 function syncKind() {
   const solo = kindNow() === 'solo';
   $('teamF').hidden = solo; $('soloF').hidden = !solo;
   $('repL').textContent = solo ? '名前' : '代表者の名前';
+  syncLocal();
   $('feeNote').firstChild.textContent = solo ? '参加費は当日、受付で払います（1人1,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。' : '参加費は当日、受付で払います（1チーム3,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。';
   renderLeft();
 }
@@ -69,7 +95,7 @@ function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; r
 function readForm() {
   const f = $('ef'), g = (n) => String((f.elements[n] && f.elements[n].value) || '').trim();
   const div = (document.querySelector('input[name="div"]:checked') || {}).value || '';
-  return { mail2: g('mail2'), kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: g('mail'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, agree: f.elements.agree.checked };
+  return { mail2: g('mail2'), kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: g('mail'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, local: f.elements.local.checked, agree: f.elements.agree.checked };
 }
 function check(v) {
   const bad = {};
@@ -80,6 +106,7 @@ function check(v) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) bad.mail = 'メールアドレスの形を確かめてください';
   else if (!verifiedMail() && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上と同じメールアドレスを入れてください';
   if (!v.oc) bad.oc = '入れてください';
+  if (!v.local && phase(serverNow()) !== 'open') bad.local = 'いまは徳島県民の先行受付中です。条件に当てはまる場合だけ、チェックを入れてください。';
   if (!v.agree) bad.agree = '要項を読んで、同意のチェックを入れてください';
   document.querySelectorAll('#ef .err').forEach((p) => { p.hidden = true; });
   document.querySelectorAll('#ef [aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
@@ -217,7 +244,7 @@ function renderCheck() {
     const x = E.myEnt;
     if (x === undefined) { el.innerHTML = '<p class="muted">申し込みを探しています…</p>'; return; }
     if (E.myErr) { el.innerHTML = `<div class="msg bad"><p>申し込みを読み込めませんでした。電波を確かめてください。</p></div><button type="button" class="btn main" id="reload">もう一度読み込む</button>`; $('reload').onclick = loadMine; return; }
-    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${phase(serverNow()) === 'open' ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
+    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${['open', 'pre'].includes(phase(serverNow())) ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
     el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
@@ -285,7 +312,7 @@ function saveCache() {
   cacheT = setTimeout(() => {
     if (!E.fresh.conf && !E.fresh.pub) return; // まだ最新が届いていなければ、覚えたものをそのまま残す
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait']); });
-    const c = { at: Date.now(), conf: E.fresh.conf && E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
+    const c = { at: Date.now(), conf: E.fresh.conf && E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
     try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
   }, 500);
 }

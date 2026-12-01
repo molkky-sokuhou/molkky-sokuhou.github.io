@@ -11,13 +11,19 @@ const firebaseConfig = {
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 3;
+const RULES_NO = 4;
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
 const KINDS = { team: 'チーム', solo: '個人' };
 const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 22, bg_solo: 9 };
-const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00');
+const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00'); // 徳島県民の先行受付の開始
+/* 一般受付（県外の人も申し込める）の開始。受付設定に generalAt がないときはこの日時（ルールにも同じ数を書く） */
+const DEFAULT_GENERAL = Date.parse('2027-01-26T06:00:00+09:00');
+const GENERAL_MS_IN_RULES = 1800910800000; // = DEFAULT_GENERAL
+function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL; }
+/* 朝の時刻は「朝6:00」と書く */
+function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
 const TS = { __ts: true }; // サーバーの時刻を入れる印
 
 const $ = (id) => document.getElementById(id);
@@ -60,6 +66,11 @@ service cloud.firestore {
       let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
       return box == 'test' || (request.time.toMillis() >= c.openAt && (c.closeAt == 0 || request.time.toMillis() < c.closeAt) && c.stopped != true);
     }
+    // 一般受付（generalAt）の前は、徳島県民の条件にチェックした申し込みだけ（プレビューも同じ）。generalAt がなければ 2027-01-26 6:00
+    function localOk(box, d) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return d.local == true || request.time.toMillis() >= c.get('generalAt', ${GENERAL_MS_IN_RULES});
+    }
     function teamOk(d) {
       return req(d.get('name', ''), 30) && req(d.get('kana', ''), 40) && req(d.get('m1', ''), 40) && req(d.get('m2', ''), 40) && req(d.get('m3', ''), 40) && opt(d, 'm4', 40)
         && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
@@ -71,12 +82,13 @@ service cloud.firestore {
       let a = getAfter(pp).data;
       let bq = b.get('q', []);
       let room = b.conf < b.cap && b.wait == 0;
-      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','pin','at','dev'])
-        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns'])
+      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','local','pin','at','dev'])
+        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns','local'])
         && d.pool in ['ex_team','ex_solo','bg_team','bg_solo']
         && d.div == d.pool.split('_')[0] && d.kind == d.pool.split('_')[1]
         && d.key == key && key.size() >= 16 && key.size() <= 40
         && req(d.rep, 40) && req(d.phone, 20) && req(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && d.get('dev', '') == '' && d.sns is bool
+        && d.local is bool && localOk(box, d)
         && d.mail is string && d.mail.size() <= 120 && d.mail.lower() == d.mail && d.mail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
         && (!signed() || d.mail == request.auth.token.email)
         && d.pin is string && d.pin.matches('^[0-9]{6}$')
@@ -172,15 +184,16 @@ function fakeRules(before, after, writes, auth, now, staffList) {
       const pp = P('pools/' + d.pool), b = G(pp), a = A(pp);
       if (!b || !a) return 'permission-denied';
       const bq = get(b, 'q', []), room = b.conf < b.cap && b.wait === 0;
-      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'pin', 'at', 'dev'];
+      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'local', 'pin', 'at', 'dev'];
       const teamOk = rq(get(d, 'name', ''), 30) && rq(get(d, 'kana', ''), 40) && rq(get(d, 'm1', ''), 40) && rq(get(d, 'm2', ''), 40) && rq(get(d, 'm3', ''), 40) && opt(d, 'm4', 40)
         && get(d, 'nameKey', '') === String(d.name).toLowerCase().replace(/[ \u3000]/g, '') && d.nameKey.length > 0 && !('with' in d);
       const soloOk = opt(d, 'with', 80) && !['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4'].some((k) => k in d);
       const ok = Object.keys(d).every((k) => okKeys.includes(k))
-        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns'].every((k) => k in d)
+        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns', 'local'].every((k) => k in d)
         && POOLS.includes(d.pool) && d.div === d.pool.split('_')[0] && d.kind === d.pool.split('_')[1]
         && d.key === id && id.length >= 16 && id.length <= 40
         && rq(d.rep, 40) && rq(d.phone, 20) && rq(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && get(d, 'dev', '') === '' && typeof d.sns === 'boolean'
+        && typeof d.local === 'boolean' && (d.local === true || now >= get(c, 'generalAt', GENERAL_MS_IN_RULES))
         && isS(d.mail, 120) && d.mail.toLowerCase() === d.mail && /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(d.mail)
         && (!who.signed || d.mail === auth.email)
         && typeof d.pin === 'string' && /^[0-9]{6}$/.test(d.pin)
@@ -451,13 +464,21 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
         }
         /* 枠が変わっていないときだけ、受付設定を読んで止まった理由を出す。どれでもなければルール違反として止める。
            時刻はサーバーに合わせた時刻（serverNow）。受付開始の前後30秒は、時計の小さなずれで断られただけかもしれないので止めない */
-        if (!clash && !byStaff && BOX !== 'test') {
+        if (!clash && !byStaff) {
           const conf = await B.get(ROOT + '/conf/entry');
           const now = serverNow();
-          if (conf && conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
-          if (conf && conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
-          if (conf && Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
-          else if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          if (conf && BOX !== 'test') {
+            if (conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
+            if (conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
+            if (Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
+            else if (now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          }
+          /* 県民の条件にチェックがないときは、一般受付の開始も受付開始と同じ扱い（前後30秒は止めずに、開始後に送り直す） */
+          if (conf && !clash && !form.local) {
+            const gen = generalOf(conf);
+            if (Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, gen - now); }
+            else if (now < gen) throw Object.assign(new Error(), { code: 'entry-local' });
+          }
         }
       }
       if (!clash) throw e;
@@ -488,7 +509,7 @@ async function submitOnce(B, form, key, byStaff, seen) {
     if (nk) { const n = await t.get(ROOT + '/name/' + form.div + '_' + nk); if (n) { const e = new Error('name'); e.code = 'dup-name'; throw e; } }
     const room = p.conf < p.cap && p.wait === 0;
     const seq = p.seq + 1, no = PREFIX[pool] + seq, wno = room ? 0 : p.wseq + 1, status = room ? 'ok' : 'wait';
-    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
+    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, local: !!form.local, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
     if (form.kind === 'team') Object.assign(d, { name: form.name, kana: form.kana, nameKey: nk, m1: form.m1, m2: form.m2, m3: form.m3, m4: form.m4 || '' });
     else d.with = form.with || '';
     const q = Array.isArray(p.q) ? p.q : [];
@@ -508,6 +529,7 @@ function errText(e) {
   const c = (e && e.code) || '';
   if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
   if (c === 'entry-before') return 'まだ受付開始前です';
+  if (c === 'entry-local') return 'いまは徳島県民の先行受付中です。徳島県民の条件にチェックがないと申し込めません。県外の方は、一般受付が始まってから申し込めます';
   if (c === 'entry-closed') return '申し込みの受付は締め切りました';
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';

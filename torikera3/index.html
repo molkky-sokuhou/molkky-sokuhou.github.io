@@ -44,6 +44,11 @@ section{margin:0 0 1.5rem}
 .state{background:var(--sheet);border:3px solid var(--or);padding:1rem;margin-bottom:1rem}
 .state .big{font:800 1.35rem/1.45 "M PLUS 1p",sans-serif;margin:0}
 .state .big b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+.state .big2{font:800 1.1rem/1.5 "M PLUS 1p",sans-serif;margin:.3rem 0 0}
+.state .big2 b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+[data-theme=dark] .state .big2 b{background:none;color:var(--yel)}
+.localF{border:2px solid var(--or);background:var(--sheet);padding:.2rem .8rem .5rem}
+.localF legend{padding:0 .3rem}
 [data-theme=dark] .state .big b{background:none;color:var(--yel)}
 .state .cd{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums;margin:.3rem 0 0}
 .state.closed{border-color:var(--sub)}
@@ -172,7 +177,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.12.01-1</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.12.01-2</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビュー中（本番の申し込みにはなりません）</div>
 <header class="hd">
   <p class="org">徳島モルックの会</p>
@@ -197,6 +202,12 @@ code{word-break:break-all;font-size:.85rem}
         <label class="pick bg"><input type="radio" name="div" value="bg"><span><b>ビギナー</b><small id="leftBg"></small></span></label>
         <p class="note">ビギナーは、大会での入賞経験がない人が目安です。</p>
         <p class="err" id="e_div" hidden></p>
+      </fieldset>
+      <fieldset class="localF"><legend>徳島県民の条件（自己申告）</legend>
+        <label class="ck"><input type="checkbox" name="local"> <span id="localL"></span></label>
+        <p class="note" id="localNow"></p>
+        <p class="note hot">事実と違う場合は、<wbr>参加を<wbr>取り消すことが<wbr>あります。</p>
+        <p class="err" id="e_local" hidden></p>
       </fieldset>
       <div id="teamF">
         <label class="fl">チーム名<input name="name" maxlength="30" autocomplete="off"></label><p class="err" id="e_name" hidden></p>
@@ -241,11 +252,11 @@ code{word-break:break-all;font-size:.85rem}
     <p class="note">変更・取り消しは、オープンチャットで運営に連絡してください（受付番号とチーム名を書いてください。PINは書かないでください）。</p>
   </section>
 </main>
-<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.12.01-1</span>　<a href="admin/" class="staff">運営</a></p></footer>
+<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.12.01-2</span>　<a href="admin/" class="staff">運営</a></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.01-1';
+const VER = '2026.12.01-2';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -257,13 +268,19 @@ const firebaseConfig = {
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 3;
+const RULES_NO = 4;
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
 const KINDS = { team: 'チーム', solo: '個人' };
 const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 22, bg_solo: 9 };
-const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00');
+const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00'); // 徳島県民の先行受付の開始
+/* 一般受付（県外の人も申し込める）の開始。受付設定に generalAt がないときはこの日時（ルールにも同じ数を書く） */
+const DEFAULT_GENERAL = Date.parse('2027-01-26T06:00:00+09:00');
+const GENERAL_MS_IN_RULES = 1800910800000; // = DEFAULT_GENERAL
+function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL; }
+/* 朝の時刻は「朝6:00」と書く */
+function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
 const TS = { __ts: true }; // サーバーの時刻を入れる印
 
 const $ = (id) => document.getElementById(id);
@@ -306,6 +323,11 @@ service cloud.firestore {
       let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
       return box == 'test' || (request.time.toMillis() >= c.openAt && (c.closeAt == 0 || request.time.toMillis() < c.closeAt) && c.stopped != true);
     }
+    // 一般受付（generalAt）の前は、徳島県民の条件にチェックした申し込みだけ（プレビューも同じ）。generalAt がなければ 2027-01-26 6:00
+    function localOk(box, d) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return d.local == true || request.time.toMillis() >= c.get('generalAt', ${GENERAL_MS_IN_RULES});
+    }
     function teamOk(d) {
       return req(d.get('name', ''), 30) && req(d.get('kana', ''), 40) && req(d.get('m1', ''), 40) && req(d.get('m2', ''), 40) && req(d.get('m3', ''), 40) && opt(d, 'm4', 40)
         && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
@@ -317,12 +339,13 @@ service cloud.firestore {
       let a = getAfter(pp).data;
       let bq = b.get('q', []);
       let room = b.conf < b.cap && b.wait == 0;
-      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','pin','at','dev'])
-        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns'])
+      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','local','pin','at','dev'])
+        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns','local'])
         && d.pool in ['ex_team','ex_solo','bg_team','bg_solo']
         && d.div == d.pool.split('_')[0] && d.kind == d.pool.split('_')[1]
         && d.key == key && key.size() >= 16 && key.size() <= 40
         && req(d.rep, 40) && req(d.phone, 20) && req(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && d.get('dev', '') == '' && d.sns is bool
+        && d.local is bool && localOk(box, d)
         && d.mail is string && d.mail.size() <= 120 && d.mail.lower() == d.mail && d.mail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
         && (!signed() || d.mail == request.auth.token.email)
         && d.pin is string && d.pin.matches('^[0-9]{6}$')
@@ -418,15 +441,16 @@ function fakeRules(before, after, writes, auth, now, staffList) {
       const pp = P('pools/' + d.pool), b = G(pp), a = A(pp);
       if (!b || !a) return 'permission-denied';
       const bq = get(b, 'q', []), room = b.conf < b.cap && b.wait === 0;
-      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'pin', 'at', 'dev'];
+      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'local', 'pin', 'at', 'dev'];
       const teamOk = rq(get(d, 'name', ''), 30) && rq(get(d, 'kana', ''), 40) && rq(get(d, 'm1', ''), 40) && rq(get(d, 'm2', ''), 40) && rq(get(d, 'm3', ''), 40) && opt(d, 'm4', 40)
         && get(d, 'nameKey', '') === String(d.name).toLowerCase().replace(/[ \u3000]/g, '') && d.nameKey.length > 0 && !('with' in d);
       const soloOk = opt(d, 'with', 80) && !['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4'].some((k) => k in d);
       const ok = Object.keys(d).every((k) => okKeys.includes(k))
-        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns'].every((k) => k in d)
+        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns', 'local'].every((k) => k in d)
         && POOLS.includes(d.pool) && d.div === d.pool.split('_')[0] && d.kind === d.pool.split('_')[1]
         && d.key === id && id.length >= 16 && id.length <= 40
         && rq(d.rep, 40) && rq(d.phone, 20) && rq(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && get(d, 'dev', '') === '' && typeof d.sns === 'boolean'
+        && typeof d.local === 'boolean' && (d.local === true || now >= get(c, 'generalAt', GENERAL_MS_IN_RULES))
         && isS(d.mail, 120) && d.mail.toLowerCase() === d.mail && /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(d.mail)
         && (!who.signed || d.mail === auth.email)
         && typeof d.pin === 'string' && /^[0-9]{6}$/.test(d.pin)
@@ -697,13 +721,21 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
         }
         /* 枠が変わっていないときだけ、受付設定を読んで止まった理由を出す。どれでもなければルール違反として止める。
            時刻はサーバーに合わせた時刻（serverNow）。受付開始の前後30秒は、時計の小さなずれで断られただけかもしれないので止めない */
-        if (!clash && !byStaff && BOX !== 'test') {
+        if (!clash && !byStaff) {
           const conf = await B.get(ROOT + '/conf/entry');
           const now = serverNow();
-          if (conf && conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
-          if (conf && conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
-          if (conf && Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
-          else if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          if (conf && BOX !== 'test') {
+            if (conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
+            if (conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
+            if (Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
+            else if (now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          }
+          /* 県民の条件にチェックがないときは、一般受付の開始も受付開始と同じ扱い（前後30秒は止めずに、開始後に送り直す） */
+          if (conf && !clash && !form.local) {
+            const gen = generalOf(conf);
+            if (Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, gen - now); }
+            else if (now < gen) throw Object.assign(new Error(), { code: 'entry-local' });
+          }
         }
       }
       if (!clash) throw e;
@@ -734,7 +766,7 @@ async function submitOnce(B, form, key, byStaff, seen) {
     if (nk) { const n = await t.get(ROOT + '/name/' + form.div + '_' + nk); if (n) { const e = new Error('name'); e.code = 'dup-name'; throw e; } }
     const room = p.conf < p.cap && p.wait === 0;
     const seq = p.seq + 1, no = PREFIX[pool] + seq, wno = room ? 0 : p.wseq + 1, status = room ? 'ok' : 'wait';
-    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
+    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, local: !!form.local, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
     if (form.kind === 'team') Object.assign(d, { name: form.name, kana: form.kana, nameKey: nk, m1: form.m1, m2: form.m2, m3: form.m3, m4: form.m4 || '' });
     else d.with = form.with || '';
     const q = Array.isArray(p.q) ? p.q : [];
@@ -754,6 +786,7 @@ function errText(e) {
   const c = (e && e.code) || '';
   if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
   if (c === 'entry-before') return 'まだ受付開始前です';
+  if (c === 'entry-local') return 'いまは徳島県民の先行受付中です。徳島県民の条件にチェックがないと申し込めません。県外の方は、一般受付が始まってから申し込めます';
   if (c === 'entry-closed') return '申し込みの受付は締め切りました';
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
@@ -776,31 +809,45 @@ let B = null;
 const E = { conf: null, pools: {}, pubs: [], ldiv: 'ex', sending: false, me: null, myEnt: undefined, myErr: false, oc: '', checkMsg: '', checkErr: false, linkFail: false, loadSeq: 0 };
 const LK = 't3_pending_' + BOX, LD = 't3_done_' + BOX, LM = 't3_linkmail';
 
+/* 受付の時期：before（先行受付の前）・pre（徳島県民の先行受付中）・open（一般受付中）・closed。プレビューは受付開始を見ないが、先行と一般の区切りは本番と同じ */
 function phase(now) {
   const c = E.conf;
   if (!c) return 'load';
-  if (BOX === 'test') return 'open';
+  const gen = generalOf(c);
+  if (BOX === 'test') return now < gen ? 'pre' : 'open';
   if (now < c.openAt) return 'before';
   if (c.stopped || (c.closeAt && now >= c.closeAt)) return 'closed';
-  return 'open';
+  return now < gen ? 'pre' : 'open';
 }
+const nw = (t) => `<span style="white-space:nowrap">${esc(t)}</span>`;
+/* 「12月26日（土）」「朝6:00」をそれぞれ途中で折り返さない */
+function dtHtml(ms) { const t = fmtDTm(ms), i = t.indexOf('）') + 1; return nw(t.slice(0, i)) + '<wbr>' + nw(t.slice(i)); }
+const openBtn = () => ($('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">申し込む</button>' : '');
+const closeNote = () => (E.conf.closeAt ? `<p class="note">締め切り：<wbr>${dtHtml(E.conf.closeAt)}<wbr>（枠が埋まったあとは<wbr>キャンセル待ちで<wbr>受け付けます）</p>` : '<p class="note">枠が埋まったあとは、<wbr>キャンセル待ちで<wbr>受け付けます。</p>');
 function poolLeft(p) { const x = E.pools[p]; return x ? Math.max(0, x.cap - x.conf) : null; }
 function renderState() {
   const now = serverNow(), ph = phase(now), el = $('state');
   if (ph === 'load') { el.innerHTML = '<p class="muted">読み込んでいます…</p>'; return; }
+  const gen = generalOf(E.conf);
   if (ph === 'before') {
     const s = Math.max(0, Math.floor((E.conf.openAt - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
     el.className = 'state before';
-    el.innerHTML = `<p class="big">エントリーは<wbr><b>${esc(fmtDT(E.conf.openAt))}</b>から<wbr>受け付けます</p><p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、<wbr>この画面を<wbr>開いたままでも<wbr>申し込めるように<wbr>なります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、<wbr>下の「<a href="#checkBox">申し込みの確認</a>」で、<wbr>メールが届くかを<wbr>確かめておいてください<wbr>（迷惑メールに<wbr>入ることが<wbr>多いです）。</p>`;
+    const head = gen > E.conf.openAt
+      ? `<p class="big">徳島県民の<wbr>先行受付は<wbr><b>${dtHtml(E.conf.openAt)}</b>から</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から</p>`
+      : `<p class="big">エントリーは<wbr><b>${dtHtml(E.conf.openAt)}</b>から<wbr>受け付けます</p>`;
+    el.innerHTML = `${head}<p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、<wbr>この画面を<wbr>開いたままでも<wbr>申し込めるように<wbr>なります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、<wbr>下の「<a href="#checkBox">申し込みの確認</a>」で、<wbr>メールが届くかを<wbr>確かめておいてください<wbr>（迷惑メールに<wbr>入ることが<wbr>多いです）。</p>`;
   } else if (ph === 'closed') {
     el.className = 'state closed';
-    el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、下の「申し込みの確認」から見られます。</p>';
+    el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、<wbr>下の「申し込みの確認」から<wbr>見られます。</p>';
+  } else if (ph === 'pre') {
+    el.className = 'state open';
+    el.innerHTML = `<p class="big">いまは<wbr>徳島県民の<wbr>先行受付中です</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から<wbr>申し込めます</p><p class="note">チームは<wbr>3人のうち<wbr>2人以上、<wbr>1人・2人の<wbr>申し込みは<wbr>本人が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している<wbr>ことが条件です<wbr>（自己申告）。</p>${closeNote()}${openBtn()}`;
   } else {
     el.className = 'state open';
-    el.innerHTML = `<p class="big">エントリー受付中</p>${E.conf.closeAt ? `<p class="note">締め切り：${esc(fmtDT(E.conf.closeAt))}（枠が埋まったあとはキャンセル待ちで受け付けます）</p>` : '<p class="note">枠が埋まったあとは、キャンセル待ちで受け付けます。</p>'}
-      ${$('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">申し込む</button>' : ''}`;
-    const b = $('openForm'); if (b) b.onclick = openForm;
+    el.innerHTML = `<p class="big">エントリー受付中</p>${closeNote()}${openBtn()}`;
   }
+  const b = $('openForm'); if (b) b.onclick = openForm;
+  syncLocal();
 }
 function renderLeft() {
   const cell = (p, label) => {
@@ -823,11 +870,23 @@ function renderList() {
     ${wt.length ? `<h3>キャンセル待ち（${wt.length}）</h3><ol class="tl wait">${wt.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : ''}
     <p class="solo">個人エントリー<wbr>（運営が<wbr>3人チームに<wbr>組みます）：<wbr>${soOk}${cap ? '／' + cap.cap : ''}人${soW ? `（キャンセル待ち${soW}人）` : ''}</p>`;
 }
+/* 徳島県民の条件のチェック：チームと1人・2人で文言を変える。先行受付中は、チェックがないと申し込めないことを出す */
+function syncLocal() {
+  const l = $('localL'); if (!l) return;
+  l.innerHTML = kindNow() === 'solo'
+    ? '本人が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している'
+    : '3人のうち<wbr>2人以上が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している';
+  const ph = phase(serverNow()), gen = generalOf(E.conf);
+  $('localNow').innerHTML = ph === 'open'
+    ? '一般受付中です。<wbr>チェックがなくても<wbr>申し込めます。<wbr>当てはまる方は<wbr>チェックしてください。'
+    : `<b>${ph === 'pre' ? 'いまは<wbr>徳島県民の<wbr>先行受付中です。' : ''}<wbr>${dtHtml(gen)}<wbr>までは、<wbr>チェックがないと<wbr>申し込めません。</b>`;
+}
 function kindNow() { const r = document.querySelector('input[name="kind"]:checked'); return r ? r.value : 'team'; }
 function syncKind() {
   const solo = kindNow() === 'solo';
   $('teamF').hidden = solo; $('soloF').hidden = !solo;
   $('repL').textContent = solo ? '名前' : '代表者の名前';
+  syncLocal();
   $('feeNote').firstChild.textContent = solo ? '参加費は当日、受付で払います（1人1,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。' : '参加費は当日、受付で払います（1チーム3,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。';
   renderLeft();
 }
@@ -835,7 +894,7 @@ function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; r
 function readForm() {
   const f = $('ef'), g = (n) => String((f.elements[n] && f.elements[n].value) || '').trim();
   const div = (document.querySelector('input[name="div"]:checked') || {}).value || '';
-  return { mail2: g('mail2'), kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: g('mail'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, agree: f.elements.agree.checked };
+  return { mail2: g('mail2'), kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: g('mail'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, local: f.elements.local.checked, agree: f.elements.agree.checked };
 }
 function check(v) {
   const bad = {};
@@ -846,6 +905,7 @@ function check(v) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) bad.mail = 'メールアドレスの形を確かめてください';
   else if (!verifiedMail() && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上と同じメールアドレスを入れてください';
   if (!v.oc) bad.oc = '入れてください';
+  if (!v.local && phase(serverNow()) !== 'open') bad.local = 'いまは徳島県民の先行受付中です。条件に当てはまる場合だけ、チェックを入れてください。';
   if (!v.agree) bad.agree = '要項を読んで、同意のチェックを入れてください';
   document.querySelectorAll('#ef .err').forEach((p) => { p.hidden = true; });
   document.querySelectorAll('#ef [aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
@@ -983,7 +1043,7 @@ function renderCheck() {
     const x = E.myEnt;
     if (x === undefined) { el.innerHTML = '<p class="muted">申し込みを探しています…</p>'; return; }
     if (E.myErr) { el.innerHTML = `<div class="msg bad"><p>申し込みを読み込めませんでした。電波を確かめてください。</p></div><button type="button" class="btn main" id="reload">もう一度読み込む</button>`; $('reload').onclick = loadMine; return; }
-    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${phase(serverNow()) === 'open' ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
+    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${['open', 'pre'].includes(phase(serverNow())) ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
     el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
@@ -1051,7 +1111,7 @@ function saveCache() {
   cacheT = setTimeout(() => {
     if (!E.fresh.conf && !E.fresh.pub) return; // まだ最新が届いていなければ、覚えたものをそのまま残す
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait']); });
-    const c = { at: Date.now(), conf: E.fresh.conf && E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
+    const c = { at: Date.now(), conf: E.fresh.conf && E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
     try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
   }, 500);
 }

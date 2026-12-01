@@ -29,6 +29,11 @@ section{margin:0 0 1.5rem}
 .state{background:var(--sheet);border:3px solid var(--or);padding:1rem;margin-bottom:1rem}
 .state .big{font:800 1.35rem/1.45 "M PLUS 1p",sans-serif;margin:0}
 .state .big b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+.state .big2{font:800 1.1rem/1.5 "M PLUS 1p",sans-serif;margin:.3rem 0 0}
+.state .big2 b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+[data-theme=dark] .state .big2 b{background:none;color:var(--yel)}
+.localF{border:2px solid var(--or);background:var(--sheet);padding:.2rem .8rem .5rem}
+.localF legend{padding:0 .3rem}
 [data-theme=dark] .state .big b{background:none;color:var(--yel)}
 .state .cd{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums;margin:.3rem 0 0}
 .state.closed{border-color:var(--sub)}

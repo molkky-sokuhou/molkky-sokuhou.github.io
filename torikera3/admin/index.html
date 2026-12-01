@@ -44,6 +44,11 @@ section{margin:0 0 1.5rem}
 .state{background:var(--sheet);border:3px solid var(--or);padding:1rem;margin-bottom:1rem}
 .state .big{font:800 1.35rem/1.45 "M PLUS 1p",sans-serif;margin:0}
 .state .big b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+.state .big2{font:800 1.1rem/1.5 "M PLUS 1p",sans-serif;margin:.3rem 0 0}
+.state .big2 b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+[data-theme=dark] .state .big2 b{background:none;color:var(--yel)}
+.localF{border:2px solid var(--or);background:var(--sheet);padding:.2rem .8rem .5rem}
+.localF legend{padding:0 .3rem}
 [data-theme=dark] .state .big b{background:none;color:var(--yel)}
 .state .cd{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums;margin:.3rem 0 0}
 .state.closed{border-color:var(--sub)}
@@ -172,7 +177,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.01-1</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.01-2</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -206,6 +211,7 @@ code{word-break:break-all;font-size:.85rem}
         <label class="fl">電話番号<input name="phone" inputmode="tel"></label><label class="fl">メールアドレス<input name="mail" type="email"></label>
         <label class="fl">オープンチャットで使う名前<input name="oc"></label><label class="fl">所属チーム<input name="club"></label><label class="fl">地域<input name="pref"></label>
         <label class="ck"><input type="checkbox" name="sns"> SNSに載せてもよい</label>
+        <label class="ck"><input type="checkbox" name="local"> 徳島県民の条件に当てはまる（チームは3人のうち2人以上、1人・2人は本人が、徳島県に住んでいる・通勤・通学している）</label>
         <p class="err" id="afErr" hidden></p>
         <button type="submit" class="btn main">登録する</button>
       </form>
@@ -213,7 +219,9 @@ code{word-break:break-all;font-size:.85rem}
     <section data-pane="conf" hidden>
       <h2 class="bar">受付の期間</h2>
       <form id="pf" class="af" novalidate>
-        <label class="fl">受付開始（日本時間）<input type="datetime-local" name="openAt"></label>
+        <label class="fl">徳島県民の先行受付の開始（日本時間）<input type="datetime-local" name="openAt"></label>
+        <label class="fl">一般受付の開始（県外の人も申し込める。日本時間）<input type="datetime-local" name="generalAt"></label>
+        <p class="note">一般受付の開始までは、<wbr>徳島県民の条件に<wbr>チェックした<wbr>申し込みだけを<wbr>受け付けます。<wbr>枠は分けません。</p>
         <label class="fl">締め切り（空ならなし）<input type="datetime-local" name="closeAt"></label>
         <label class="ck"><input type="checkbox" name="stopped"> 受付を止める（締め切りの前でも、すぐ止める）</label>
         <button type="submit" class="btn main">期間を保存</button>
@@ -246,11 +254,11 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.12.01-1</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.12.01-2</span></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.01-1';
+const VER = '2026.12.01-2';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -262,13 +270,19 @@ const firebaseConfig = {
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 3;
+const RULES_NO = 4;
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
 const KINDS = { team: 'チーム', solo: '個人' };
 const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 22, bg_solo: 9 };
-const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00');
+const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00'); // 徳島県民の先行受付の開始
+/* 一般受付（県外の人も申し込める）の開始。受付設定に generalAt がないときはこの日時（ルールにも同じ数を書く） */
+const DEFAULT_GENERAL = Date.parse('2027-01-26T06:00:00+09:00');
+const GENERAL_MS_IN_RULES = 1800910800000; // = DEFAULT_GENERAL
+function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL; }
+/* 朝の時刻は「朝6:00」と書く */
+function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
 const TS = { __ts: true }; // サーバーの時刻を入れる印
 
 const $ = (id) => document.getElementById(id);
@@ -311,6 +325,11 @@ service cloud.firestore {
       let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
       return box == 'test' || (request.time.toMillis() >= c.openAt && (c.closeAt == 0 || request.time.toMillis() < c.closeAt) && c.stopped != true);
     }
+    // 一般受付（generalAt）の前は、徳島県民の条件にチェックした申し込みだけ（プレビューも同じ）。generalAt がなければ 2027-01-26 6:00
+    function localOk(box, d) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return d.local == true || request.time.toMillis() >= c.get('generalAt', ${GENERAL_MS_IN_RULES});
+    }
     function teamOk(d) {
       return req(d.get('name', ''), 30) && req(d.get('kana', ''), 40) && req(d.get('m1', ''), 40) && req(d.get('m2', ''), 40) && req(d.get('m3', ''), 40) && opt(d, 'm4', 40)
         && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
@@ -322,12 +341,13 @@ service cloud.firestore {
       let a = getAfter(pp).data;
       let bq = b.get('q', []);
       let room = b.conf < b.cap && b.wait == 0;
-      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','pin','at','dev'])
-        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns'])
+      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','local','pin','at','dev'])
+        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns','local'])
         && d.pool in ['ex_team','ex_solo','bg_team','bg_solo']
         && d.div == d.pool.split('_')[0] && d.kind == d.pool.split('_')[1]
         && d.key == key && key.size() >= 16 && key.size() <= 40
         && req(d.rep, 40) && req(d.phone, 20) && req(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && d.get('dev', '') == '' && d.sns is bool
+        && d.local is bool && localOk(box, d)
         && d.mail is string && d.mail.size() <= 120 && d.mail.lower() == d.mail && d.mail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
         && (!signed() || d.mail == request.auth.token.email)
         && d.pin is string && d.pin.matches('^[0-9]{6}$')
@@ -423,15 +443,16 @@ function fakeRules(before, after, writes, auth, now, staffList) {
       const pp = P('pools/' + d.pool), b = G(pp), a = A(pp);
       if (!b || !a) return 'permission-denied';
       const bq = get(b, 'q', []), room = b.conf < b.cap && b.wait === 0;
-      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'pin', 'at', 'dev'];
+      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'local', 'pin', 'at', 'dev'];
       const teamOk = rq(get(d, 'name', ''), 30) && rq(get(d, 'kana', ''), 40) && rq(get(d, 'm1', ''), 40) && rq(get(d, 'm2', ''), 40) && rq(get(d, 'm3', ''), 40) && opt(d, 'm4', 40)
         && get(d, 'nameKey', '') === String(d.name).toLowerCase().replace(/[ \u3000]/g, '') && d.nameKey.length > 0 && !('with' in d);
       const soloOk = opt(d, 'with', 80) && !['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4'].some((k) => k in d);
       const ok = Object.keys(d).every((k) => okKeys.includes(k))
-        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns'].every((k) => k in d)
+        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns', 'local'].every((k) => k in d)
         && POOLS.includes(d.pool) && d.div === d.pool.split('_')[0] && d.kind === d.pool.split('_')[1]
         && d.key === id && id.length >= 16 && id.length <= 40
         && rq(d.rep, 40) && rq(d.phone, 20) && rq(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && get(d, 'dev', '') === '' && typeof d.sns === 'boolean'
+        && typeof d.local === 'boolean' && (d.local === true || now >= get(c, 'generalAt', GENERAL_MS_IN_RULES))
         && isS(d.mail, 120) && d.mail.toLowerCase() === d.mail && /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(d.mail)
         && (!who.signed || d.mail === auth.email)
         && typeof d.pin === 'string' && /^[0-9]{6}$/.test(d.pin)
@@ -702,13 +723,21 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
         }
         /* 枠が変わっていないときだけ、受付設定を読んで止まった理由を出す。どれでもなければルール違反として止める。
            時刻はサーバーに合わせた時刻（serverNow）。受付開始の前後30秒は、時計の小さなずれで断られただけかもしれないので止めない */
-        if (!clash && !byStaff && BOX !== 'test') {
+        if (!clash && !byStaff) {
           const conf = await B.get(ROOT + '/conf/entry');
           const now = serverNow();
-          if (conf && conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
-          if (conf && conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
-          if (conf && Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
-          else if (conf && now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          if (conf && BOX !== 'test') {
+            if (conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
+            if (conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
+            if (Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
+            else if (now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          }
+          /* 県民の条件にチェックがないときは、一般受付の開始も受付開始と同じ扱い（前後30秒は止めずに、開始後に送り直す） */
+          if (conf && !clash && !form.local) {
+            const gen = generalOf(conf);
+            if (Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, gen - now); }
+            else if (now < gen) throw Object.assign(new Error(), { code: 'entry-local' });
+          }
         }
       }
       if (!clash) throw e;
@@ -739,7 +768,7 @@ async function submitOnce(B, form, key, byStaff, seen) {
     if (nk) { const n = await t.get(ROOT + '/name/' + form.div + '_' + nk); if (n) { const e = new Error('name'); e.code = 'dup-name'; throw e; } }
     const room = p.conf < p.cap && p.wait === 0;
     const seq = p.seq + 1, no = PREFIX[pool] + seq, wno = room ? 0 : p.wseq + 1, status = room ? 'ok' : 'wait';
-    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
+    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, local: !!form.local, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
     if (form.kind === 'team') Object.assign(d, { name: form.name, kana: form.kana, nameKey: nk, m1: form.m1, m2: form.m2, m3: form.m3, m4: form.m4 || '' });
     else d.with = form.with || '';
     const q = Array.isArray(p.q) ? p.q : [];
@@ -759,6 +788,7 @@ function errText(e) {
   const c = (e && e.code) || '';
   if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
   if (c === 'entry-before') return 'まだ受付開始前です';
+  if (c === 'entry-local') return 'いまは徳島県民の先行受付中です。徳島県民の条件にチェックがないと申し込めません。県外の方は、一般受付が始まってから申し込めます';
   if (c === 'entry-closed') return '申し込みの受付は締め切りました';
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
@@ -876,7 +906,8 @@ function renderStatus() {
   if (!ready) {
     html = `<p class="big">受付の準備がまだです</p><p>受付開始の日時（${esc(fmtDT(DEFAULT_OPEN))}）と枠の数を、初めの値で作ります。あとから「設定」で変えられます。</p><button type="button" class="btn main" id="setup">受付の準備をする</button>`;
   } else {
-    const ph = BOX === 'test' ? 'プレビュー（いつでも申し込める）' : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（${fmtDT(c.openAt)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : '受付中';
+    const gen = generalOf(c), pre = now < gen ? `徳島県民の先行受付中（一般受付は${fmtDT(gen)}から）` : '一般受付中';
+    const ph = BOX === 'test' ? 'プレビュー（受付開始・締め切りの日時は見ない）・' + pre : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（徳島県民の先行受付は${fmtDT(c.openAt)}から、一般受付は${fmtDT(gen)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : pre;
     const waiting = POOLS.filter((p) => A.pools[p].wait > 0 && A.pools[p].conf < A.pools[p].cap);
     html = `<p class="big">${esc(ph)}</p><div class="pgrid">${POOLS.map((p) => { const x = A.pools[p]; return `<div class="pc ${p.slice(0, 2)}"><b>${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}</b><span>確定 ${x.conf}／${x.cap}</span><span>待ち ${x.wait}</span></div>`; }).join('')}</div>
       ${waiting.length ? `<p class="warn">空きがあり、キャンセル待ちの人がいます：${waiting.map((p) => esc(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)])).join('、')}。「申込」で先頭の人を繰り上げて、オープンチャットで連絡してください。</p>` : ''}
@@ -892,7 +923,7 @@ async function setup() {
       const plan = [];
       for (const bx of ['live', 'test']) {
         const r = 't3/' + bx;
-        if (!(await t.get(r + '/conf/entry'))) plan.push([r + '/conf/entry', { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }]);
+        if (!(await t.get(r + '/conf/entry'))) plan.push([r + '/conf/entry', { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false }]);
         for (const p of POOLS) if (!(await t.get(r + '/pools/' + p))) plan.push([r + '/pools/' + p, { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] }]);
       }
       plan.forEach(([path, data]) => t.set(path, data));
@@ -938,7 +969,7 @@ function renderList() {
       <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}</div>
       <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
       ${x.kind === 'team' ? `<p class="mm">${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</p>` : x.with ? `<p class="mm">一緒に：${esc(x.with)}</p>` : ''}
-      <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}</p>
+      <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}・徳島県民の条件 ${x.local ? 'あり' : x.local === false ? 'なし' : '—'}</p>
       <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button></p>
       <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
         <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
@@ -1027,7 +1058,7 @@ async function saveEdit(x) {
 async function addEntry(ev) {
   ev.preventDefault();
   const fm = $('af'), g = (n) => String(fm.elements[n].value || '').trim();
-  const v = { kind: g('kind'), div: g('div'), name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: normMail(g('mail')), oc: g('oc'), club: g('club'), pref: g('pref'), sns: fm.elements.sns.checked };
+  const v = { kind: g('kind'), div: g('div'), name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: normMail(g('mail')), oc: g('oc'), club: g('club'), pref: g('pref'), sns: fm.elements.sns.checked, local: fm.elements.local.checked };
   const miss = (v.kind === 'team' ? ['name', 'kana', 'm1', 'm2', 'm3'] : []).concat(['rep', 'phone', 'mail', 'oc']).filter((k) => !v[k]);
   const er = $('afErr');
   if (miss.length || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) { er.textContent = '入っていない項目か、メールアドレスの形の誤りがあります'; er.hidden = false; return; }
@@ -1044,7 +1075,7 @@ function renderConf() {
   const c = A.conf || {};
   const pf = $('pf');
   if (document.activeElement && pf.contains(document.activeElement)) return;
-  pf.elements.openAt.value = toLocal(c.openAt); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
+  pf.elements.openAt.value = toLocal(c.openAt); pf.elements.generalAt.value = toLocal(generalOf(c)); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
   if ($('capf') && $('capf').contains(document.activeElement)) return;
   A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; });
   $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}（確定 ${x.conf || 0}）<input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
@@ -1059,10 +1090,12 @@ function renderConf() {
 function saveStaff(list) { const u = Array.from(new Set(list)); B.batch([{ op: 'set', path: 't3staff/list', data: { owner: A.staff.owner, emails: u } }]).then(() => { A.staff.emails = u; renderConf(); toast('保存しました'); }, () => toast('保存できませんでした', true)); }
 async function savePeriod(ev) {
   ev.preventDefault();
-  const pf = $('pf'), o = fromLocal(pf.elements.openAt.value), c = fromLocal(pf.elements.closeAt.value);
+  const pf = $('pf'), o = fromLocal(pf.elements.openAt.value), c = fromLocal(pf.elements.closeAt.value), gn = fromLocal(pf.elements.generalAt.value);
   if (!o) return toast('受付開始の日時を入れてください', true);
+  if (!gn) return toast('一般受付の開始の日時を入れてください', true);
+  if (gn < o) return toast('一般受付の開始は、徳島県民の先行受付の開始と同じか、それより後にしてください', true);
   if (c && c <= o) return toast('締め切りは受付開始より後にしてください', true);
-  try { await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { openAt: o, closeAt: c, stopped: pf.elements.stopped.checked } }]); toast('期間を保存しました。エントリー画面にすぐ反映されます'); } catch (e) { toast('保存できませんでした（' + ((e && e.code) || '') + '）', true); }
+  try { await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { openAt: o, generalAt: gn, closeAt: c, stopped: pf.elements.stopped.checked } }]); toast('期間を保存しました。エントリー画面にすぐ反映されます'); } catch (e) { toast('保存できませんでした（' + ((e && e.code) || '') + '）', true); }
 }
 async function saveCaps(ev) {
   ev.preventDefault();
@@ -1093,7 +1126,7 @@ async function clearTest() {
     ents.forEach((e) => { w.push({ op: 'delete', path: tr + 'ent/' + e.id }); if (e.mail) w.push({ op: 'delete', path: tr + 'mail/' + e.mail }); if (e.kind === 'team' && e.nameKey) w.push({ op: 'delete', path: tr + 'name/' + e.div + '_' + e.nameKey }); });
     for (const c of ['pub', 'log']) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
     POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
-    w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
+    w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false } });
     for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
     toast('プレビューの申し込みを消しました');
   }, '消す', true);
@@ -1108,8 +1141,8 @@ function download(name, data, type) {
 }
 function stamp() { const t = jst(Date.now()); const p = (n) => String(n).padStart(2, '0'); return t.y + p(t.mo) + p(t.d) + '_' + p(t.h) + p(t.mi); }
 function saveXlsx() {
-  const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', 'PIN', '申込日時', '連絡済み', 'メモ', '代理'];
-  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : ''];
+  const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', '徳島県民の条件', 'PIN', '申込日時', '連絡済み', 'メモ', '代理'];
+  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : ''];
   const all = A.ents.slice().sort((a, b) => (a.pool > b.pool ? 1 : a.pool < b.pool ? -1 : a.seq - b.seq));
   const sheets = [{ name: '申込一覧', rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.map(rowOf)), freeze: 1 }].concat(['ex', 'bg'].map((d) => ({ name: DIVS[d], rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.filter((x) => x.div === d && x.status !== 'cancel').map(rowOf)), freeze: 1 })));
   download('トリケラスリー2歩目_エントリー_' + stamp() + '.xlsx', buildXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

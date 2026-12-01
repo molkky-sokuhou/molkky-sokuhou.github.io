@@ -32,6 +32,7 @@
         <label class="fl">電話番号<input name="phone" inputmode="tel"></label><label class="fl">メールアドレス<input name="mail" type="email"></label>
         <label class="fl">オープンチャットで使う名前<input name="oc"></label><label class="fl">所属チーム<input name="club"></label><label class="fl">地域<input name="pref"></label>
         <label class="ck"><input type="checkbox" name="sns"> SNSに載せてもよい</label>
+        <label class="ck"><input type="checkbox" name="local"> 徳島県民の条件に当てはまる（チームは3人のうち2人以上、1人・2人は本人が、徳島県に住んでいる・通勤・通学している）</label>
         <p class="err" id="afErr" hidden></p>
         <button type="submit" class="btn main">登録する</button>
       </form>
@@ -39,7 +40,9 @@
     <section data-pane="conf" hidden>
       <h2 class="bar">受付の期間</h2>
       <form id="pf" class="af" novalidate>
-        <label class="fl">受付開始（日本時間）<input type="datetime-local" name="openAt"></label>
+        <label class="fl">徳島県民の先行受付の開始（日本時間）<input type="datetime-local" name="openAt"></label>
+        <label class="fl">一般受付の開始（県外の人も申し込める。日本時間）<input type="datetime-local" name="generalAt"></label>
+        <p class="note">一般受付の開始までは、<wbr>徳島県民の条件に<wbr>チェックした<wbr>申し込みだけを<wbr>受け付けます。<wbr>枠は分けません。</p>
         <label class="fl">締め切り（空ならなし）<input type="datetime-local" name="closeAt"></label>
         <label class="ck"><input type="checkbox" name="stopped"> 受付を止める（締め切りの前でも、すぐ止める）</label>
         <button type="submit" class="btn main">期間を保存</button>

@@ -28,7 +28,8 @@ function renderStatus() {
   if (!ready) {
     html = `<p class="big">受付の準備がまだです</p><p>受付開始の日時（${esc(fmtDT(DEFAULT_OPEN))}）と枠の数を、初めの値で作ります。あとから「設定」で変えられます。</p><button type="button" class="btn main" id="setup">受付の準備をする</button>`;
   } else {
-    const ph = BOX === 'test' ? 'プレビュー（いつでも申し込める）' : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（${fmtDT(c.openAt)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : '受付中';
+    const gen = generalOf(c), pre = now < gen ? `徳島県民の先行受付中（一般受付は${fmtDT(gen)}から）` : '一般受付中';
+    const ph = BOX === 'test' ? 'プレビュー（受付開始・締め切りの日時は見ない）・' + pre : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（徳島県民の先行受付は${fmtDT(c.openAt)}から、一般受付は${fmtDT(gen)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : pre;
     const waiting = POOLS.filter((p) => A.pools[p].wait > 0 && A.pools[p].conf < A.pools[p].cap);
     html = `<p class="big">${esc(ph)}</p><div class="pgrid">${POOLS.map((p) => { const x = A.pools[p]; return `<div class="pc ${p.slice(0, 2)}"><b>${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}</b><span>確定 ${x.conf}／${x.cap}</span><span>待ち ${x.wait}</span></div>`; }).join('')}</div>
       ${waiting.length ? `<p class="warn">空きがあり、キャンセル待ちの人がいます：${waiting.map((p) => esc(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)])).join('、')}。「申込」で先頭の人を繰り上げて、オープンチャットで連絡してください。</p>` : ''}
@@ -44,7 +45,7 @@ async function setup() {
       const plan = [];
       for (const bx of ['live', 'test']) {
         const r = 't3/' + bx;
-        if (!(await t.get(r + '/conf/entry'))) plan.push([r + '/conf/entry', { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }]);
+        if (!(await t.get(r + '/conf/entry'))) plan.push([r + '/conf/entry', { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false }]);
         for (const p of POOLS) if (!(await t.get(r + '/pools/' + p))) plan.push([r + '/pools/' + p, { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] }]);
       }
       plan.forEach(([path, data]) => t.set(path, data));
@@ -90,7 +91,7 @@ function renderList() {
       <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}</div>
       <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
       ${x.kind === 'team' ? `<p class="mm">${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</p>` : x.with ? `<p class="mm">一緒に：${esc(x.with)}</p>` : ''}
-      <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}</p>
+      <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}・徳島県民の条件 ${x.local ? 'あり' : x.local === false ? 'なし' : '—'}</p>
       <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button></p>
       <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
         <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
@@ -179,7 +180,7 @@ async function saveEdit(x) {
 async function addEntry(ev) {
   ev.preventDefault();
   const fm = $('af'), g = (n) => String(fm.elements[n].value || '').trim();
-  const v = { kind: g('kind'), div: g('div'), name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: normMail(g('mail')), oc: g('oc'), club: g('club'), pref: g('pref'), sns: fm.elements.sns.checked };
+  const v = { kind: g('kind'), div: g('div'), name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: g('phone'), mail: normMail(g('mail')), oc: g('oc'), club: g('club'), pref: g('pref'), sns: fm.elements.sns.checked, local: fm.elements.local.checked };
   const miss = (v.kind === 'team' ? ['name', 'kana', 'm1', 'm2', 'm3'] : []).concat(['rep', 'phone', 'mail', 'oc']).filter((k) => !v[k]);
   const er = $('afErr');
   if (miss.length || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) { er.textContent = '入っていない項目か、メールアドレスの形の誤りがあります'; er.hidden = false; return; }
@@ -196,7 +197,7 @@ function renderConf() {
   const c = A.conf || {};
   const pf = $('pf');
   if (document.activeElement && pf.contains(document.activeElement)) return;
-  pf.elements.openAt.value = toLocal(c.openAt); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
+  pf.elements.openAt.value = toLocal(c.openAt); pf.elements.generalAt.value = toLocal(generalOf(c)); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
   if ($('capf') && $('capf').contains(document.activeElement)) return;
   A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; });
   $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}（確定 ${x.conf || 0}）<input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
@@ -211,10 +212,12 @@ function renderConf() {
 function saveStaff(list) { const u = Array.from(new Set(list)); B.batch([{ op: 'set', path: 't3staff/list', data: { owner: A.staff.owner, emails: u } }]).then(() => { A.staff.emails = u; renderConf(); toast('保存しました'); }, () => toast('保存できませんでした', true)); }
 async function savePeriod(ev) {
   ev.preventDefault();
-  const pf = $('pf'), o = fromLocal(pf.elements.openAt.value), c = fromLocal(pf.elements.closeAt.value);
+  const pf = $('pf'), o = fromLocal(pf.elements.openAt.value), c = fromLocal(pf.elements.closeAt.value), gn = fromLocal(pf.elements.generalAt.value);
   if (!o) return toast('受付開始の日時を入れてください', true);
+  if (!gn) return toast('一般受付の開始の日時を入れてください', true);
+  if (gn < o) return toast('一般受付の開始は、徳島県民の先行受付の開始と同じか、それより後にしてください', true);
   if (c && c <= o) return toast('締め切りは受付開始より後にしてください', true);
-  try { await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { openAt: o, closeAt: c, stopped: pf.elements.stopped.checked } }]); toast('期間を保存しました。エントリー画面にすぐ反映されます'); } catch (e) { toast('保存できませんでした（' + ((e && e.code) || '') + '）', true); }
+  try { await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { openAt: o, generalAt: gn, closeAt: c, stopped: pf.elements.stopped.checked } }]); toast('期間を保存しました。エントリー画面にすぐ反映されます'); } catch (e) { toast('保存できませんでした（' + ((e && e.code) || '') + '）', true); }
 }
 async function saveCaps(ev) {
   ev.preventDefault();
@@ -245,7 +248,7 @@ async function clearTest() {
     ents.forEach((e) => { w.push({ op: 'delete', path: tr + 'ent/' + e.id }); if (e.mail) w.push({ op: 'delete', path: tr + 'mail/' + e.mail }); if (e.kind === 'team' && e.nameKey) w.push({ op: 'delete', path: tr + 'name/' + e.div + '_' + e.nameKey }); });
     for (const c of ['pub', 'log']) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
     POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
-    w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false } });
+    w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false } });
     for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
     toast('プレビューの申し込みを消しました');
   }, '消す', true);
@@ -260,8 +263,8 @@ function download(name, data, type) {
 }
 function stamp() { const t = jst(Date.now()); const p = (n) => String(n).padStart(2, '0'); return t.y + p(t.mo) + p(t.d) + '_' + p(t.h) + p(t.mi); }
 function saveXlsx() {
-  const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', 'PIN', '申込日時', '連絡済み', 'メモ', '代理'];
-  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : ''];
+  const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', '徳島県民の条件', 'PIN', '申込日時', '連絡済み', 'メモ', '代理'];
+  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : ''];
   const all = A.ents.slice().sort((a, b) => (a.pool > b.pool ? 1 : a.pool < b.pool ? -1 : a.seq - b.seq));
   const sheets = [{ name: '申込一覧', rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.map(rowOf)), freeze: 1 }].concat(['ex', 'bg'].map((d) => ({ name: DIVS[d], rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.filter((x) => x.div === d && x.status !== 'cancel').map(rowOf)), freeze: 1 })));
   download('トリケラスリー2歩目_エントリー_' + stamp() + '.xlsx', buildXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
