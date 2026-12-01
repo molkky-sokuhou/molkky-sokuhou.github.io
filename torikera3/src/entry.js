@@ -201,10 +201,11 @@ async function send(ev) {
       timeout = setTimeout(() => reject(Object.assign(new Error(), { code: 'deadline-exceeded' })), 100000);
     });
     const r = await Promise.race([result(), deadline]);
-    E.pend = null; E.done = Object.assign({ key: pend.key, mail: v.mail, name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
+    /* 端末に覚える記録には、メールアドレスを伏せた形だけを入れる（確認メールは、いま手元にある v.mail で送る） */
+    E.pend = null; E.done = Object.assign({ key: pend.key, mail: maskMail(v.mail), name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(E.done)); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
-    showDone(true);
+    showDone(true, v.mail);
   } catch (e) {
     E.sending = false; $('sendBtn').disabled = false;
     const t = errText(e);
@@ -220,9 +221,13 @@ async function send(ev) {
     watching = false; clearTimeout(slow); clearTimeout(timeout);
   }
 }
-function showDone(fresh) {
+/* メールアドレスを伏せた形（例：m●●●@gmail.com） */
+function maskMail(m) { const s = String(m || ''), i = s.indexOf('@'); return i < 1 ? (s ? '●●●' : '') : (s[0] === '●' ? s : s[0] + '●●●' + s.slice(i)); }
+function showDone(fresh, fullMail) {
   let d = E.done; if (!d) { try { d = E.done = JSON.parse(localStorage.getItem(LD)); } catch (e) {} }
   if (!d) return;
+  /* 前の版で覚えた記録にメールアドレスがそのまま入っていたら、伏せた形に直して覚え直す */
+  if (d.mail && d.mail !== maskMail(d.mail)) { d.mail = maskMail(d.mail); try { localStorage.setItem(LD, JSON.stringify(d)); } catch (e) {} }
   const pub = E.pubs.find((x) => x.no === d.no && x.div === d.div && x.kind === d.kind);
   const st = pub ? pub.status : d.status, rank = pub && pub.status === 'wait' ? waitRank(E.pubs, pub) : 0;
   $('formBox').hidden = true; $('doneBox').hidden = false;
@@ -233,7 +238,7 @@ function showDone(fresh) {
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
   $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); syncKind(); $('doneBox').hidden = true; openForm(); };
-  if (fresh) sendLink(d.mail, true);
+  if (fresh && fullMail) sendLink(fullMail, true);
   renderState();
 }
 /* ===== 申し込みの確認（登録したメールに届くリンクで開く） ===== */
@@ -252,7 +257,7 @@ async function sendLink(mail, auto) {
     await B.sendLink(normMail(mail), linkUrl());
     /* この端末でリンクを開いたとき、アドレスを打たずに済むよう覚える（確かめ済みのアドレスなら覚えない。確かめ終わったら消す） */
     try { if (normMail(mail) !== verifiedMail()) localStorage.setItem(LM, normMail(mail)); } catch (e) {}
-    const t = MAILHELP(mail, true);
+    const t = MAILHELP(auto ? maskMail(mail) : mail, true); // 完了画面では伏せた形で出す
     if (box) { E.mailMsg = t; box.innerHTML = t; } else { E.checkMsg = t; E.checkErr = false; renderCheck(); }
   } catch (e) {
     const t = '<p>確認のメールを送れませんでした。少し時間をおいて、下の「申し込みの確認」から送り直してください。</p>';

@@ -179,7 +179,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.12.01-5</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.12.01-6</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビュー中（本番の申し込みにはなりません）</div>
 <header class="hd">
   <p class="org">徳島モルックの会</p>
@@ -254,11 +254,11 @@ code{word-break:break-all;font-size:.85rem}
     <p class="note">変更・取り消しは、オープンチャットで運営に連絡してください（受付番号とチーム名を書いてください。PINは書かないでください）。</p>
   </section>
 </main>
-<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.12.01-5</span>　<a href="admin/" class="staff">運営</a></p></footer>
+<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.12.01-6</span>　<a href="admin/" class="staff">運営</a></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.01-5';
+const VER = '2026.12.01-6';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -722,17 +722,19 @@ const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
 /* 送り直しは回数ではなく「最初に送ってから90秒まで」（受付開始の朝に50人ほどが一度に来ても、上限に届く人を出さない） */
 const RETRY_MS = 90000;
 const OPEN_GRACE_MS = 30000; // 受付開始の前後30秒は、断られても「開始前」で止めずに送り直す
-/* 一般受付の開始を待って送り直したあと、開始を過ぎても同じように断られるときは、この回数で送り直しをやめて理由を出す
+/* 受付開始・一般受付の開始を待って送り直したあと、開始を過ぎても同じように断られるときは、この回数で送り直しをやめて理由を出す
    （開始のあとに断られる理由は、時計の小さなずれか、条件と関係ない理由。ずれなら1〜2回で通る） */
-const AFTER_GEN_TRIES = 2;
+const AFTER_START_TRIES = 2;
 async function submitEntry(B, form, key, byStaff, onRetry) {
   const pool = form.div + '_' + form.kind, t0 = Date.now();
-  let afterGen = 0;
-  /* 一般受付の開始の前後30秒に断られたとき：開始前なら開始を待つ。開始後は AFTER_GEN_TRIES 回まで送り直し、それでも断られたら e を返す */
-  const genWait = (gen, e) => {
-    const left0 = gen - serverNow();
+  const afterStart = {};
+  /* 受付開始・一般受付の開始の前後30秒に断られたとき：開始前なら開始を待つ。
+     開始後は（開始の時刻ごとに）AFTER_START_TRIES 回まで送り直し、それでも断られたら e を返す */
+  const startWait = (at, e) => {
+    const left0 = at - serverNow();
     if (left0 > 0) return left0;
-    if (++afterGen > AFTER_GEN_TRIES) throw e;
+    afterStart[at] = (afterStart[at] || 0) + 1;
+    if (afterStart[at] > AFTER_START_TRIES) throw e;
     return 0;
   };
   for (let i = 0; ; i++) {
@@ -744,7 +746,7 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
       /* 先行の上限に届いていた：送り直さない。ただし一般受付の開始まで30秒以内なら、開始を待って送り直す */
       if (c === 'local-full') {
         if (e.gen - serverNow() > OPEN_GRACE_MS) throw e;
-        clash = true; untilOpen = genWait(e.gen, e);
+        clash = true; untilOpen = startWait(e.gen, e);
       }
       if (c === 'permission-denied' || c === 'failed-precondition') {
         /* まず枠を読み直す。前に読んだ枠から進んでいれば、ぶつかっただけなので受付設定は見ずに送り直す
@@ -762,14 +764,14 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
           if (conf && BOX !== 'test') {
             if (conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
             if (conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
-            if (Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
+            if (Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = startWait(conf.openAt, e); }
             else if (now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
           }
           /* 県民の条件にチェックがないとき・先行の上限に届いているときは、一般受付の開始も受付開始と同じ扱い（前後30秒は止めずに、開始後に送り直す） */
           if (conf && !clash) {
             const gen = generalOf(conf);
             const full = localFull(await B.get(ROOT + '/pools/' + pool), pool);
-            if ((!form.local || full) && Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = genWait(gen, e); }
+            if ((!form.local || full) && Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = startWait(gen, e); }
             else if (now < gen && !form.local) throw Object.assign(new Error(), { code: 'entry-local' });
             else if (now < gen && full) throw Object.assign(new Error(), { code: 'local-full', gen });
           }
@@ -1044,10 +1046,11 @@ async function send(ev) {
       timeout = setTimeout(() => reject(Object.assign(new Error(), { code: 'deadline-exceeded' })), 100000);
     });
     const r = await Promise.race([result(), deadline]);
-    E.pend = null; E.done = Object.assign({ key: pend.key, mail: v.mail, name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
+    /* 端末に覚える記録には、メールアドレスを伏せた形だけを入れる（確認メールは、いま手元にある v.mail で送る） */
+    E.pend = null; E.done = Object.assign({ key: pend.key, mail: maskMail(v.mail), name: v.kind === 'team' ? v.name : v.rep, at: Date.now() }, r);
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(E.done)); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
-    showDone(true);
+    showDone(true, v.mail);
   } catch (e) {
     E.sending = false; $('sendBtn').disabled = false;
     const t = errText(e);
@@ -1063,9 +1066,13 @@ async function send(ev) {
     watching = false; clearTimeout(slow); clearTimeout(timeout);
   }
 }
-function showDone(fresh) {
+/* メールアドレスを伏せた形（例：m●●●@gmail.com） */
+function maskMail(m) { const s = String(m || ''), i = s.indexOf('@'); return i < 1 ? (s ? '●●●' : '') : (s[0] === '●' ? s : s[0] + '●●●' + s.slice(i)); }
+function showDone(fresh, fullMail) {
   let d = E.done; if (!d) { try { d = E.done = JSON.parse(localStorage.getItem(LD)); } catch (e) {} }
   if (!d) return;
+  /* 前の版で覚えた記録にメールアドレスがそのまま入っていたら、伏せた形に直して覚え直す */
+  if (d.mail && d.mail !== maskMail(d.mail)) { d.mail = maskMail(d.mail); try { localStorage.setItem(LD, JSON.stringify(d)); } catch (e) {} }
   const pub = E.pubs.find((x) => x.no === d.no && x.div === d.div && x.kind === d.kind);
   const st = pub ? pub.status : d.status, rank = pub && pub.status === 'wait' ? waitRank(E.pubs, pub) : 0;
   $('formBox').hidden = true; $('doneBox').hidden = false;
@@ -1076,7 +1083,7 @@ function showDone(fresh) {
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
   $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); syncKind(); $('doneBox').hidden = true; openForm(); };
-  if (fresh) sendLink(d.mail, true);
+  if (fresh && fullMail) sendLink(fullMail, true);
   renderState();
 }
 /* ===== 申し込みの確認（登録したメールに届くリンクで開く） ===== */
@@ -1095,7 +1102,7 @@ async function sendLink(mail, auto) {
     await B.sendLink(normMail(mail), linkUrl());
     /* この端末でリンクを開いたとき、アドレスを打たずに済むよう覚える（確かめ済みのアドレスなら覚えない。確かめ終わったら消す） */
     try { if (normMail(mail) !== verifiedMail()) localStorage.setItem(LM, normMail(mail)); } catch (e) {}
-    const t = MAILHELP(mail, true);
+    const t = MAILHELP(auto ? maskMail(mail) : mail, true); // 完了画面では伏せた形で出す
     if (box) { E.mailMsg = t; box.innerHTML = t; } else { E.checkMsg = t; E.checkErr = false; renderCheck(); }
   } catch (e) {
     const t = '<p>確認のメールを送れませんでした。少し時間をおいて、下の「申し込みの確認」から送り直してください。</p>';
