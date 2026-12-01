@@ -410,7 +410,8 @@ function initTheme() {
    受付中かどうかの表示・カウントダウン・断られたあとの開始前／締切後の判断は、スマホの時計ではなくこの時刻で行う。
    同じサイトへの通信の返事の Date ヘッダー（秒まで）から、スマホの時計とのずれを求めて覚える。読めなければずれ0のまま */
 let CLOCK_SKEW = 0;
-function serverNow() { return Date.now() + CLOCK_SKEW; }
+/* __FAKE_SKEW：模擬サーバーで、補正した時刻がずれている場面を試す（ミリ秒。プラスなら進んでいる） */
+function serverNow() { return Date.now() + CLOCK_SKEW + (FAKE ? Number(window.__FAKE_SKEW || 0) : 0); }
 function learnSkew(r, t0, t1) {
   try {
     const d = r && r.headers && r.headers.get('Date'), s = d ? Date.parse(d) : NaN;
@@ -466,14 +467,19 @@ const OPEN_GRACE_MS = 30000; // 受付開始の前後30秒は、断られても�
 /* 受付開始・一般受付の開始を待って送り直したあと、開始を過ぎても同じように断られるときは、この回数で送り直しをやめて理由を出す
    （開始のあとに断られる理由は、時計の小さなずれか、条件と関係ない理由。ずれなら1〜2回で通る） */
 const AFTER_START_TRIES = 2;
+/* 開始の直後は、補正した時刻が少し進んでいるだけで、サーバーではまだ開始前のことがある。開始からこの時間がたつまでは数えずに待って送り直す */
+const AFTER_START_SETTLE_MS = 3000;
 async function submitEntry(B, form, key, byStaff, onRetry) {
   const pool = form.div + '_' + form.kind, t0 = Date.now();
   const afterStart = {};
   /* 受付開始・一般受付の開始の前後30秒に断られたとき：開始前なら開始を待つ。
-     開始後は（開始の時刻ごとに）AFTER_START_TRIES 回まで送り直し、それでも断られたら e を返す */
+     開始から3秒（補正した時刻）までは、数えずに少し待って送り直す。
+     それより後は（開始の時刻ごとに）AFTER_START_TRIES 回まで送り直し、それでも断られたら e を返す。
+     ぶつかっただけの送り直し（aborted、枠が動いていた）は、ここを通らないので数えない */
   const startWait = (at, e) => {
     const left0 = at - serverNow();
     if (left0 > 0) return left0;
+    if (-left0 < AFTER_START_SETTLE_MS) return 1; // 1：開始の待ちと同じく 0.3〜1秒待つ
     afterStart[at] = (afterStart[at] || 0) + 1;
     if (afterStart[at] > AFTER_START_TRIES) throw e;
     return 0;

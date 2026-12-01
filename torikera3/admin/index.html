@@ -179,7 +179,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.01-6</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.01-7</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -256,11 +256,11 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.12.01-6</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.12.01-7</span></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.01-6';
+const VER = '2026.12.01-7';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -671,7 +671,8 @@ function initTheme() {
    受付中かどうかの表示・カウントダウン・断られたあとの開始前／締切後の判断は、スマホの時計ではなくこの時刻で行う。
    同じサイトへの通信の返事の Date ヘッダー（秒まで）から、スマホの時計とのずれを求めて覚える。読めなければずれ0のまま */
 let CLOCK_SKEW = 0;
-function serverNow() { return Date.now() + CLOCK_SKEW; }
+/* __FAKE_SKEW：模擬サーバーで、補正した時刻がずれている場面を試す（ミリ秒。プラスなら進んでいる） */
+function serverNow() { return Date.now() + CLOCK_SKEW + (FAKE ? Number(window.__FAKE_SKEW || 0) : 0); }
 function learnSkew(r, t0, t1) {
   try {
     const d = r && r.headers && r.headers.get('Date'), s = d ? Date.parse(d) : NaN;
@@ -727,14 +728,19 @@ const OPEN_GRACE_MS = 30000; // 受付開始の前後30秒は、断られても�
 /* 受付開始・一般受付の開始を待って送り直したあと、開始を過ぎても同じように断られるときは、この回数で送り直しをやめて理由を出す
    （開始のあとに断られる理由は、時計の小さなずれか、条件と関係ない理由。ずれなら1〜2回で通る） */
 const AFTER_START_TRIES = 2;
+/* 開始の直後は、補正した時刻が少し進んでいるだけで、サーバーではまだ開始前のことがある。開始からこの時間がたつまでは数えずに待って送り直す */
+const AFTER_START_SETTLE_MS = 3000;
 async function submitEntry(B, form, key, byStaff, onRetry) {
   const pool = form.div + '_' + form.kind, t0 = Date.now();
   const afterStart = {};
   /* 受付開始・一般受付の開始の前後30秒に断られたとき：開始前なら開始を待つ。
-     開始後は（開始の時刻ごとに）AFTER_START_TRIES 回まで送り直し、それでも断られたら e を返す */
+     開始から3秒（補正した時刻）までは、数えずに少し待って送り直す。
+     それより後は（開始の時刻ごとに）AFTER_START_TRIES 回まで送り直し、それでも断られたら e を返す。
+     ぶつかっただけの送り直し（aborted、枠が動いていた）は、ここを通らないので数えない */
   const startWait = (at, e) => {
     const left0 = at - serverNow();
     if (left0 > 0) return left0;
+    if (-left0 < AFTER_START_SETTLE_MS) return 1; // 1：開始の待ちと同じく 0.3〜1秒待つ
     afterStart[at] = (afterStart[at] || 0) + 1;
     if (afterStart[at] > AFTER_START_TRIES) throw e;
     return 0;
@@ -924,7 +930,7 @@ function buildXlsx(sheets) {
 
 /* ===== 運営画面 ===== */
 let B = null;
-const A = { me: null, staff: null, conf: null, pools: {}, ents: [], tab: 'list', oc: '', deploy: {}, rules: '', rulesMsg: '', busy: false, unsub: [] };
+const A = { authSeq: 0, me: null, staff: null, conf: null, pools: {}, ents: [], tab: 'list', oc: '', deploy: {}, rules: '', rulesMsg: '', busy: false, unsub: [] };
 const isOwner = () => !!(A.me && ((A.staff && A.staff.owner === A.me.email) || A.ownerOnly));
 /* ルールの持ち主のアドレス（名簿が読めないときは、ログインしている持ち主本人） */
 const ownerMail = () => (A.staff && A.staff.owner) || (A.ownerOnly && A.me && A.me.email) || '';
@@ -1233,9 +1239,9 @@ function saveXlsx() {
 function saveBackup() { download('torikera3_entry_' + BOX + '_' + stamp() + '.json', JSON.stringify({ savedAt: Date.now(), by: A.me && A.me.email, box: BOX, conf: A.conf, pools: A.pools, ents: A.ents }, null, 1), 'application/json'); toast('控えを保存しました。NASのフォルダに入れておいてください'); }
 
 /* ===== ルールの公開（月いちと同じ。Googleでログインして Firebase Rules API で公開） ===== */
-const RS = { state: '', busy: false, token: '', exp: 0, tokenFor: '' };
+const RS = { state: '', busy: false, token: '', exp: 0, tokenFor: '', tokenSeq: -1 };
 /* 公開用の許可は、受け取ったときにログインしていたアドレスのものとして持つ。ログアウト・アカウントの切り替えで捨てる */
-function dropToken() { RS.token = ''; RS.exp = 0; RS.tokenFor = ''; RS.reenter = false; clearTimeout(RS.again); }
+function dropToken() { RS.token = ''; RS.exp = 0; RS.tokenFor = ''; RS.tokenSeq = -1; RS.reenter = false; clearTimeout(RS.again); }
 async function checkRules() {
   RS.state = 'checking'; renderSys();
   try {
@@ -1262,22 +1268,35 @@ function renderSys() {
 }
 function loadGsi() { if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve(); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 function msg(m) { A.rulesMsg = m; renderSys(); }
+/* 公開用の許可が、いまのログインの状態（アドレスと、ログインの状態の番号 A.authSeq）のものか */
+function tokenOk() { return !!(RS.token && A.me && RS.tokenFor === A.me.email && RS.tokenSeq === A.authSeq && RS.exp > Date.now() + 60000); }
+/* 公開してよい状態か：ログイン中のアドレスが、ルールに入れる持ち主のアドレスと同じで、許可もいまのログインの状態のもの */
+function publishOk() { return !!(A.me && ownerMail() && normMail(A.me.email) === normMail(ownerMail()) && tokenOk()); }
 function publishRules() {
   const cid = String(A.deploy.clientId || '').trim();
   if (!isOwner()) return msg('ルールの公開は持ち主だけができます');
-  /* 模擬サーバー：Google の許可のかわりに練習用の許可を受け取ったことにして、本物と同じ確かめを通す */
-  if (B.kind === 'fake') { if (RS.token && RS.tokenFor !== A.me.email) dropToken(); if (!RS.token) { RS.token = 'fake'; RS.tokenFor = A.me.email; RS.exp = Date.now() + 3600e3; } return doPublish(); }
-  if (!cid) return msg('「公開ボタンの設定」がまだです。かわりに「ルールの全文をコピー」して、Firebaseのコンソールに貼り付けてください');
-  if (RS.token && RS.tokenFor !== A.me.email) dropToken();
-  if (RS.token && RS.exp > Date.now() + 60000) return doPublish();
+  if (RS.token && !tokenOk()) dropToken();
+  if (tokenOk()) return doPublish();
+  if (B.kind !== 'fake' && !cid) return msg('「公開ボタンの設定」がまだです。かわりに「ルールの全文をコピー」して、Firebaseのコンソールに貼り付けてください');
+  /* 許可の画面を開いた時点のアドレスとログインの状態の番号を覚え、許可が返ったときに変わっていたら捨てる */
+  const askFor = A.me.email, askSeq = A.authSeq;
+  const onToken = (r) => {
+    if (!r || !r.access_token) return msg('ログインできませんでした');
+    if (!A.me || A.me.email !== askFor || A.authSeq !== askSeq || !isOwner()) { dropToken(); return msg('許可の画面を開いている間に、ログインの状態が変わりました。もう一度「ルールを公開」を押してください'); }
+    RS.token = r.access_token; RS.tokenFor = askFor; RS.tokenSeq = askSeq; RS.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; doPublish();
+  };
+  /* 模擬サーバー：Google の許可画面のかわりに、__FAKE_GIS_DELAY ミリ秒後に練習用の許可が返ったことにする */
+  if (B.kind === 'fake') { msg('許可を待っています（練習）…'); setTimeout(() => onToken({ access_token: 'fake', expires_in: 3600 }), Number(window.__FAKE_GIS_DELAY || 0)); return; }
   if (!(window.google && google.accounts && google.accounts.oauth2)) { loadGsi().then(() => msg('準備ができました。もう一度「ルールを公開」を押してください'), () => msg('Googleのログイン画面を読み込めませんでした')); return msg('Googleのログイン画面を読み込んでいます…'); }
-  google.accounts.oauth2.initTokenClient({ client_id: cid, scope: 'https://www.googleapis.com/auth/firebase', callback: (r) => { if (!r || !r.access_token) return msg('ログインできませんでした'); if (!A.me || !isOwner()) return msg('ログインしているアカウントが変わりました。もう一度「ルールを公開」を押してください'); RS.token = r.access_token; RS.tokenFor = A.me.email; RS.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; doPublish(); } }).requestAccessToken();
+  google.accounts.oauth2.initTokenClient({ client_id: cid, scope: 'https://www.googleapis.com/auth/firebase', callback: onToken }).requestAccessToken();
 }
 async function doPublish() {
   /* 公開の直前に、ログイン中のアドレスと、ルールに入れる持ち主のアドレスが同じかを確かめる */
-  if (!A.me || !ownerMail() || normMail(A.me.email) !== normMail(ownerMail()) || RS.tokenFor !== A.me.email) { dropToken(); return msg('ルールの公開は、持ち主のアカウントでログインしているときだけできます'); }
+  if (!publishOk()) { dropToken(); return msg('ルールの公開は、持ち主のアカウントでログインしているときだけできます'); }
   RS.busy = true; msg('本番のルールの版を確かめています…');
   if (await checkRules() === 'newer') { RS.busy = false; return msg('この画面より新しいルールが公開されています。再読み込みしてください'); }
+  /* 版を確かめている間にログインの状態が変わっていないか、送る直前にもう一度確かめる */
+  if (!publishOk()) { RS.busy = false; dropToken(); return msg('ログインの状態が変わったので、公開をやめました。もう一度「ルールを公開」を押してください'); }
   /* __FAKE_PUBLISH_DELAY：公開が行き渡るまでの時間を模擬する（ミリ秒） */
   if (B.kind === 'fake') { setTimeout(() => { try { localStorage.setItem('t3_fake_rules_no', String(RULES_NO)); } catch (e) {} }, Number(window.__FAKE_PUBLISH_DELAY || 0)); RS.busy = false; RS.reenter = true; msg('公開しました（練習）。行き渡るまで1分ほどかかります'); setTimeout(checkRules, 500); return; }
   const H = { Authorization: 'Bearer ' + RS.token, 'Content-Type': 'application/json' }, base = 'https://firebaserules.googleapis.com/v1/projects/' + FB_PROJECT;
@@ -1339,7 +1358,7 @@ async function start() {
   $('rulesCidSave').onclick = () => { const v = $('rulesCid').value.trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return toast('形が違います（…apps.googleusercontent.com で終わる文字です）', true); B.batch([{ op: 'set', path: 't3/live/conf/deploy', data: { clientId: v } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
   initVersion(() => $('ov').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
   try { B = await backend({ auth: true }); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
-  B.onAuth((u) => { if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
+  B.onAuth((u) => { A.authSeq = (A.authSeq || 0) + 1; if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
 window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules };
