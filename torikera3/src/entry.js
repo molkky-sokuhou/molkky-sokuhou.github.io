@@ -53,7 +53,10 @@ function renderState() {
 }
 /* 一般受付の前（先行受付の前と先行受付中）は、先行の上限までの残りを出す */
 function preNow() { const ph = phase(serverNow()); return ph === 'before' || ph === 'pre'; }
-function localLeft(p) { const x = E.pools[p]; return !x || x.wait > 0 ? 0 : Math.max(0, Math.min(localCapOf(x, p), x.cap) - x.conf); }
+/* 枠をまだ受け取っていないときは null（読み込み中）。「残り0」とは扱わない */
+function localLeft(p) { const x = E.pools[p]; if (!x) return null; return x.wait > 0 ? 0 : Math.max(0, Math.min(localCapOf(x, p), x.cap) - x.conf); }
+/* 一般受付の開始の前後30秒か（この間は、県民の条件なし・先行の上限でフォームでは止めず、submitEntry に任せて開始を待つ） */
+function nearGeneral() { return Math.abs(serverNow() - generalOf(E.conf)) <= OPEN_GRACE_MS; }
 function renderLeft() {
   const pre = preNow();
   const cell = (p, label) => {
@@ -67,9 +70,9 @@ function renderLeft() {
   };
   $('left').innerHTML = ['ex', 'bg'].map((d) => `<div class="lbox ${d}"><h2>${DIVS[d]}</h2>${cell(d + '_team', 'チーム')}${cell(d + '_solo', entryKinds.solo)}</div>`).join('');
   const lt = (d) => {
-    const p = d + '_' + kindNow(), x = E.pools[p]; if (!x) return '';
+    const p = d + '_' + kindNow(), x = E.pools[p]; if (!x) return '読み込み中';
     const unit = p.endsWith('team') ? 'チーム' : '人';
-    if (pre) { const ll = localLeft(p); return ll > 0 ? `先行 あと${ll}${unit}` : '先行の枠は<wbr>埋まりました'; }
+    if (pre) { const ll = localLeft(p); return ll === null ? '読み込み中' : ll > 0 ? `先行 あと${ll}${unit}` : '先行の枠は<wbr>埋まりました'; }
     const left = x.cap - x.conf; return left > 0 && !x.wait ? `あと${left}${unit}` : 'キャンセル待ちになります';
   };
   if ($('leftEx')) { $('leftEx').innerHTML = lt('ex'); $('leftBg').innerHTML = lt('bg'); } // lt は決まった文言と数だけ
@@ -122,8 +125,9 @@ function check(v) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) bad.mail = 'メールアドレスの形を確かめてください';
   else if (!verifiedMail() && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上と同じメールアドレスを入れてください';
   if (!v.oc) bad.oc = '入れてください';
-  if (v.div && phase(serverNow()) === 'pre' && localLeft(v.div + '_' + v.kind) <= 0) bad.div = 'FULL';
-  if (!v.local && phase(serverNow()) !== 'open') bad.local = 'いまは徳島県民の先行受付中です。条件に当てはまる場合だけ、チェックを入れてください。';
+  const near = nearGeneral();
+  if (v.div && phase(serverNow()) === 'pre' && !near && localLeft(v.div + '_' + v.kind) === 0) bad.div = 'FULL';
+  if (!v.local && phase(serverNow()) !== 'open' && !near) bad.local = 'いまは徳島県民の先行受付中です。条件に当てはまる場合だけ、チェックを入れてください。';
   if (!v.agree) bad.agree = '要項を読んで、同意のチェックを入れてください';
   document.querySelectorAll('#ef .err').forEach((p) => { p.hidden = true; });
   document.querySelectorAll('#ef [aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
@@ -153,6 +157,13 @@ async function send(ev) {
   const checking = !!pend;
   const v = pend ? pend.form : readForm();
   if (!pend) {
+    /* 先行の枠が埋まったように見えるときは、止める前に選んだ枠を読み直す（覚えておいた古い枠で止めない） */
+    const pool = v.div + '_' + v.kind;
+    if (v.div && phase(serverNow()) === 'pre' && localLeft(pool) === 0) {
+      E.sending = true; $('sendBtn').disabled = true; // 読み直している間に二度押ししない
+      try { const b = await Promise.race([ready(), new Promise((_, rj) => setTimeout(() => rj(new Error('slow')), 8000))]); const x = await b.get(ROOT + '/pools/' + pool); if (x) { E.pools[pool] = x; renderLeft(); } } catch (e) {}
+      E.sending = false; $('sendBtn').disabled = false;
+    }
     if (!check(v)) return;
     v.phone = half(v.phone); v.mail = normMail(verifiedMail() || v.mail); delete v.mail2; delete v.agree;
     pend = E.pend = { key: randKey(20), form: v };
@@ -239,7 +250,8 @@ async function sendLink(mail, auto) {
   try {
     await ready();
     await B.sendLink(normMail(mail), linkUrl());
-    try { localStorage.setItem(LM, normMail(mail)); } catch (e) {}
+    /* この端末でリンクを開いたとき、アドレスを打たずに済むよう覚える（確かめ済みのアドレスなら覚えない。確かめ終わったら消す） */
+    try { if (normMail(mail) !== verifiedMail()) localStorage.setItem(LM, normMail(mail)); } catch (e) {}
     const t = MAILHELP(mail, true);
     if (box) { E.mailMsg = t; box.innerHTML = t; } else { E.checkMsg = t; E.checkErr = false; renderCheck(); }
   } catch (e) {
@@ -328,9 +340,10 @@ let cacheT = 0;
 function saveCache() {
   clearTimeout(cacheT);
   cacheT = setTimeout(() => {
-    if (!E.fresh.conf && !E.fresh.pub) return; // まだ最新が届いていなければ、覚えたものをそのまま残す
+    /* 枠・一覧・受付設定の最新がそろってから保存する（一部だけ届いたときに、古いものを新しい時刻で残さない） */
+    if (!(E.fresh.conf && E.fresh.pub && POOLS.every((p) => E.fresh.pools[p]))) return;
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait', 'localCap']); });
-    const c = { at: Date.now(), conf: E.fresh.conf && E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
+    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
     try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
   }, 500);
 }
@@ -383,11 +396,13 @@ async function start() {
   B.onAuth((u) => {
     E.me = u; syncMail();
     try { if (u && u.verified) localStorage.setItem(AK, '1'); else if (B.authLoaded()) localStorage.removeItem(AK); } catch (e) {}
+    /* 確かめ終わったら、リンクのために覚えたメールアドレスを消す */
+    if (u && u.verified) { try { localStorage.removeItem(LM); } catch (e) {} }
     if (u && u.verified) loadMine(); else { E.loadSeq++; E.myEnt = undefined; renderCheck(); }
   });
   let mark = ''; try { mark = localStorage.getItem(AK) || ''; } catch (e) {}
   if (mark) B.loadAuth().catch(() => {});
   await finishLinkIfAny();
 }
-window.__t3 = { get B() { return B; }, E, submitEntry, randKey, ROOT, ready };
+window.__t3 = { get B() { return B; }, E, submitEntry, randKey, ROOT, ready, saveCache };
 start();

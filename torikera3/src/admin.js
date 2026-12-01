@@ -264,6 +264,10 @@ async function saveCaps(ev) {
           up.localCap = lv;
         }
         if (!Object.keys(up).length) continue;
+        /* どちらを変えたときも、保存後に「先行の上限 ≦ 全体の枠」になっているかを確かめる */
+        const capA = up.cap !== undefined ? up.cap : cur[p].cap, lA = up.localCap !== undefined ? up.localCap : localCapOf(cur[p], p);
+        /* 通知は文字だけなので、文節の区切りに幅0の空白（\u200b）を入れて、単語の途中で折り返さない */
+        if (lA > capA) throw new Error([nm + 'は、', '先行の上限（' + lA + '）が', '全体の枠（' + capA + '）より', '多くなります。', '先に', '先行の上限を', '減らしてください'].join('\u200b'));
         t.update(ROOT + '/pools/' + p, up); n++;
       }
       if (!n) throw new Error('変えた枠がありません');
@@ -305,17 +309,21 @@ function saveXlsx() {
 function saveBackup() { download('torikera3_entry_' + BOX + '_' + stamp() + '.json', JSON.stringify({ savedAt: Date.now(), by: A.me && A.me.email, box: BOX, conf: A.conf, pools: A.pools, ents: A.ents }, null, 1), 'application/json'); toast('控えを保存しました。NASのフォルダに入れておいてください'); }
 
 /* ===== ルールの公開（月いちと同じ。Googleでログインして Firebase Rules API で公開） ===== */
-const RS = { state: '', busy: false, token: '', exp: 0 };
+const RS = { state: '', busy: false, token: '', exp: 0, tokenFor: '' };
+/* 公開用の許可は、受け取ったときにログインしていたアドレスのものとして持つ。ログアウト・アカウントの切り替えで捨てる */
+function dropToken() { RS.token = ''; RS.exp = 0; RS.tokenFor = ''; RS.reenter = false; clearTimeout(RS.again); }
 async function checkRules() {
   RS.state = 'checking'; renderSys();
   try {
-    try { await B.get('rulesVer/' + RULES_NO); } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'old' : 'err'; renderSys(); return RS.state; }
-    try { await B.get('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'ok' : 'err'; }
+    let cur = true;
+    try { await B.get('rulesVer/' + RULES_NO); } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'old' : 'err'; cur = false; }
+    /* 古い・確かめられないと分かったときも、下の再確認の予約を通ってから戻る */
+    if (cur) { try { await B.get('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'ok' : 'err'; } }
   } catch (e) { RS.state = 'err'; }
   renderSys();
   /* 名簿が読めずにルールの公開だけを出していたとき、公開が行き渡ったら、いつもの運営画面に入り直す */
   if (A.ownerOnly && RS.reenter && RS.state === 'ok') { RS.reenter = false; enter(); }
-  else if (A.ownerOnly && RS.reenter && RS.state === 'old') setTimeout(checkRules, 15000);
+  else if (A.ownerOnly && RS.reenter && (RS.state === 'old' || RS.state === 'err')) { clearTimeout(RS.again); RS.again = setTimeout(checkRules, 15000); }
   return RS.state;
 }
 function renderSys() {
@@ -333,15 +341,21 @@ function msg(m) { A.rulesMsg = m; renderSys(); }
 function publishRules() {
   const cid = String(A.deploy.clientId || '').trim();
   if (!isOwner()) return msg('ルールの公開は持ち主だけができます');
-  if (B.kind === 'fake') { try { localStorage.setItem('t3_fake_rules_no', String(RULES_NO)); } catch (e) {} RS.reenter = true; msg('公開しました（練習）。行き渡るまで1分ほどかかります'); setTimeout(checkRules, 500); return; }
+  /* 模擬サーバー：Google の許可のかわりに練習用の許可を受け取ったことにして、本物と同じ確かめを通す */
+  if (B.kind === 'fake') { if (RS.token && RS.tokenFor !== A.me.email) dropToken(); if (!RS.token) { RS.token = 'fake'; RS.tokenFor = A.me.email; RS.exp = Date.now() + 3600e3; } return doPublish(); }
   if (!cid) return msg('「公開ボタンの設定」がまだです。かわりに「ルールの全文をコピー」して、Firebaseのコンソールに貼り付けてください');
+  if (RS.token && RS.tokenFor !== A.me.email) dropToken();
   if (RS.token && RS.exp > Date.now() + 60000) return doPublish();
   if (!(window.google && google.accounts && google.accounts.oauth2)) { loadGsi().then(() => msg('準備ができました。もう一度「ルールを公開」を押してください'), () => msg('Googleのログイン画面を読み込めませんでした')); return msg('Googleのログイン画面を読み込んでいます…'); }
-  google.accounts.oauth2.initTokenClient({ client_id: cid, scope: 'https://www.googleapis.com/auth/firebase', callback: (r) => { if (!r || !r.access_token) return msg('ログインできませんでした'); RS.token = r.access_token; RS.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; doPublish(); } }).requestAccessToken();
+  google.accounts.oauth2.initTokenClient({ client_id: cid, scope: 'https://www.googleapis.com/auth/firebase', callback: (r) => { if (!r || !r.access_token) return msg('ログインできませんでした'); if (!A.me || !isOwner()) return msg('ログインしているアカウントが変わりました。もう一度「ルールを公開」を押してください'); RS.token = r.access_token; RS.tokenFor = A.me.email; RS.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; doPublish(); } }).requestAccessToken();
 }
 async function doPublish() {
+  /* 公開の直前に、ログイン中のアドレスと、ルールに入れる持ち主のアドレスが同じかを確かめる */
+  if (!A.me || !ownerMail() || normMail(A.me.email) !== normMail(ownerMail()) || RS.tokenFor !== A.me.email) { dropToken(); return msg('ルールの公開は、持ち主のアカウントでログインしているときだけできます'); }
   RS.busy = true; msg('本番のルールの版を確かめています…');
   if (await checkRules() === 'newer') { RS.busy = false; return msg('この画面より新しいルールが公開されています。再読み込みしてください'); }
+  /* __FAKE_PUBLISH_DELAY：公開が行き渡るまでの時間を模擬する（ミリ秒） */
+  if (B.kind === 'fake') { setTimeout(() => { try { localStorage.setItem('t3_fake_rules_no', String(RULES_NO)); } catch (e) {} }, Number(window.__FAKE_PUBLISH_DELAY || 0)); RS.busy = false; RS.reenter = true; msg('公開しました（練習）。行き渡るまで1分ほどかかります'); setTimeout(checkRules, 500); return; }
   const H = { Authorization: 'Bearer ' + RS.token, 'Content-Type': 'application/json' }, base = 'https://firebaserules.googleapis.com/v1/projects/' + FB_PROJECT;
   try {
     const r1 = await fetch(base + '/rulesets', { method: 'POST', headers: H, body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rulesFor(ownerMail()) }] } }) });
@@ -401,8 +415,8 @@ async function start() {
   $('rulesCidSave').onclick = () => { const v = $('rulesCid').value.trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return toast('形が違います（…apps.googleusercontent.com で終わる文字です）', true); B.batch([{ op: 'set', path: 't3/live/conf/deploy', data: { clientId: v } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
   initVersion(() => $('ov').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
   try { B = await backend({ auth: true }); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
-  B.onAuth((u) => { A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
+  B.onAuth((u) => { if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
-window.__t3 = { get B() { return B; }, A, ROOT };
+window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules };
 start();

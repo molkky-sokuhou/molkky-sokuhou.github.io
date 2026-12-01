@@ -463,8 +463,19 @@ const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
 /* 送り直しは回数ではなく「最初に送ってから90秒まで」（受付開始の朝に50人ほどが一度に来ても、上限に届く人を出さない） */
 const RETRY_MS = 90000;
 const OPEN_GRACE_MS = 30000; // 受付開始の前後30秒は、断られても「開始前」で止めずに送り直す
+/* 一般受付の開始を待って送り直したあと、開始を過ぎても同じように断られるときは、この回数で送り直しをやめて理由を出す
+   （開始のあとに断られる理由は、時計の小さなずれか、条件と関係ない理由。ずれなら1〜2回で通る） */
+const AFTER_GEN_TRIES = 2;
 async function submitEntry(B, form, key, byStaff, onRetry) {
   const pool = form.div + '_' + form.kind, t0 = Date.now();
+  let afterGen = 0;
+  /* 一般受付の開始の前後30秒に断られたとき：開始前なら開始を待つ。開始後は AFTER_GEN_TRIES 回まで送り直し、それでも断られたら e を返す */
+  const genWait = (gen, e) => {
+    const left0 = gen - serverNow();
+    if (left0 > 0) return left0;
+    if (++afterGen > AFTER_GEN_TRIES) throw e;
+    return 0;
+  };
   for (let i = 0; ; i++) {
     const seen = {};
     let untilOpen = 0;
@@ -473,9 +484,8 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
       let clash = c === 'aborted';
       /* 先行の上限に届いていた：送り直さない。ただし一般受付の開始まで30秒以内なら、開始を待って送り直す */
       if (c === 'local-full') {
-        const left0 = e.gen - serverNow();
-        if (left0 > OPEN_GRACE_MS) throw e;
-        clash = true; untilOpen = Math.max(0, left0);
+        if (e.gen - serverNow() > OPEN_GRACE_MS) throw e;
+        clash = true; untilOpen = genWait(e.gen, e);
       }
       if (c === 'permission-denied' || c === 'failed-precondition') {
         /* まず枠を読み直す。前に読んだ枠から進んでいれば、ぶつかっただけなので受付設定は見ずに送り直す
@@ -500,7 +510,7 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
           if (conf && !clash) {
             const gen = generalOf(conf);
             const full = localFull(await B.get(ROOT + '/pools/' + pool), pool);
-            if ((!form.local || full) && Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, gen - now); }
+            if ((!form.local || full) && Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = genWait(gen, e); }
             else if (now < gen && !form.local) throw Object.assign(new Error(), { code: 'entry-local' });
             else if (now < gen && full) throw Object.assign(new Error(), { code: 'local-full', gen });
           }
