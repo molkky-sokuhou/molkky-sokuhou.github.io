@@ -158,3 +158,4 @@ code{word-break:break-all;font-size:.85rem}
 .sheet{background:var(--sheet);color:var(--ink);width:min(100%,34rem);max-height:90vh;overflow:auto;padding:1rem 1rem 1.5rem;border-top:6px solid var(--or)}
 .sheet h2{margin:.2rem 0 .5rem;font:800 1.2rem/1.4 "M PLUS 1p",sans-serif}
 [hidden]{display:none!important}
+#appBox.rulesonly #statusBox,#appBox.rulesonly .atabs{display:none}

@@ -11,12 +11,17 @@ const firebaseConfig = {
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 4;
+const RULES_NO = 5;
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
 const KINDS = { team: 'チーム', solo: '個人' };
 const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 22, bg_solo: 9 };
+/* 徳島県民の先行受付で受け付ける上限（各枠の半分）。枠（pools）の localCap がないときはこの数（ルールにも同じ数を書く） */
+const DEFAULT_LOCAL_CAP = { ex_team: 27, ex_solo: 9, bg_team: 11, bg_solo: 5 };
+function localCapOf(p, pool) { return p && typeof p.localCap === 'number' ? p.localCap : DEFAULT_LOCAL_CAP[pool]; }
+/* 先行の上限に届いたか（キャンセル待ちにも入れないので、枠が埋まっている・待ちがいるときも届いたとみなす） */
+function localFull(p, pool) { return !p || p.conf >= localCapOf(p, pool) || p.conf >= p.cap || p.wait > 0; }
 const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00'); // 徳島県民の先行受付の開始
 /* 一般受付（県外の人も申し込める）の開始。受付設定に generalAt がないときはこの日時（ルールにも同じ数を書く） */
 const DEFAULT_GENERAL = Date.parse('2027-01-26T06:00:00+09:00');
@@ -71,6 +76,12 @@ service cloud.firestore {
       let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
       return d.local == true || request.time.toMillis() >= c.get('generalAt', ${GENERAL_MS_IN_RULES});
     }
+    // 先行受付中（一般受付の前）は、確定の数が先行の上限（localCap）に届くまで。キャンセル待ちにはしない（版5）
+    function preOk(box, d, b, room) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return request.time.toMillis() >= c.get('generalAt', ${GENERAL_MS_IN_RULES})
+        || (room && b.conf < b.get('localCap', {'ex_team':27,'ex_solo':9,'bg_team':11,'bg_solo':5}[d.pool]));
+    }
     function teamOk(d) {
       return req(d.get('name', ''), 30) && req(d.get('kana', ''), 40) && req(d.get('m1', ''), 40) && req(d.get('m2', ''), 40) && req(d.get('m3', ''), 40) && opt(d, 'm4', 40)
         && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
@@ -88,7 +99,7 @@ service cloud.firestore {
         && d.div == d.pool.split('_')[0] && d.kind == d.pool.split('_')[1]
         && d.key == key && key.size() >= 16 && key.size() <= 40
         && req(d.rep, 40) && req(d.phone, 20) && req(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && d.get('dev', '') == '' && d.sns is bool
-        && d.local is bool && localOk(box, d)
+        && d.local is bool && localOk(box, d) && preOk(box, d, b, room)
         && d.mail is string && d.mail.size() <= 120 && d.mail.lower() == d.mail && d.mail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
         && (!signed() || d.mail == request.auth.token.email)
         && d.pin is string && d.pin.matches('^[0-9]{6}$')
@@ -194,6 +205,7 @@ function fakeRules(before, after, writes, auth, now, staffList) {
         && d.key === id && id.length >= 16 && id.length <= 40
         && rq(d.rep, 40) && rq(d.phone, 20) && rq(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && get(d, 'dev', '') === '' && typeof d.sns === 'boolean'
         && typeof d.local === 'boolean' && (d.local === true || now >= get(c, 'generalAt', GENERAL_MS_IN_RULES))
+        && (now >= get(c, 'generalAt', GENERAL_MS_IN_RULES) || (room && b.conf < get(b, 'localCap', DEFAULT_LOCAL_CAP[d.pool])))
         && isS(d.mail, 120) && d.mail.toLowerCase() === d.mail && /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(d.mail)
         && (!who.signed || d.mail === auth.email)
         && typeof d.pin === 'string' && /^[0-9]{6}$/.test(d.pin)
@@ -222,8 +234,12 @@ function fakeRules(before, after, writes, auth, now, staffList) {
 }
 function fakeCanRead(path, data, auth, staffList, docs) {
   const who = fakeAuth(auth, staffList);
+  /* t3_fake_rules_no：公開済みのルールの版を模擬する（古い版のときは名簿も読めない＝2026-12の困りごと） */
+  let pub = RULES_NO; try { const v = Number(localStorage.getItem('t3_fake_rules_no')); if (v) pub = v; } catch (e) {}
+  if (path.startsWith('rulesVer/')) return who.staff && pub >= RULES_NO && Number(path.split('/')[1]) <= pub;
+  if (pub < RULES_NO && path === 't3staff/list') return false;
   if (who.staff) return true;
-  if (path === 't3staff/list' || path.startsWith('rulesVer/')) return false;
+  if (path === 't3staff/list') return false;
   const seg = path.split('/');
   if (seg[0] !== 't3') return false;
   const col = seg[2];
@@ -318,7 +334,8 @@ function fakeBackend() {
   const staffList = () => ((load().docs['t3staff/list'] || {}).emails || []);
   const delay = () => new Promise((r) => setTimeout(r, Number(window.__FAKE_DELAY || 60)));
   const offline = () => { if (window.__FAKE_OFFLINE) { const e = new Error('offline'); e.code = 'unavailable'; throw e; } };
-  const readOne = (db, path) => { const d = db.docs[path]; if (!d) return null; if (!fakeCanRead(path, d, me, staffList(), db.docs)) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; } return Object.assign({ id: path.split('/').pop() }, strip(d)); };
+  /* 本物と同じく、文書がなくてもルールで読めるかを先に確かめる */
+  const readOne = (db, path) => { const d = db.docs[path] || null; if (!fakeCanRead(path, d, me, staffList(), db.docs)) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; } if (!d) return null; return Object.assign({ id: path.split('/').pop() }, strip(d)); };
   async function commit(writes, reads) {
     await delay(); offline();
     const res = await lock(async () => {
@@ -454,6 +471,12 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
     try { return await submitOnce(B, form, key, byStaff, seen); } catch (e) {
       const c = (e && e.code) || '';
       let clash = c === 'aborted';
+      /* 先行の上限に届いていた：送り直さない。ただし一般受付の開始まで30秒以内なら、開始を待って送り直す */
+      if (c === 'local-full') {
+        const left0 = e.gen - serverNow();
+        if (left0 > OPEN_GRACE_MS) throw e;
+        clash = true; untilOpen = Math.max(0, left0);
+      }
       if (c === 'permission-denied' || c === 'failed-precondition') {
         /* まず枠を読み直す。前に読んだ枠から進んでいれば、ぶつかっただけなので受付設定は見ずに送り直す
            （受付開始の6:00ちょうどは大勢がぶつかる。スマホの時計が遅れていても「開始前」で止めない） */
@@ -473,11 +496,13 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
             if (Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, conf.openAt - now); }
             else if (now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
           }
-          /* 県民の条件にチェックがないときは、一般受付の開始も受付開始と同じ扱い（前後30秒は止めずに、開始後に送り直す） */
-          if (conf && !clash && !form.local) {
+          /* 県民の条件にチェックがないとき・先行の上限に届いているときは、一般受付の開始も受付開始と同じ扱い（前後30秒は止めずに、開始後に送り直す） */
+          if (conf && !clash) {
             const gen = generalOf(conf);
-            if (Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, gen - now); }
-            else if (now < gen) throw Object.assign(new Error(), { code: 'entry-local' });
+            const full = localFull(await B.get(ROOT + '/pools/' + pool), pool);
+            if ((!form.local || full) && Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = Math.max(0, gen - now); }
+            else if (now < gen && !form.local) throw Object.assign(new Error(), { code: 'entry-local' });
+            else if (now < gen && full) throw Object.assign(new Error(), { code: 'local-full', gen });
           }
         }
       }
@@ -503,6 +528,12 @@ async function submitOnce(B, form, key, byStaff, seen) {
     const p = await t.get(ROOT + '/pools/' + pool);
     if (!p) { const e = new Error('nopool'); e.code = 'nopool'; throw e; }
     if (seen) seen.sig = poolSig(p);
+    /* 先行受付中（一般受付の前）は、確定が先行の上限に届いていたら申し込まない（キャンセル待ちにも入れない）。運営の代理登録は対象外 */
+    if (!byStaff) {
+      const conf = await t.get(ROOT + '/conf/entry');
+      const gen = generalOf(conf);
+      if (serverNow() < gen && localFull(p, pool)) { const e = new Error('local-full'); e.code = 'local-full'; e.gen = gen; throw e; }
+    }
     const m = await t.get(ROOT + '/mail/' + mail);
     if (m) { const e = new Error('mail'); e.code = 'dup-mail'; throw e; }
     const nk = form.kind === 'team' ? nameKey(form.name) : '';
@@ -529,6 +560,7 @@ function errText(e) {
   const c = (e && e.code) || '';
   if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
   if (c === 'entry-before') return 'まだ受付開始前です';
+  if (c === 'local-full') return '先行受付の枠は埋まりました。' + fmtDTm(e.gen || DEFAULT_GENERAL) + 'からの一般受付で申し込めます';
   if (c === 'entry-local') return 'いまは徳島県民の先行受付中です。徳島県民の条件にチェックがないと申し込めません。県外の方は、一般受付が始まってから申し込めます';
   if (c === 'entry-closed') return '申し込みの受付は締め切りました';
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';

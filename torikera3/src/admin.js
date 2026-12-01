@@ -1,10 +1,24 @@
 /* ===== 運営画面 ===== */
 let B = null;
 const A = { me: null, staff: null, conf: null, pools: {}, ents: [], tab: 'list', oc: '', deploy: {}, rules: '', rulesMsg: '', busy: false, unsub: [] };
-const isOwner = () => A.me && A.staff && A.staff.owner === A.me.email;
+const isOwner = () => !!(A.me && ((A.staff && A.staff.owner === A.me.email) || A.ownerOnly));
+/* ルールの持ち主のアドレス（名簿が読めないときは、ログインしている持ち主本人） */
+const ownerMail = () => (A.staff && A.staff.owner) || (A.ownerOnly && A.me && A.me.email) || '';
+/* ===== ルールが古くて名簿が読めないときの持ち主の見分け =====
+   持ち主がこの端末で運営画面に入れたとき、アドレスの指紋（SHA-256）を覚えておく（アドレスそのものは覚えない）。
+   名簿が読めず、ログインしたアドレスの指紋が同じなら持ち主とみなし、「システム」の「ルールを公開」だけを出す。
+   公開そのものは Google の許可（Firebase の権限）が要るので、ほかの人が使うことはできない */
+const OWK = 't3_owner_fp';
+async function mailFp(m) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('t3owner:' + normMail(m))); return Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join(''); }
+async function rememberOwner() { try { if (A.staff && A.me && A.staff.owner === A.me.email) localStorage.setItem(OWK, await mailFp(A.me.email)); } catch (e) {} }
+async function isRememberedOwner() { try { const v = localStorage.getItem(OWK); return !!v && !!A.me && v === await mailFp(A.me.email); } catch (e) { return false; } }
 
 function renderLogin() {
   const el = $('loginBox');
+  if (A.me && A.ownerOnly) {
+    el.innerHTML = `<p class="who">${esc(A.me.email)} でログイン中 <button type="button" class="lnk" id="logout">ログアウト</button></p><p class="warn">本番の<wbr>ルールが<wbr>古いので、<wbr>運営メンバーの<wbr>名簿を<wbr>読めません。<wbr>まず下の<wbr>「ルールを公開」を<wbr>押して、<wbr>公開してください。<wbr>公開のあと<wbr>1分ほどで、<wbr>いつもの<wbr>運営画面に<wbr>入れます。</p>`;
+    $('logout').onclick = () => B.logout(); return;
+  }
   if (A.me && A.staff !== false) { el.innerHTML = `<p class="who">${esc(A.me.email)} でログイン中 <button type="button" class="lnk" id="logout">ログアウト</button></p>`; $('logout').onclick = () => B.logout(); return; }
   el.innerHTML = `${A.me ? `<p class="bad">${esc(A.me.email)} は運営メンバーに登録されていません。運営メンバーの追加は、持ち主（丸岡さん）が「設定」で行います。初めて使うときは、先に「システム」のルールを公開してください。</p>` : '<p>運営メンバーのGoogleアカウントでログインしてください。</p>'}
     <button type="button" class="btn main" id="login">Googleでログイン</button>${A.me ? ' <button type="button" class="btn sub" id="logout">ログアウト</button>' : ''}
@@ -31,7 +45,7 @@ function renderStatus() {
     const gen = generalOf(c), pre = now < gen ? `徳島県民の先行受付中（一般受付は${fmtDT(gen)}から）` : '一般受付中';
     const ph = BOX === 'test' ? 'プレビュー（受付開始・締め切りの日時は見ない）・' + pre : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（徳島県民の先行受付は${fmtDT(c.openAt)}から、一般受付は${fmtDT(gen)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : pre;
     const waiting = POOLS.filter((p) => A.pools[p].wait > 0 && A.pools[p].conf < A.pools[p].cap);
-    html = `<p class="big">${esc(ph)}</p><div class="pgrid">${POOLS.map((p) => { const x = A.pools[p]; return `<div class="pc ${p.slice(0, 2)}"><b>${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}</b><span>確定 ${x.conf}／${x.cap}</span><span>待ち ${x.wait}</span></div>`; }).join('')}</div>
+    html = `<p class="big">${esc(ph)}</p><div class="pgrid">${POOLS.map((p) => { const x = A.pools[p]; return `<div class="pc ${p.slice(0, 2)}"><b>${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}</b><span>確定 ${x.conf}／${x.cap}</span><span>待ち ${x.wait}</span><span>先行 確定 ${Math.min(x.conf, localCapOf(x, p))}／${localCapOf(x, p)}</span>${x.conf >= localCapOf(x, p) ? '<span><b>先行は<wbr>埋まった</b></span>' : ''}</div>`; }).join('')}</div>
       ${waiting.length ? `<p class="warn">空きがあり、キャンセル待ちの人がいます：${waiting.map((p) => esc(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)])).join('、')}。「申込」で先頭の人を繰り上げて、オープンチャットで連絡してください。</p>` : ''}
       ${!A.oc && BOX === 'live' ? '<p class="warn">オープンチャットのリンクがまだです。「設定」で入れてください。</p>' : ''}`;
   }
@@ -46,18 +60,27 @@ async function setup() {
       for (const bx of ['live', 'test']) {
         const r = 't3/' + bx;
         if (!(await t.get(r + '/conf/entry'))) plan.push([r + '/conf/entry', { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false }]);
-        for (const p of POOLS) if (!(await t.get(r + '/pools/' + p))) plan.push([r + '/pools/' + p, { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] }]);
+        for (const p of POOLS) { const cur = await t.get(r + '/pools/' + p); if (cur && typeof cur.localCap !== 'number') plan.push([r + '/pools/' + p, { localCap: DEFAULT_LOCAL_CAP[p] }, 'update']); if (!cur) plan.push([r + '/pools/' + p, { cap: DEFAULT_CAP[p], localCap: DEFAULT_LOCAL_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] }]); }
       }
-      plan.forEach(([path, data]) => t.set(path, data));
+      plan.forEach(([path, data, op]) => (op === 'update' ? t.update(path, data) : t.set(path, data)));
     });
     toast('受付の準備をしました（プレビューの準備も済みました）');
   } catch (e) { toast('準備できませんでした（' + ((e && e.code) || '') + '）。先に「システム」でルールを公開してください', true); }
 }
-/* 版1で作った枠には待ちの列（q）がない。申込の一覧から作る（1回だけ） */
+/* 版1で作った枠には待ちの列（q）がない。申込の一覧から作る。版5より前の枠には先行の上限（localCap）がないので初期値で足す（1回だけ） */
 let qFixed = false;
 async function fixQueues() {
   if (qFixed || !A.entsLoaded || !POOLS.every((p) => A.pools[p])) return;
   qFixed = true;
+  const needL = POOLS.filter((p) => typeof A.pools[p].localCap !== 'number');
+  if (needL.length) {
+    try {
+      await B.tx(async (t) => {
+        const curs = {}; for (const p of needL) curs[p] = await t.get(ROOT + '/pools/' + p);
+        for (const p of needL) if (curs[p] && typeof curs[p].localCap !== 'number') t.update(ROOT + '/pools/' + p, { localCap: DEFAULT_LOCAL_CAP[p] });
+      });
+    } catch (e) { toast('先行の上限を作れませんでした（' + ((e && e.code) || '') + '）', true); }
+  }
   const need = POOLS.filter((p) => !Array.isArray(A.pools[p].q));
   if (!need.length) return;
   try {
@@ -199,8 +222,8 @@ function renderConf() {
   if (document.activeElement && pf.contains(document.activeElement)) return;
   pf.elements.openAt.value = toLocal(c.openAt); pf.elements.generalAt.value = toLocal(generalOf(c)); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
   if ($('capf') && $('capf').contains(document.activeElement)) return;
-  A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; });
-  $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}（確定 ${x.conf || 0}）<input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
+  A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; A.capSnap[p + '_l'] = A.pools[p] ? localCapOf(A.pools[p], p) : undefined; });
+  $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<div class="row2"><label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}<wbr><span style="white-space:nowrap">（確定 ${x.conf || 0}）</span><input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label><label class="fl">うち<wbr>先行の上限<input type="number" inputmode="numeric" min="0" name="${p}_l" value="${A.pools[p] ? localCapOf(x, p) : ''}"></label></div>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><p class="note">先行の上限：<wbr>徳島県民の<wbr>先行受付で<wbr>受け付ける数です。<wbr>届いたら、<wbr>一般受付の開始まで<wbr>止めます<wbr>（キャンセル待ちにも<wbr>しません）。<wbr>一般受付のあとは<wbr>使いません。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
   $('capf').onsubmit = saveCaps;
   if (document.activeElement !== $('ocf').elements.url) $('ocf').elements.url.value = A.oc || '';
   const st = A.staff || {};
@@ -228,10 +251,20 @@ async function saveCaps(ev) {
       let n = 0;
       for (const p of POOLS) {
         const v = Math.floor(Number(fm.elements[p].value)), nm = DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)];
-        if (v === A.capSnap[p]) continue; // 変えていない枠は保存しない（ほかの人の変更を戻さない）
-        if (cur[p].cap !== A.capSnap[p]) throw new Error(nm + 'の枠は、ほかの運営が ' + cur[p].cap + ' に変えています。画面を確かめてから、もう一度保存してください');
-        if (!(v >= cur[p].conf)) throw new Error(nm + 'は、確定している ' + cur[p].conf + ' より少なくできません');
-        t.update(ROOT + '/pools/' + p, { cap: v }); n++;
+        const lv = Math.floor(Number(fm.elements[p + '_l'].value)), up = {};
+        if (v !== A.capSnap[p]) { // 変えていない枠は保存しない（ほかの人の変更を戻さない）
+          if (cur[p].cap !== A.capSnap[p]) throw new Error(nm + 'の枠は、ほかの運営が ' + cur[p].cap + ' に変えています。画面を確かめてから、もう一度保存してください');
+          if (!(v >= cur[p].conf)) throw new Error(nm + 'は、確定している ' + cur[p].conf + ' より少なくできません');
+          up.cap = v;
+        }
+        if (lv !== A.capSnap[p + '_l']) {
+          if (localCapOf(cur[p], p) !== A.capSnap[p + '_l']) throw new Error(nm + 'の先行の上限は、ほかの運営が ' + localCapOf(cur[p], p) + ' に変えています。画面を確かめてから、もう一度保存してください');
+          if (!(lv >= 0)) throw new Error(nm + 'の先行の上限は、0以上の数にしてください');
+          if (lv > (up.cap !== undefined ? up.cap : cur[p].cap)) throw new Error(nm + 'の先行の上限は、枠の数より多くできません');
+          up.localCap = lv;
+        }
+        if (!Object.keys(up).length) continue;
+        t.update(ROOT + '/pools/' + p, up); n++;
       }
       if (!n) throw new Error('変えた枠がありません');
     });
@@ -247,7 +280,7 @@ async function clearTest() {
     const w = [], ents = await B.list(tr + 'ent');
     ents.forEach((e) => { w.push({ op: 'delete', path: tr + 'ent/' + e.id }); if (e.mail) w.push({ op: 'delete', path: tr + 'mail/' + e.mail }); if (e.kind === 'team' && e.nameKey) w.push({ op: 'delete', path: tr + 'name/' + e.div + '_' + e.nameKey }); });
     for (const c of ['pub', 'log']) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
-    POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
+    POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], localCap: DEFAULT_LOCAL_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
     w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false } });
     for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
     toast('プレビューの申し込みを消しました');
@@ -279,7 +312,11 @@ async function checkRules() {
     try { await B.get('rulesVer/' + RULES_NO); } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'old' : 'err'; renderSys(); return RS.state; }
     try { await B.get('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'ok' : 'err'; }
   } catch (e) { RS.state = 'err'; }
-  renderSys(); return RS.state;
+  renderSys();
+  /* 名簿が読めずにルールの公開だけを出していたとき、公開が行き渡ったら、いつもの運営画面に入り直す */
+  if (A.ownerOnly && RS.reenter && RS.state === 'ok') { RS.reenter = false; enter(); }
+  else if (A.ownerOnly && RS.reenter && RS.state === 'old') setTimeout(checkRules, 15000);
+  return RS.state;
 }
 function renderSys() {
   $('rulesH').textContent = 'データを守るルール（ルールの版 ' + RULES_NO + '）';
@@ -289,13 +326,14 @@ function renderSys() {
   $('rulesMsg').textContent = A.rulesMsg;
   $('rulesPub').disabled = RS.busy || RS.state === 'newer' || !isOwner();
   if (document.activeElement !== $('rulesCid')) $('rulesCid').value = A.deploy.clientId || '';
-  $('rulesTa').value = A.staff && A.staff.owner ? rulesFor(A.staff.owner) : '';
+  $('rulesTa').value = ownerMail() ? rulesFor(ownerMail()) : '';
 }
 function loadGsi() { if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve(); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 function msg(m) { A.rulesMsg = m; renderSys(); }
 function publishRules() {
   const cid = String(A.deploy.clientId || '').trim();
   if (!isOwner()) return msg('ルールの公開は持ち主だけができます');
+  if (B.kind === 'fake') { try { localStorage.setItem('t3_fake_rules_no', String(RULES_NO)); } catch (e) {} RS.reenter = true; msg('公開しました（練習）。行き渡るまで1分ほどかかります'); setTimeout(checkRules, 500); return; }
   if (!cid) return msg('「公開ボタンの設定」がまだです。かわりに「ルールの全文をコピー」して、Firebaseのコンソールに貼り付けてください');
   if (RS.token && RS.exp > Date.now() + 60000) return doPublish();
   if (!(window.google && google.accounts && google.accounts.oauth2)) { loadGsi().then(() => msg('準備ができました。もう一度「ルールを公開」を押してください'), () => msg('Googleのログイン画面を読み込めませんでした')); return msg('Googleのログイン画面を読み込んでいます…'); }
@@ -306,12 +344,12 @@ async function doPublish() {
   if (await checkRules() === 'newer') { RS.busy = false; return msg('この画面より新しいルールが公開されています。再読み込みしてください'); }
   const H = { Authorization: 'Bearer ' + RS.token, 'Content-Type': 'application/json' }, base = 'https://firebaserules.googleapis.com/v1/projects/' + FB_PROJECT;
   try {
-    const r1 = await fetch(base + '/rulesets', { method: 'POST', headers: H, body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rulesFor(A.staff.owner) }] } }) });
+    const r1 = await fetch(base + '/rulesets', { method: 'POST', headers: H, body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rulesFor(ownerMail()) }] } }) });
     if (!r1.ok) throw new Error('ルールを送れませんでした（' + r1.status + '）');
     const rs = await r1.json();
     const r2 = await fetch(base + '/releases/cloud.firestore', { method: 'PATCH', headers: H, body: JSON.stringify({ release: { name: 'projects/' + FB_PROJECT + '/releases/cloud.firestore', rulesetName: rs.name } }) });
     if (!r2.ok) throw new Error('ルールを切り替えられませんでした（' + r2.status + '）');
-    RS.busy = false; msg('公開しました。行き渡るまで1分ほどかかります');
+    RS.busy = false; RS.reenter = true; msg('公開しました。行き渡るまで1分ほどかかります');
     setTimeout(checkRules, 30000);
   } catch (e) { RS.busy = false; msg(e.message || '公開できませんでした'); }
 }
@@ -322,18 +360,29 @@ async function enter() {
   stopSubs();
   /* 運営かどうかは、運営だけが読める名簿が読めるかで確かめる（名簿がまだなければ、ルールの持ち主として作る） */
   let st = null;
+  A.ownerOnly = false; $('appBox').classList.remove('rulesonly');
   try { st = await B.get('t3staff/list'); }
-  catch (e) { A.staff = false; renderLogin(); $('appBox').hidden = true; return; }
+  catch (e) {
+    if (e && e.code === 'permission-denied' && await isRememberedOwner()) return enterRulesOnly();
+    A.staff = false; renderLogin(); $('appBox').hidden = true; return;
+  }
   if (!st) {
     try { await B.batch([{ op: 'set', path: 't3staff/list', data: { owner: A.me.email, emails: [A.me.email] } }]); st = { owner: A.me.email, emails: [A.me.email] }; }
     catch (e) { A.staff = false; renderLogin(); $('appBox').hidden = true; return; }
   }
-  A.staff = st; renderLogin(); $('appBox').hidden = false;
+  A.staff = st; renderLogin(); $('appBox').hidden = false; rememberOwner();
   A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); }));
   POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); fixQueues(); })));
   A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; renderList(); fixQueues(); }, () => toast('申込を読めませんでした', true)));
   A.unsub.push(B.subDoc(ROOT + '/sec/oc', (x) => { A.oc = (x && x.url) || ''; renderStatus(); renderConf(); }));
   A.unsub.push(B.subDoc('t3/live/conf/deploy', (x) => { A.deploy = x || {}; renderSys(); }));
+  checkRules();
+}
+/* 持ち主だけ：ルールが古くて名簿が読めないとき、「システム」（ルールの公開）だけを出す */
+function enterRulesOnly() {
+  A.ownerOnly = true; A.staff = null; renderLogin();
+  $('appBox').hidden = false; $('appBox').classList.add('rulesonly'); setTab('sys');
+  A.unsub.push(B.subDoc('t3/live/conf/deploy', (x) => { A.deploy = x || {}; renderSys(); }, () => { A.deploy = {}; renderSys(); }));
   checkRules();
 }
 function setTab(t) { A.tab = t; document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false')); document.querySelectorAll('[data-pane]').forEach((s) => { s.hidden = s.dataset.pane !== t; }); }
@@ -352,7 +401,7 @@ async function start() {
   $('rulesCidSave').onclick = () => { const v = $('rulesCid').value.trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return toast('形が違います（…apps.googleusercontent.com で終わる文字です）', true); B.batch([{ op: 'set', path: 't3/live/conf/deploy', data: { clientId: v } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
   initVersion(() => $('ov').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
   try { B = await backend({ auth: true }); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
-  B.onAuth((u) => { A.me = u; A.staff = null; if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
+  B.onAuth((u) => { A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
 window.__t3 = { get B() { return B; }, A, ROOT };
