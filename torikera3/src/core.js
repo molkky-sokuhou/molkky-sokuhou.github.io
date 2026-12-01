@@ -220,19 +220,34 @@ function fakeCanRead(path, data, auth, staffList, docs) {
   return false;
 }
 
-/* ===== 保存先：Firebase ===== */
-async function fireBackend() {
-  const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
-  const [A, F, U] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
+/* ===== 保存先：Firebase =====
+   開いた直後は firebase-app と firestore だけを読み込む。auth（ログイン）は要るときだけ読み込む（opts.auth か、loadAuth を呼んだとき）。
+   auth をあとから読み込んでも、同じ app なので Firestore にログインの状態が渡る */
+const FB_BASE = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
+async function fireBackend(opts) {
+  const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
   const app = A.initializeApp(firebaseConfig);
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
-  const auth = U.getAuth(app);
-  auth.languageCode = 'ja';
+  let U = null, auth = null, authP = null, authInit = false;
+  const authSubs = new Set();
+  function loadAuth() {
+    if (!authP) {
+      authP = import(FB_BASE + 'firebase-auth.js').then((m) => {
+        U = m; auth = U.getAuth(app); auth.languageCode = 'ja';
+        U.onAuthStateChanged(auth, () => { authInit = true; const u = api.user(); authSubs.forEach((f) => { try { f(u); } catch (e) {} }); });
+        return auth;
+      });
+      authP.catch(() => { authP = null; });
+    }
+    return authP;
+  }
   const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k]; }); return r; };
   const plain = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { const v = o[k]; r[k] = v && typeof v.toMillis === 'function' ? v.toMillis() : v; }); return r; };
   const one = (d) => (d.exists() ? Object.assign({ id: d.id }, plain(d.data({ serverTimestamps: 'estimate' }))) : null);
-  return {
+  const api = {
     kind: 'fire',
+    loadAuth,
+    authLoaded() { return !!auth; },
     async get(path) { return one(await F.getDocFromServer(F.doc(db, path))); },
     async list(col, field, val) {
       const q = field ? F.query(F.collection(db, col), F.where(field, '==', val)) : F.collection(db, col);
@@ -256,15 +271,22 @@ async function fireBackend() {
       writes.forEach((w) => { const r = F.doc(db, w.path); if (w.op === 'delete') b.delete(r); else if (w.op === 'update') b.update(r, conv(w.data)); else if (w.op === 'merge') b.set(r, conv(w.data), { merge: true }); else b.set(r, conv(w.data)); });
       return b.commit();
     },
-    user() { const u = auth.currentUser; return u ? { email: normMail(u.email), verified: !!u.emailVerified, uid: u.uid, provider: (u.providerData || []).some((p) => p.providerId === 'google.com') ? 'google.com' : 'emailLink' } : null; },
-    onAuth(cb) { return U.onAuthStateChanged(auth, () => cb(this.user())); },
-    googleLogin() { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, p); },
-    logout() { return U.signOut(auth); },
-    sendLink(email, url) { return U.sendSignInLinkToEmail(auth, email, { url, handleCodeInApp: true }); },
-    isLink(url) { return U.isSignInWithEmailLink(auth, url); },
-    finishLink(email, url) { return U.signInWithEmailLink(auth, email, url); }
+    user() { const u = auth && auth.currentUser; return u ? { email: normMail(u.email), verified: !!u.emailVerified, uid: u.uid, provider: (u.providerData || []).some((p) => p.providerId === 'google.com') ? 'google.com' : 'emailLink' } : null; },
+    /* auth を読み込むまでは「ログインなし」として1回だけ知らせる。読み込んだあとは、ログインの状態が変わるたびに知らせる */
+    /* 読み込み済みで最初の知らせが済んでいたら、いまの状態をすぐ1回知らせる（運営画面は先に auth を読み込むため） */
+    onAuth(cb) { authSubs.add(cb); if (!auth) setTimeout(() => { if (!auth) cb(null); }, 0); else if (authInit) setTimeout(() => cb(api.user()), 0); return () => authSubs.delete(cb); },
+    /* ポップアップは押した直後に開かないと止められるので、auth を読み込み済みならすぐ開く（運営画面は最初に読み込む） */
+    googleLogin() { const go = () => { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, p); }; return auth ? go() : loadAuth().then(go); },
+    async logout() { if (auth) return U.signOut(auth); },
+    async sendLink(email, url) { await loadAuth(); return U.sendSignInLinkToEmail(auth, email, { url, handleCodeInApp: true }); },
+    /* メールのリンクかどうか。auth を読み込む前は、URLに oobCode があるかで見る（あれば auth を読み込んで確かめ直す） */
+    isLink(url) { return auth ? U.isSignInWithEmailLink(auth, url) : looksLikeLink(url); },
+    async finishLink(email, url) { await loadAuth(); return U.signInWithEmailLink(auth, email, url); }
   };
+  if (opts && opts.auth) await loadAuth();
+  return api;
 }
+function looksLikeLink(url) { return /[?&]oobCode=/.test(url); }
 
 /* ===== 保存先：模擬サーバー（?fake=1。この端末のブラウザの中だけ。同じブラウザの別タブで2台の申し込みを試せる） ===== */
 function fakeBackend() {
@@ -306,6 +328,8 @@ function fakeBackend() {
   }
   return {
     kind: 'fake',
+    loadAuth() { window.__FAKE_AUTH_LOADED = true; return Promise.resolve(); },
+    authLoaded() { return !!window.__FAKE_AUTH_LOADED; },
     async get(path) { await delay(); offline(); return readOne(load(), path); },
     async list(col, field, val) {
       await delay(); offline();
@@ -335,12 +359,13 @@ function fakeBackend() {
     onAuth(cb) { authSubs.add(cb); setTimeout(() => cb(me), 0); return () => authSubs.delete(cb); },
     async googleLogin() { const em = normMail(window.prompt('練習用：運営のGoogleアカウント（メールアドレス）', window.__OWNER || 'owner@example.com') || ''); if (em) setMe({ email: em, verified: true, uid: 'fake-' + em, provider: 'google.com' }); },
     async logout() { setMe(null); },
-    async sendLink(email, url) { await delay(); offline(); const h = url.indexOf('#'), base = h < 0 ? url : url.slice(0, h), hash = h < 0 ? '' : url.slice(h); localStorage.setItem('t3_fake_link', JSON.stringify({ email, url: base + (base.includes('?') ? '&' : '?') + 'oobCode=fake' + hash })); },
+    async sendLink(email, url) { await this.loadAuth(); await delay(); offline(); const h = url.indexOf('#'), base = h < 0 ? url : url.slice(0, h), hash = h < 0 ? '' : url.slice(h); localStorage.setItem('t3_fake_link', JSON.stringify({ email, url: base + (base.includes('?') ? '&' : '?') + 'oobCode=fake' + hash })); },
     isLink(url) { return /[?&]oobCode=/.test(url); },
-    async finishLink(email, url) { const l = JSON.parse(localStorage.getItem('t3_fake_link') || '{}'); if (normMail(email) !== normMail(l.email)) { const e = new Error('mail'); e.code = 'auth/invalid-email'; throw e; } setMe({ email: normMail(email), verified: true, uid: 'fake-' + email, provider: 'emailLink' }); }
+    async finishLink(email, url) { await this.loadAuth(); const l = JSON.parse(localStorage.getItem('t3_fake_link') || '{}'); if (normMail(email) !== normMail(l.email)) { const e = new Error('mail'); e.code = 'auth/invalid-email'; throw e; } setMe({ email: normMail(email), verified: true, uid: 'fake-' + email, provider: 'emailLink' }); }
   };
 }
-async function backend() { return FAKE ? fakeBackend() : fireBackend(); }
+/* __FAKE_BOOT：模擬サーバーで、保存先の読み込みが遅い場面を試す（ミリ秒） */
+async function backend(opts) { if (FAKE && window.__FAKE_BOOT) await new Promise((r) => setTimeout(r, Number(window.__FAKE_BOOT))); return FAKE ? fakeBackend() : fireBackend(opts); }
 
 /* ===== 明るい画面・暗い画面の切り替え（この端末で覚える） ===== */
 function initTheme() {

@@ -348,7 +348,7 @@ async function start() {
   $('rulesPub').onclick = publishRules; $('rulesCheck').onclick = checkRules; $('rulesCopy').onclick = () => copyText($('rulesTa').value);
   $('rulesCidSave').onclick = () => { const v = $('rulesCid').value.trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return toast('形が違います（…apps.googleusercontent.com で終わる文字です）', true); B.batch([{ op: 'set', path: 't3/live/conf/deploy', data: { clientId: v } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
   initVersion(() => $('ov').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
-  try { B = await backend(); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
+  try { B = await backend({ auth: true }); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
   B.onAuth((u) => { A.me = u; A.staff = null; if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }

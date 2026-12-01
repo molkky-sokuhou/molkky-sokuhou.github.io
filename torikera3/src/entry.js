@@ -25,7 +25,7 @@ function renderState() {
   if (ph === 'before') {
     const s = Math.max(0, Math.floor((E.conf.openAt - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
     el.className = 'state before';
-    el.innerHTML = `<p class="big">エントリーは<wbr><b>${esc(fmtDT(E.conf.openAt))}</b>から<wbr>受け付けます</p><p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、この画面を開いたままでも申し込めるようになります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、下の「<a href="#checkBox">申し込みの確認</a>」で、メールが届くかを確かめておいてください（迷惑メールに入ることが多いです）。</p>`;
+    el.innerHTML = `<p class="big">エントリーは<wbr><b>${esc(fmtDT(E.conf.openAt))}</b>から<wbr>受け付けます</p><p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、<wbr>この画面を<wbr>開いたままでも<wbr>申し込めるように<wbr>なります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、<wbr>下の「<a href="#checkBox">申し込みの確認</a>」で、<wbr>メールが届くかを<wbr>確かめておいてください<wbr>（迷惑メールに<wbr>入ることが<wbr>多いです）。</p>`;
   } else if (ph === 'closed') {
     el.className = 'state closed';
     el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、下の「申し込みの確認」から見られます。</p>';
@@ -123,6 +123,7 @@ async function send(ev) {
   let watching = true, timeout;
   const previous = activeEntries.get(pend.key);
   async function result() {
+    await ready();
     if (checking) {
       const pub = await B.get(ROOT + '/pub/' + pend.key);
       if (pub) {
@@ -191,6 +192,7 @@ async function sendLink(mail, auto) {
   const box = auto ? { set innerHTML(v) { const el = $('mailNote'); if (el) el.innerHTML = v; } } : null;
   if (auto) E.mailMsg = '';
   try {
+    await ready();
     await B.sendLink(normMail(mail), linkUrl());
     try { localStorage.setItem(LM, normMail(mail)); } catch (e) {}
     const t = MAILHELP(mail, true);
@@ -231,7 +233,7 @@ function renderCheck() {
     return;
   }
   let saved = ''; try { saved = localStorage.getItem(LM) || ''; } catch (e) {}
-  el.innerHTML = `<p>メールアドレスに確認のリンクを送ります。リンクを開くと、申し込みの内容・状態・PINが見られます。<b>受付開始の前に、メールが届くかを確かめておくのもおすすめです。</b></p><p class="hot">メールは迷惑メールのフォルダに入ることが多いです。</p>
+  el.innerHTML = `<p>メールアドレスに<wbr>確認のリンクを<wbr>送ります。<wbr>リンクを開くと、<wbr>申し込みの内容・<wbr>状態・<wbr>PINが<wbr>見られます。<wbr><b>受付開始の前に、<wbr>メールが届くかを<wbr>確かめておくのも<wbr>おすすめです。</b></p><p class="hot">メールは<wbr>迷惑メールの<wbr>フォルダに<wbr>入ることが<wbr>多いです。</p>
     <form id="cf" novalidate><label class="fl">メールアドレス<input name="cm" type="email" inputmode="email" autocomplete="email" value="${esc(saved)}"></label><button type="submit" class="btn main">確認のリンクを送る</button></form>
     ${E.checkMsg ? `<div class="${E.checkErr ? 'msg bad' : 'msg'}">${E.checkMsg}</div>` : ''}`;
   $('cf').onsubmit = (ev) => { ev.preventDefault(); const m = normMail($('cf').elements.cm.value); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { E.checkMsg = '<p>メールアドレスの形を確かめてください。</p>'; E.checkErr = true; renderCheck(); return; } E.checkMsg = '<p>送っています…</p>'; E.checkErr = false; renderCheck(); sendLink(m, false); };
@@ -245,6 +247,9 @@ async function finishWith(m) {
   } catch (e) { E.linkFail = true; renderCheck(); setTimeout(() => $('checkBox').scrollIntoView(), 300); }
 }
 async function finishLinkIfAny() {
+  if (!B.isLink(location.href)) return;
+  /* メールのリンクで開いたときだけ auth を読み込み、本当にリンクかを確かめ直す */
+  try { await B.loadAuth(); } catch (e) { E.linkFail = true; renderCheck(); return; }
   if (!B.isLink(location.href)) return;
   let m = ''; try { m = localStorage.getItem(LM) || ''; } catch (e) {}
   if (!m) { E.linkFail = true; renderCheck(); setTimeout(() => $('checkBox').scrollIntoView(), 300); return; } // 別の端末で開いた：アドレスを入れてもらう
@@ -262,29 +267,82 @@ async function loadMine() {
   renderCheck();
 }
 
+/* ===== 開いた直後に出す情報（最後に受け取った枠・一覧・受付設定をこの端末に覚えておく。個人の情報は覚えない） ===== */
+const CK = 't3_cache_' + BOX, AK = 't3_authed';
+const pick = (o, ks) => { const r = {}; ks.forEach((k) => { if (o && k in o) r[k] = o[k]; }); return r; };
+function loadCache() {
+  let c = null; try { c = JSON.parse(localStorage.getItem(CK)); } catch (e) {}
+  if (!c || !c.at) return false;
+  if (c.conf) E.conf = c.conf;
+  if (c.pools) E.pools = c.pools;
+  if (Array.isArray(c.pubs)) E.pubs = c.pubs;
+  E.cacheAt = c.at;
+  return true;
+}
+let cacheT = 0;
+function saveCache() {
+  clearTimeout(cacheT);
+  cacheT = setTimeout(() => {
+    if (!E.fresh.conf && !E.fresh.pub) return; // まだ最新が届いていなければ、覚えたものをそのまま残す
+    const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait']); });
+    const c = { at: Date.now(), conf: E.fresh.conf && E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
+    try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
+  }, 500);
+}
+/* 覚えておいた情報を出している間は「○時○分の情報」と出す。受付設定・4つの枠・一覧の最新がそろったら消す */
+function renderFresh() {
+  const el = $('fresh'); if (!el) return;
+  const f = E.fresh, all = f.conf && f.pub && POOLS.every((p) => f.pools[p]);
+  if (E.loadErr && !all) { el.hidden = false; el.className = 'fresh bad'; el.innerHTML = `${E.cacheAt ? esc(fmtDT(E.cacheAt)) + 'の情報です。<wbr>' : ''}最新の情報を<wbr>読み込めませんでした。<wbr>電波を確かめて、<wbr>開き直してください。`; return; }
+  el.className = 'fresh';
+  el.hidden = all || !E.cacheAt;
+  if (!el.hidden) el.innerHTML = `${esc(fmtDT(E.cacheAt))}の情報です。<wbr>最新を<wbr>読み込んでいます…`;
+}
+/* 保存先は開いた直後から読み込み始め、使う所で待つ（読み込めなかったときは、次に使うときに読み込み直す） */
+let BP = null;
+function ready() {
+  if (B) return Promise.resolve(B);
+  if (!BP) BP = backend().then((b) => { B = b; return b; }, (e) => { BP = null; throw e; });
+  return BP;
+}
+
 async function start() {
   initTheme();
   if (BOX === 'test') { $('prevBar').hidden = false; document.title = '【プレビュー】' + document.title; }
+  E.fresh = { conf: false, pub: false, pools: {} };
+  /* 保存先を待たずに、受付の案内・残りの枠・一覧をすぐ出す（覚えた情報がなければ、受付設定の初期値で案内とカウントダウンを出す） */
+  loadCache();
+  if (!E.conf) E.conf = { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false };
+  const bp = ready();
   $('ef').onsubmit = send;
   document.querySelectorAll('input[name="kind"]').forEach((r) => { r.onchange = syncKind; });
   $('cancelForm').onclick = () => { $('formBox').hidden = true; renderState(); };
   document.querySelectorAll('[data-ldiv]').forEach((b) => { b.onclick = () => { E.ldiv = b.dataset.ldiv; renderList(); }; });
-  syncClock().then(() => renderState()); // ページを開いたときに、サーバーの時刻とのずれを求める
-  initVersion(() => !E.sending && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)));
-  try { B = await backend(); } catch (e) { $('state').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
-  B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; renderState(); });
-  POOLS.forEach((p) => B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; renderLeft(); }));
-  B.subCol(ROOT + '/pub', (rows) => { E.pubs = rows.filter(Boolean); renderList(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); });
-  B.onAuth((u) => { E.me = u; syncMail(); if (u && u.verified) loadMine(); else { E.loadSeq++; E.myEnt = undefined; renderCheck(); } });
-  syncKind(); renderCheck();
-  await finishLinkIfAny();
+  /* 「申し込みの確認」を触ったら、メールのリンクを送るための auth を先に読み込み始める */
+  $('check').addEventListener('focusin', () => { ready().then((b) => b.loadAuth()).catch(() => {}); });
+  syncKind(); renderState(); renderList(); renderCheck(); renderFresh();
   try { E.pend = JSON.parse(localStorage.getItem(LK)); } catch (e) {}
   if (E.pend) { openForm(); send(); }
   else if (localStorage.getItem(LD)) showDone(false);
+  syncClock().then(() => renderState()); // ページを開いたときに、サーバーの時刻とのずれを求める
+  initVersion(() => !E.sending && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)));
   window.addEventListener('online', () => { if (E.pend && !E.sending) send(); });
   let last = '';
   setInterval(() => { const ph = phase(serverNow()); if (ph === 'before' || ph !== last) renderState(); last = ph; }, 1000);
   if (location.hash === '#check') setTimeout(() => $('checkBox').scrollIntoView(), 400);
+  try { await bp; } catch (e) { E.loadErr = true; renderFresh(); return; }
+  B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; E.fresh.conf = true; renderState(); renderFresh(); saveCache(); });
+  POOLS.forEach((p) => B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderFresh(); saveCache(); }));
+  B.subCol(ROOT + '/pub', (rows) => { E.pubs = rows.filter(Boolean); E.fresh.pub = true; renderList(); renderFresh(); saveCache(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); });
+  /* ログインの印：メールのリンクで確かめた端末だけ、次に開いたときも auth を読み込む（確かめを終えたら消す） */
+  B.onAuth((u) => {
+    E.me = u; syncMail();
+    try { if (u && u.verified) localStorage.setItem(AK, '1'); else if (B.authLoaded()) localStorage.removeItem(AK); } catch (e) {}
+    if (u && u.verified) loadMine(); else { E.loadSeq++; E.myEnt = undefined; renderCheck(); }
+  });
+  let mark = ''; try { mark = localStorage.getItem(AK) || ''; } catch (e) {}
+  if (mark) B.loadAuth().catch(() => {});
+  await finishLinkIfAny();
 }
-window.__t3 = { get B() { return B; }, E, submitEntry, randKey, ROOT };
+window.__t3 = { get B() { return B; }, E, submitEntry, randKey, ROOT, ready };
 start();

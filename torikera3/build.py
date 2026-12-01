@@ -4,12 +4,18 @@
 - admin/index.html  運営画面
 直すのは src/ の中だけ。index.html と admin/index.html は直接直さない。
 """
-import sys, pathlib
+import sys, pathlib, re
 VER = sys.argv[1] if len(sys.argv) > 1 else '2026.11.30-1'
 H = pathlib.Path(__file__).resolve().parent
 S = H / 'src'
 r = lambda n: (S / n).read_text(encoding='utf8')
 FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap">'
+
+# Firebase を早く読み込むための下準備（版は core.js の FB_VER に合わせる）
+FB_VER = re.search(r"const FB_VER = '([^']+)'", r('core.js')).group(1)
+FB = f'https://www.gstatic.com/firebasejs/{FB_VER}/'
+PRE = ('<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>'
+       f'<link rel="modulepreload" href="{FB}firebase-app.js"><link rel="modulepreload" href="{FB}firebase-firestore.js">')
 
 def page(title, body, js, extra=''):
     core = r('core.js').replace('@@VER@@', VER)
@@ -24,6 +30,7 @@ def page(title, body, js, extra=''):
 <meta name="description" content="2027年3月27日（土）北島町 北公園で開くモルック大会「トリケラスリー2歩目」のエントリー">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="2027年3月27日（土）北島町 北公園。エキスパートの部・ビギナーの部">
+{PRE}
 {FONTS}
 <script>try{{var t=localStorage.getItem('t3_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}}catch(e){{}}</script>
 <style>
