@@ -148,6 +148,13 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <button class="gbtn" type="button" id="gIn"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.7-2.1 5-4.4 6.6v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.1z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-3 .7-4.3V14H4.5C3 17 2.2 20.4 2.2 24s.8 7 2.3 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>Googleでログイン</button>
 <p class="hint" id="loginNote"></p>
 </div>
+<div class="login" id="setupBox" hidden>
+<h2 id="setupH">帳簿のルールを公開してください</h2>
+<p id="setupP"></p>
+<button class="btn pri" type="button" id="setupPub" style="width:100%">ルールを公開</button>
+<p class="hint" id="setupMsg"></p>
+<div class="go"><button class="btn" type="button" id="setupOut">ログアウト</button></div>
+</div>
 </section>
 
 <section id="v-add" hidden>
@@ -193,6 +200,8 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <div class="f" id="memBox" hidden><span class="lb">記入できる人（Googleアカウント）</span><div id="mems"></div>
 <div class="addp" style="margin-top:8px"><input type="text" id="newM" inputmode="email" placeholder="会長さんのGmailアドレス" aria-label="追加するメールアドレス"><button class="btn" type="button" id="addM">追加</button></div>
 <p class="hint">2つの帳簿（徳モル・トリケラスリー）で共通です。ここを変えられるのはマルックさんだけです。</p></div>
+<div class="f" id="rulesRow" hidden><span class="lb">データを守るルール（ルールの版 <span id="rulesNo"></span>）</span><p class="hint" id="rulesSt" style="margin-top:0"></p><button class="btn" type="button" id="rulesPub">ルールを公開</button>
+<details class="imp"><summary>公開ボタンの設定</summary><p class="hint">ふだんは触りません。トリケラスリーの運営画面と同じ「…apps.googleusercontent.com」のIDが自動で入ります。</p><div class="addp"><input type="text" id="cidIn" aria-label="クライアントID"><button class="btn" type="button" id="cidSave">保存</button></div></details></div>
 <div class="f"><p class="acct">ログイン中：<span id="who"></span></p><button class="btn" type="button" id="gOut">ログアウト</button></div>
 <div class="foot"><span>版 <span id="ver"></span></span><button class="btn" type="button" id="reload">最新にする</button></div>
 </section>
@@ -204,9 +213,9 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
-const VERSION='2026.12.03-2';
+const VERSION='2026.12.03-3';
 const CFG={"book": "tokumol", "fund": "会のお金", "people": ["マルック", "会長"], "opening": true, "bigLabel": "会のお金の残高（精算をすべて済ませた後）", "inCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "その他"], "outCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "その他"]};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -356,7 +365,24 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 /* つなぐ（Firebase・Googleログイン） */
 const app=initializeApp({"apiKey": "AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw", "authDomain": "torikera3-afec3.firebaseapp.com", "projectId": "torikera3-afec3", "storageBucket": "torikera3-afec3.firebasestorage.app", "messagingSenderId": "504219934521", "appId": "1:504219934521:web:9671cb643eb5a1ca7152e8"});
 const auth=getAuth(app);
-const fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+const DBID='choubo';
+const fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})},DBID);
+const RULES_NO=1;
+const RULES=`rules_version = '2';
+// 帳簿（徳モル出納帳・トリケラスリー精算）  データベース choubo  ルールの版 ${RULES_NO}
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function google() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function owner() { return google() && request.auth.token.email == '@@OWNER@@'; }
+    function member() { return owner() || (google() && exists(/databases/$(database)/documents/choubo_admin/members)
+      && request.auth.token.email in get(/databases/$(database)/documents/choubo_admin/members).data.emails); }
+    match /choubo_admin/members { allow read, write: if owner(); }
+    match /choubo_admin/deploy { allow read: if member(); allow write: if owner(); }
+    match /rulesVer/{v} { allow get: if member() && int(v) <= ${RULES_NO}; }
+    match /choubo/{book}/{rest=**} { allow read, write: if member(); }
+  }
+}`;
+
 const BASE=['choubo',CFG.book];
 const OWNER='maruokaken19871028@gmail.com';
 const wrap=ref=>({set:d=>setDoc(ref,d),update:d=>updateDoc(ref,d),delete:()=>deleteDoc(ref),
@@ -372,10 +398,66 @@ $('#gIn').onclick=async()=>{const pv=new GoogleAuthProvider();pv.setCustomParame
 getRedirectResult(auth).catch(e=>{$('#loginNote').textContent='ログインできませんでした（'+e.code+'）'});
 $('#gOut').onclick=async()=>{if(await ask('ログアウトしますか？','ログアウト'))signOut(auth)};
 
-onAuthStateChanged(auth,u=>{
- unsubs.forEach(f=>f());unsubs=[];me=u;
+/* ルールの確認と公開（トリケラスリーの運営画面と同じ。Googleの許可で Firebase Rules API に送る） */
+const RS={state:'',token:'',exp:0,busy:false,again:0};
+async function checkRules(){try{await getDoc(doc(fs,'rulesVer',String(RULES_NO)));RS.state='ok'}catch(e){RS.state=e&&e.code==='permission-denied'?'old':e&&e.code==='not-found'?'nodb':'err'}renderRules();return RS.state}
+function renderRules(){$('#rulesNo').textContent=RULES_NO;$('#rulesSt').textContent={ok:'本番のルールは最新です。',old:'本番のルールが古いです。「ルールを公開」を押してください。',nodb:'帳簿用のデータベース（choubo）が見つかりません。',err:'本番のルールを確かめられませんでした。'}[RS.state]||'';$('#rulesPub').disabled=$('#setupPub').disabled=RS.busy}
+async function clientId(){try{const d=await getDoc(doc(fs,'choubo_admin','deploy'));if(d.exists()&&d.data().clientId)return d.data().clientId}catch(e){}
+ try{const d=await getDoc(doc(getFirestore(app),'t3','live','conf','deploy'));if(d.exists()&&d.data().clientId)return d.data().clientId}catch(e){}return ''}
+function loadGsi(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+function rmsg(t){$('#setupMsg').textContent=t;$('#rulesSt').textContent=t}
+async function publishRules(){
+ if(!isOwner())return rmsg('ルールの公開は、マルックさんのアカウントだけができます');
+ if(RS.busy)return;
+ if(RS.token&&RS.exp>Date.now()+60000)return doPublish();
+ const cid=(await clientId()).trim();
+ if(!cid)return rmsg('「公開ボタンの設定」のIDが見つかりません');
+ if(!(window.google&&google.accounts&&google.accounts.oauth2)){rmsg('Googleの許可の画面を読み込んでいます…');try{await loadGsi();rmsg('準備ができました。もう一度「ルールを公開」を押してください')}catch(e){rmsg('Googleの許可の画面を読み込めませんでした')}return}
+ const askFor=me&&me.email;
+ google.accounts.oauth2.initTokenClient({client_id:cid,scope:'https://www.googleapis.com/auth/firebase',callback:r=>{
+  if(!r||!r.access_token)return rmsg('許可をもらえませんでした');
+  if(!me||me.email!==askFor)return rmsg('ログインの状態が変わったので、やめました。もう一度押してください');
+  RS.token=r.access_token;RS.exp=Date.now()+(Number(r.expires_in)||3600)*1000;doPublish()}}).requestAccessToken();
+}
+async function doPublish(){
+ if(!isOwner())return;RS.busy=true;renderRules();rmsg('公開しています…');
+ const P=app.options.projectId,H={Authorization:'Bearer '+RS.token,'Content-Type':'application/json'},base='https://firebaserules.googleapis.com/v1/projects/'+P;
+ try{
+  const r1=await fetch(base+'/rulesets',{method:'POST',headers:H,body:JSON.stringify({source:{files:[{name:'firestore.rules',content:RULES.replace('@@OWNER@@',OWNER)}]}})});
+  if(!r1.ok)throw new Error('ルールを送れませんでした（'+r1.status+'）');
+  const rs=await r1.json();const rel='projects/'+P+'/releases/cloud.firestore/'+DBID;
+  let r2=await fetch('https://firebaserules.googleapis.com/v1/'+rel,{method:'PATCH',headers:H,body:JSON.stringify({release:{name:rel,rulesetName:rs.name}})});
+  if(r2.status===404)r2=await fetch(base+'/releases',{method:'POST',headers:H,body:JSON.stringify({name:rel,rulesetName:rs.name})});
+  if(!r2.ok)throw new Error('ルールを切り替えられませんでした（'+r2.status+'）');
+  rmsg('公開しました。行き渡るまで1分ほどかかります。そのまま待つと自動で開きます');
+  const cid=(await clientId()).trim();
+  let n=0;const poll=async()=>{if(await checkRules()==='ok'){RS.busy=false;renderRules();if(cid)setDoc(doc(fs,'choubo_admin','deploy'),{clientId:cid}).catch(()=>{});startData(me)}else if(++n<12)RS.again=setTimeout(poll,10000);else{RS.busy=false;renderRules();rmsg('まだ行き渡っていません。少ししてから開き直してください')}};
+  RS.again=setTimeout(poll,15000);
+ }catch(e){RS.busy=false;renderRules();rmsg(e.message||'公開できませんでした')}
+}
+$('#setupPub').onclick=publishRules;$('#rulesPub').onclick=publishRules;
+$('#setupOut').onclick=()=>signOut(auth);
+$('#cidSave').onclick=()=>{const v=$('#cidIn').value.trim();if(v&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)){toast('形が違います（…apps.googleusercontent.com で終わる文字です）');return}setDoc(doc(fs,'choubo_admin','deploy'),{clientId:v}).then(()=>toast('保存しました'),fail)};
+
+onAuthStateChanged(auth,async u=>{
+ unsubs.forEach(f=>f());unsubs=[];me=u;clearTimeout(RS.again);
+ $('#setupBox').hidden=true;$('#gIn').closest('.login').hidden=false;
  if(!u){signedIn=false;entries=[];note('');show('login');return}
- signedIn=true;$('#who').textContent=u.email;
+ const st=await checkRules();
+ if(me!==u)return;
+ if(st!=='ok'){
+  signedIn=false;show('login');$('#gIn').closest('.login').hidden=true;$('#setupBox').hidden=false;
+  const owner=isOwner();$('#setupPub').hidden=!owner||st==='nodb';
+  $('#setupH').textContent=st==='nodb'?'帳簿用のデータベースがありません':owner?'帳簿のルールを公開してください':'準備中です';
+  $('#setupP').textContent=st==='nodb'?'Firebaseのtorikera3に、名前が「choubo」のデータベースを作ってから開き直してください。':owner?'帳簿のデータを守るルールが、まだ公開されていないか、古くなっています。下のボタンを押すと、Googleの許可の画面が出て、そのまま公開されます。':st==='old'?'このアカウント（'+u.email+'）がまだ登録されていないか、マルックさんがルールを新しくしている途中です。マルックさんに確かめてもらってください。':'つながりませんでした。電波の良い場所で開き直してください。';
+  return}
+ startData(u);
+});
+function startData(u){
+ unsubs.forEach(f=>f());unsubs=[];
+ $('#setupBox').hidden=true;$('#gIn').closest('.login').hidden=false;
+ signedIn=true;
+$('#who').textContent=u.email;
  const h=location.hash.slice(1);show(['list','sum'].includes(h)?h:'add');
  const wait=setTimeout(()=>note('データにつながるのを待っています。電波の良い場所なら、少し待つとつながります。'),10000);
  const denied=e=>{clearTimeout(wait);if(e&&e.code==='permission-denied'){signedIn=true;note('このアカウント（'+u.email+'）は、まだ登録されていません。マルックさんに「記入できる人」へ追加してもらってから、開き直してください。');canWrite=false;renderAll()}else note('データの読み込みが止まりました。開き直してください。')};
@@ -387,7 +469,9 @@ onAuthStateChanged(auth,u=>{
  unsubs.push(onSnapshot(doc(fs,...BASE,'settings','main'),d=>{if(d.exists())settings={people:CFG.people,opening:0,...d.data()};renderAll()},()=>{}));
  $('#memBox').hidden=!isOwner();
  if(isOwner())unsubs.push(onSnapshot(membersRef,d=>{members=(d.exists()&&d.data().emails)||[];renderMembers()},()=>{}));
-});
+ $('#rulesRow').hidden=!isOwner();
+ if(isOwner())clientId().then(c=>{if(document.activeElement!==$('#cidIn'))$('#cidIn').value=c});
+}
 
 /* 記入できる人（マルックさんだけが変えられる） */
 function renderMembers(){$('#mems').innerHTML=[OWNER,...members.filter(m=>m!==OWNER)].map(m=>`<div class="mem"><span>${esc(m)}${m===OWNER?'（マルックさん）':''}</span>${m===OWNER?'':`<button type="button" data-m="${esc(m)}" aria-label="${esc(m)}を外す">×</button>`}</div>`).join('')}

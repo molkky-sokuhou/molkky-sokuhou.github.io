@@ -11,7 +11,7 @@ const firebaseConfig = {
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 6;
+const RULES_NO = 7;
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
@@ -159,11 +159,6 @@ service cloud.firestore {
     }
     match /t3/{box}/sec/{d} { allow read: if isStaff() || confirmedApplicant(box); allow write: if isStaff(); }
     match /t3/{box}/log/{id} { allow read, write: if isStaff(); }
-    // 帳簿（版6で追加。徳モル出納帳 /tokumol-choubo/ とトリケラスリー精算 /torikera-seisan/。エントリーとは別の置き場所）
-    function chouboMember() { return owner() || (google() && exists(/databases/$(database)/documents/choubo_admin/members)
-      && request.auth.token.email in get(/databases/$(database)/documents/choubo_admin/members).data.emails); }
-    match /choubo_admin/members { allow read, write: if owner(); }
-    match /choubo/{book}/{rest=**} { allow read, write: if chouboMember(); }
   }
 }`;
 
