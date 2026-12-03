@@ -244,7 +244,7 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <div class="f"><span class="lb">バックアップ</span><p class="hint" id="bkInfo" style="margin-top:0"></p>
 <div class="go"><button class="btn" type="button" id="bkSave">バックアップを保存</button></div>
 <p class="hint">徳モル出納帳と、全部の大会精算をまとめて1つのファイルにし、NAS窓口の「Claude編集済み」の中の「帳簿バックアップ」に保存します。月に1回押しておくと安心です。NASにつながらないときは、ファイルとしてこの端末に保存します。</p>
-<details class="imp"><summary>NAS窓口の設定</summary><p class="hint">NAS窓口（OpenList）の「claude」ユーザーのパスワードを入れます。この端末の中だけに保存し、ほかの人には送りません。</p><p class="hint" id="nasInfo"></p><div class="addp"><input type="password" id="nasPw" autocomplete="off" aria-label="NAS窓口のパスワード" placeholder="パスワード"><button class="btn" type="button" id="nasSave">保存</button></div></details>
+<details class="imp"><summary>NAS窓口の設定</summary><p class="hint">NAS窓口（OpenList）の「claude」ユーザーのパスワードを入れます。このブラウザーの中だけに保存し、ほかの人には送りません。ほかの人と使う端末には入れないでください。</p><p class="hint" id="nasInfo"></p><div class="addp"><input type="password" id="nasPw" autocomplete="off" aria-label="NAS窓口のパスワード" placeholder="パスワード"><button class="btn" type="button" id="nasSave">保存</button></div><div class="go"><button class="btn" type="button" id="nasClear">このブラウザーから消す</button></div></details>
 <details class="imp"><summary>バックアップから戻す</summary><p class="hint">選んだファイルのうち、今の帳簿にない記録だけを戻します。今ある記録は変えません。</p><input type="file" id="bkFile" accept=".json,application/json"></details></div>
 <div class="f" id="fyBox" hidden><label class="lb" for="fyStartSel">年度のはじまり</label><div class="addp"><select id="fyStartSel"></select><button class="btn" type="button" id="fyStartSave">保存</button></div></div>
 <div class="foot"><span>版 <span id="ver"></span></span><button class="btn" type="button" id="reload">最新にする</button></div>
@@ -264,7 +264,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,getDocsFromServer,getDocFromServer,runTransaction,onSnapshot,terminate,clearIndexedDbPersistence,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
-const VERSION='2026.12.03-19';
+const VERSION='2026.12.03-20';
 const CFG={"book": "tokumol", "fund": "金庫（現金）", "places": ["金庫（現金）", "銀行口座"], "fundAlias": ["会のお金"], "people": ["マルック", "会長"], "opening": true, "bigLabel": "会のお金の残高（精算をすべて済ませた後）", "inCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "outCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "link": {"book": "torikera", "cat": "大会との受け渡し", "otherCat": "会との受け渡し", "otherShort": "大会", "otherFund": "大会の封筒"}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -749,7 +749,7 @@ $('#who').textContent=u.email;
  unsubs.push(F.onSnapshot(F.collection(fs,'choubo','_index','taikai'),q=>{TL=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.at||0)-(b.at||0));
   if(!q.metadata||!q.metadata.fromCache){tLoaded=true;
    /* サーバーの一覧に最初の大会が無ければ保存しておく（他の大会だけが保存されて、最初の大会が消えたように見えるのを防ぐ） */
-   DEF_TL.forEach((d,k)=>{if(!q.docs.some(x=>x.id===d.id))saveTaikai({...d,at:k+1})});
+   if(!ensuring&&!q.docs.some(x=>x.id==='torikera'))ensureDefault();
    /* 版 2026.12.03-6 の一覧（choubo/_index の taikai 配列）が残っていれば、1件ずつの形へ移す */
    if(!migrated){migrated=true;F.getDoc(F.doc(fs,'choubo','_index')).then(d=>{const old=d.exists()&&Array.isArray(d.data().taikai)?d.data().taikai:[];
     old.forEach((t,k)=>{if(t&&t.id&&!TL.some(x=>x.id===t.id))saveTaikai({id:t.id,name:t.name||t.id,done:!!t.done,at:k+1})})}).catch(()=>{migrated=false})}}
@@ -789,7 +789,13 @@ $('#tSel').onchange=()=>{const v=$('#tSel').value;if(v==='+'){$('#tSel').value=B
 /* 大会は1件ずつ別の文書に書く（2台で同時に追加しても、片方が消えない） */
 function saveTaikai(t){const {id,...d}=t;F.setDoc(tRef(id),{name:d.name,done:!!d.done,at:d.at||Date.now(),...(d.budget?{budget:d.budget}:{})}).catch(fail)}
 /* 改名・終了は、その項目だけを書く（2台で別々に触っても、もう片方を戻さない） */
-function patchTaikai(id,patch){const ex=TL.some(t=>t.id===id);if(ex)F.updateDoc(tRef(id),patch).catch(fail);else{const t=tlist().find(x=>x.id===id);if(t)saveTaikai({...t,...patch})}}
+/* 最初の大会の文書を作る：サーバーで「まだ無い」ことを確かめてからだけ作る。古い一覧（配列）に名前・終了があればそれを使う。今ある文書は上書きしない */
+let ensuring=false;
+async function ensureDefault(){ensuring=true;try{const old=await F.getDocFromServer(F.doc(fs,'choubo','_index'));const arr=old.exists()&&Array.isArray(old.data().taikai)?old.data().taikai:[];
+ await F.runTransaction(fs,async tx=>{for(const [k,d] of DEF_TL.entries()){const r=tRef(d.id);const sn=await tx.get(r);if(sn.exists())continue;const o=arr.find(t=>t&&t.id===d.id)||{};tx.set(r,{name:o.name||d.name,done:!!o.done,at:k+1})}})}
+ catch(e){console.error(e)}finally{ensuring=false}}
+/* 名前・予算・終了は、その項目だけを変える（文書がまだ無ければ、無いことを確かめてから作る） */
+function patchTaikai(id,patch){F.runTransaction(fs,async tx=>{const r=tRef(id);const sn=await tx.get(r);if(sn.exists())tx.update(r,patch);else{const t=tlist().find(x=>x.id===id)||{name:taiName(id)};tx.set(r,{name:t.name,done:!!t.done,at:t.at||1,...patch})}}).catch(e=>{toast(e&&e.code==='unavailable'?'電波がないため変えられませんでした。つながる場所でもう一度押してください':'変えられませんでした。もう一度試してください');console.error(e)})}
 $('#tAdd').onclick=()=>{const n=$('#tNew').value.trim();if(!n){toast('大会の名前を入れてください');return}if(tlist().some(t=>t.name===n)){toast('同じ名前の大会があります');return}
  const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);const t={id,name:n,done:false,at:Date.now()};TL=[...tlist(),t];saveTaikai(t);$('#tNew').value='';toast('「'+n+'」を追加しました');switchTaikai(id)};
 $('#fyStartSave').onclick=async()=>{const n=Number($('#fyStartSel').value);fy=null;if(await saveSettings({fyStart:n})){toast('年度のはじまりを'+n+'月にしました')}};
@@ -867,41 +873,54 @@ async function readAll(){
  /* サーバーから読む（端末の写しだけで「保存しました」にしない）。大会は新しい一覧・古い一覧・はじめの大会を合わせる */
  const G=F.getDocsFromServer;
  const tl=await G(F.collection(fs,'choubo','_index','taikai'));const ids=new Set(['torikera',...tl.docs.map(d=>d.id)]);
- try{const old=await F.getDocFromServer(F.doc(fs,'choubo','_index'));if(old.exists()&&Array.isArray(old.data().taikai))old.data().taikai.forEach(t=>t&&t.id&&ids.add(t.id))}catch(e){if(e&&e.code==='unavailable')throw e}
- const out={'choubo/_index/taikai':{}};tl.docs.forEach(d=>out['choubo/_index/taikai'][d.id]=d.data());
+ const old=await F.getDocFromServer(F.doc(fs,'choubo','_index'));const arr=old.exists()&&Array.isArray(old.data().taikai)?old.data().taikai:[];arr.forEach(t=>t&&t.id&&ids.add(t.id));
+ /* 大会の一覧：新しい形を優先し、古い一覧・最初の大会で足りない分を補う（戻したときに大会を選べるように） */
+ const out={'choubo/_index/taikai':{}},TI=out['choubo/_index/taikai'];tl.docs.forEach(d=>TI[d.id]=d.data());
+ arr.forEach((t,k)=>{if(t&&t.id&&!TI[t.id])TI[t.id]={name:t.name||t.id,done:!!t.done,at:k+1}});DEF_TL.forEach((d,k)=>{if(!TI[d.id])TI[d.id]={name:d.name,done:false,at:k+1}});
  const jobs=[];for(const b of ['tokumol',...ids])for(const c of['entries','settings','checks'])jobs.push(G(F.collection(fs,'choubo',b,c)).then(q=>{const m={};q.docs.forEach(d=>m[d.id]=d.data());if(q.docs.length)out['choubo/'+b+'/'+c]=m}));
  await Promise.all(jobs);
  return out}
 /* NAS窓口（OpenList）へ送る。パスワードはこの端末の localStorage だけに置く */
 const NAS='https://nas-inbox.tail5806e1.ts.net',NAS_USER='claude',NAS_DIR='/帳簿バックアップ';
 const nasPw=()=>ls.get('choubo-nas-pw')||'';
-function renderNas(){$('#nasInfo').textContent=nasPw()?'この端末では設定済みです。変えるときだけ入れ直してください。':'まだ設定していません。設定するまでは、ファイルとしてこの端末に保存します。'}
+function renderNas(){$('#nasInfo').textContent=nasPw()?'このブラウザーでは設定済みです。変えるときだけ入れ直してください。':'このブラウザーではまだ設定していません。設定するまでは、ファイルとしてダウンロードします。';$('#nasClear').hidden=!nasPw()}
 $('#nasSave').onclick=()=>{const v=$('#nasPw').value;if(!v){toast('パスワードを入れてください');return}ls.set('choubo-nas-pw',v);$('#nasPw').value='';renderNas();toast('NAS窓口のパスワードを保存しました')};
+$('#nasClear').onclick=()=>{try{localStorage.removeItem('choubo-nas-pw')}catch(e){}renderNas();toast('このブラウザーからパスワードを消しました')};
 renderNas();
-async function nasCall(path,opt,ms){const c=new AbortController();const tm=setTimeout(()=>c.abort(),ms||20000);
- try{const r=await fetch(NAS+path,{...opt,signal:c.signal});const j=await r.json().catch(()=>({}));if(!r.ok||j.code!==200)throw new Error('nas:'+(j.message||r.status));return j}finally{clearTimeout(tm)}}
+/* 失敗の種類：net＝届かない（通信・時間切れ・窓口の外の応答）、api＝窓口が答えて断った（code と message を持つ） */
+async function nasCall(path,opt,ms){const c=new AbortController();const tm=setTimeout(()=>c.abort(),ms||15000);
+ let r;try{r=await fetch(NAS+path,{...opt,signal:c.signal})}catch(e){const x=new Error('net');x.kind='net';throw x}finally{clearTimeout(tm)}
+ let j=null;try{j=await r.json()}catch(e){}
+ if(!j||typeof j.code!=='number'){const x=new Error('net '+r.status);x.kind='net';throw x}
+ if(j.code!==200){const x=new Error(j.message||String(j.code));x.kind='api';x.code=j.code;throw x}return j}
 async function nasUpload(name,blob){
- const lg=await nasCall('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:NAS_USER,password:nasPw()})}).catch(e=>{throw String(e&&e.message).startsWith('nas:')?new Error('nas:login'):e});
- const tk=lg.data&&lg.data.token;if(!tk)throw new Error('nas:login');
- await nasCall('/api/fs/mkdir',{method:'POST',headers:{'Content-Type':'application/json',Authorization:tk},body:JSON.stringify({path:NAS_DIR})}).catch(()=>{});
- await nasCall('/api/fs/put',{method:'PUT',headers:{Authorization:tk,'File-Path':encodeURIComponent(NAS_DIR+'/'+name),'Content-Type':'application/json','As-Task':'false'},body:blob},60000)}
+ let lg;try{lg=await nasCall('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:NAS_USER,password:nasPw()})})}
+ catch(e){if(e.kind==='api')e.stage='login';throw e}
+ const tk=lg.data&&lg.data.token;if(!tk){const x=new Error('token');x.kind='api';x.stage='login';throw x}
+ await nasCall('/api/fs/mkdir',{method:'POST',headers:{'Content-Type':'application/json',Authorization:tk},body:JSON.stringify({path:NAS_DIR})},8000).catch(()=>{});
+ /* 送信の途中で切れたときは、届いたかどうか分からない（stage='put'） */
+ try{await nasCall('/api/fs/put',{method:'PUT',headers:{Authorization:tk,'File-Path':encodeURIComponent(NAS_DIR+'/'+name),'Content-Type':'application/json','As-Task':'false'},body:blob},60000)}catch(e){e.stage='put';throw e}}
 function dlFile(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 $('#bkSave').onclick=async()=>{const b=$('#bkSave');b.disabled=true;b.textContent='まとめています…';
  try{const data=await readAll();const n=Object.values(data).reduce((s,m)=>s+Object.keys(m).length,0);
   const blob=new Blob([JSON.stringify({app:'choubo',version:VERSION,savedAt:new Date().toISOString(),by:stamp(),data},null,1)],{type:'application/json'});
   /* 上書きできない窓口なので、名前は秒まで入れて毎回ちがうものにする */
-  const d=new Date(),p2=x=>String(x).padStart(2,'0');const name='choubo-backup-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'.json';
-  let where='nas';
-  if(nasPw()){b.textContent='NASに送っています…';try{await nasUpload(name,blob)}catch(e){console.error(e);where=e&&e.message==='nas:login'?'pw':'off';dlFile(name,blob)}}
+  const d=new Date(),p2=x=>String(x).padStart(2,'0');const name='choubo-backup-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'-'+Math.random().toString(36).slice(2,6)+'.json';
+  let where='nas',nasErr='';
+  if(nasPw()){b.textContent='NASに送っています…';try{await nasUpload(name,blob)}catch(e){console.error(e);nasErr=e.kind==='api'?String(e.message).slice(0,40):'';where=e.stage==='login'?'pw':e.stage==='put'&&e.kind==='net'?'unknown':e.kind==='api'?'deny':'off';dlFile(name,blob)}}
   else{where='none';dlFile(name,blob)}
-  F.setDoc(F.doc(fs,'choubo','_index','meta','backup'),{at:d.toISOString(),by:stamp(),count:n,to:where==='nas'?'nas':'file'}).catch(fail);
+  /* みんなに見える「前回のバックアップ」は、NASに届いたと確かめられたときだけ更新する（端末へのダウンロードは、保存されたか確かめられないため） */
+  if(where==='nas')F.setDoc(F.doc(fs,'choubo','_index','meta','backup'),{at:d.toISOString(),by:stamp(),count:n,to:'nas'}).catch(fail);
+  const dl='ファイルのダウンロードを始めました（'+n+'件）。端末に保存されたか確かめてください';
   toast(where==='nas'?'NASの「帳簿バックアップ」に保存しました（'+n+'件）':
-   where==='pw'?'NAS窓口のパスワードが違うようです。今回はファイルとしてこの端末に保存しました（'+n+'件）':
-   where==='off'?'NAS窓口につながらなかったので、ファイルとしてこの端末に保存しました（'+n+'件）。NASの電源を確かめてください':
-   'ファイルとしてこの端末に保存しました（'+n+'件）。「NAS窓口の設定」でパスワードを入れると、次からNASに直接保存します')}
+   where==='pw'?'NAS窓口のパスワードが違うようです。'+dl:
+   where==='deny'?'NAS窓口が保存を断りました（'+nasErr+'）。'+dl:
+   where==='unknown'?'NASに届いたか確かめられませんでした。念のため'+dl:
+   where==='off'?'NAS窓口につながりませんでした。NASの電源を確かめてください。'+dl:
+   dl+'。「NAS窓口の設定」でパスワードを入れると、NASに直接保存します')}
  catch(err){if(err&&err.code==='unavailable')toast('電波がないため保存できませんでした。つながる場所でもう一度押してください');else fail(err)}finally{b.disabled=false;b.textContent='バックアップを保存'}};
 const BOOKID=/^(tokumol|torikera|t[a-z0-9]{3,30})$/,DOCID=/^[A-Za-z0-9_-]{1,80}$/;
-function okEntry(d){return d&&typeof d==='object'&&['in','out','move'].includes(d.type)&&Number.isSafeInteger(d.amount)&&d.amount>0&&/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')&&typeof d.who==='string'}
+function okEntry(d){return d&&typeof d==='object'&&['in','out','move'].includes(d.type)&&Number.isSafeInteger(d.amount)&&d.amount>0&&/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')&&realDate(+d.date.slice(0,4),+d.date.slice(5,7),+d.date.slice(8,10))&&typeof d.who==='string'&&(d.type!=='move'||(typeof d.to==='string'&&d.to&&d.to!==d.who))}
 function restoreTarget(col,id,d){if(!DOCID.test(id))return null;
  if(col==='choubo/_index/taikai')return BOOKID.test(id)&&d&&typeof d.name==='string'?[col,id]:null;
  const m=col.match(/^choubo\/([\w-]+)\/(entries|settings|checks)$/);if(!m||!BOOKID.test(m[1]))return null;
@@ -920,12 +939,13 @@ $('#bkFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
   toast(added+'件を戻しました'+(exists?'（'+exists+'件はもうあったので、そのままにしました）':''))}
  catch(err){toast(err&&err.message==='form'?'帳簿のバックアップのファイルではありません':err&&err.code==='unavailable'?'電波がないため戻せませんでした。つながる場所でもう一度試してください':'戻せませんでした。もう一度試してください');console.error(err)}};
 function renderBk(){const d=lastBk&&lastBk.at?Math.floor((Date.now()-new Date(lastBk.at))/86400000):null;
- $('#bkInfo').textContent=lastBk&&lastBk.at?'前回のバックアップ：'+whenStr(lastBk.at)+' '+((lastBk.by&&lastBk.by.name)||'')+'（'+(lastBk.count||0)+'件'+(lastBk.to==='nas'?'・NAS':'')+'）':'まだバックアップしていません。';
+ $('#bkInfo').textContent=lastBk&&lastBk.at?'前回のバックアップ：'+whenStr(lastBk.at)+' '+((lastBk.by&&lastBk.by.name)||'')+'（'+(lastBk.count||0)+'件'+(lastBk.to==='nas'?'・NAS':'')+'）':'まだNASにバックアップしていません。';
  const due=entries.length&&(d===null||d>=30);$('#bkWarn').classList.toggle('on',!!due&&signedIn);
  $('#bkWarnT').textContent=d===null?'バックアップがまだです':'バックアップから'+d+'日たちました'}
 $('#bkWarnBtn').onclick=()=>{show('sum');$('#bkSave').scrollIntoView({block:'center'})};
 /* 会計報告：選んだ年度の1枚。印刷・PDFにできる */
-async function openReport(){
+let repReq=0;
+async function openReport(){const myReq=++repReq;
  const y=fy==='all'?curFy():fy;const [st,en]=fyRange(y);const opens=openings();
  /* 開いた時点の記録で全部を計算する（読み込み中に届いた記録を混ぜない） */
  const snapL=entries.slice();
@@ -940,6 +960,7 @@ async function openReport(){
   const rows=[];for(const [t,q] of got){if(!q)continue;const es=q.docs.map(d=>d.data()).filter(e=>e.type!=='move'&&e.date>=st&&e.date<en&&e.cat!=='会との受け渡し');if(!es.length)continue;
    const i=es.filter(e=>e.type==='in').reduce((s,e)=>s+Number(e.amount||0),0),o=es.filter(e=>e.type==='out').reduce((s,e)=>s+Number(e.amount||0),0);rows.push(`<tr><td>${esc(t.name||t.id)}</td><td>${yen(i)}</td><td>${yen(o)}</td><td>${yen(i-o)}</td></tr>`)}
   tai=(missT.length?`<p class="hint" style="color:var(--out)">読み込めなかった大会：${esc(missT.join('、'))}</p>`:'')+(rows.length?`<h4>大会ごとの収支（会との受け渡しは除く）</h4><table class="rep r4"><thead><tr><th>大会</th><th>収入</th><th>支出</th><th>収支</th></tr></thead><tbody>${rows.join('')}</tbody></table>`:'')}catch(e){tai='<p class="hint">大会の収支を読み込めませんでした。</p>'}
+if(myReq!==repReq)return;
  $('#repBody').innerHTML=`<h2 class="rept">徳島モルックの会　会計報告</h2><p class="repsub">${esc(fyLabel(y,true))}</p>
  <h4>収支</h4><table class="rep"><tbody><tr><td>前の年度からの繰越</td><td>${yen(start)}</td></tr><tr><td>収入</td><td>${yen(inn)}</td></tr><tr><td>支出</td><td>${yen(out)}</td></tr></tbody><tfoot><tr><td>次の年度へ繰越</td><td>${yen(start+inn-out)}</td></tr></tfoot></table>
  <h4>収入の部</h4>${tbl(byCat('in'),inn,'収入の合計')}<h4>支出の部</h4>${tbl(byCat('out'),out,'支出の合計')}
@@ -981,7 +1002,7 @@ function parseImport(text){
   const rawW=(who||'').trim();let w=rawW.replace(/(が|の)?(立替|立て替え|預かり)$/,'').trim();if(!w||(CFG.fundAlias||[]).includes(w))w=CFG.fund;
   if(isPerson(w)&&badName(w))return ng('「'+w+'」はお金の置き場所の名前なので、人の名前には使えません');
   if(isK(w))return ng('「'+w+'」の分は取り込めません。徳モル出納帳にも入れるため、記入の画面から入れてください');
-  out.push({no,date,type,amount,cat:cats.includes(cat)?cat:'その他',memo:(memo||'').slice(0,60)||(cats.includes(cat)?'':(cat||'')),who:w,receipt:r==='あり',settled:isPerson(w)&&(st==='済み'||st==='済'),...(isPerson(w)&&(st==='済み'||st==='済')&&/^\d{4}-\d{2}-\d{2}$/.test(setDate||'')?{settledAt:setDate<date?date:setDate}:{}),...(sFrom&&isPerson(w)?{settledFrom:sFrom}:{}),createdAt:new Date().toISOString()});
+  out.push({no,date,type,amount,cat:cats.includes(cat)?cat:'その他',memo:(memo||'').slice(0,60)||(cats.includes(cat)?'':(cat||'')),who:w,receipt:r==='あり',settled:isPerson(w)&&(st==='済み'||st==='済'),...(isPerson(w)&&(st==='済み'||st==='済')&&/^\d{4}-\d{2}-\d{2}$/.test(setDate||'')&&realDate(+setDate.slice(0,4),+setDate.slice(5,7),+setDate.slice(8,10))?{settledAt:setDate<date?date:setDate}:{}),...(sFrom&&isPerson(w)?{settledFrom:sFrom}:{}),createdAt:new Date().toISOString()});
  });
  return{out,bad};
 }
