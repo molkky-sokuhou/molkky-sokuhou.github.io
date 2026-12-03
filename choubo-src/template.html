@@ -243,7 +243,8 @@ __LOGO__<h1>__TITLE__<small id="subT">__SUB__</small></h1>
 <div class="f"><p class="acct">ログイン中：<span id="who"></span></p><button class="btn" type="button" id="gOut">ログアウト</button></div>
 <div class="f"><span class="lb">バックアップ</span><p class="hint" id="bkInfo" style="margin-top:0"></p>
 <div class="go"><button class="btn" type="button" id="bkSave">バックアップを保存</button></div>
-<p class="hint">徳モル出納帳と、全部の大会精算をまとめて1つのファイルにします。月に1回、NASのフォルダに入れておくと安心です。</p>
+<p class="hint">徳モル出納帳と、全部の大会精算をまとめて1つのファイルにし、NAS窓口の「Claude編集済み」の中の「帳簿バックアップ」に保存します。月に1回押しておくと安心です。NASにつながらないときは、ファイルとしてこの端末に保存します。</p>
+<details class="imp"><summary>NAS窓口の設定</summary><p class="hint">NAS窓口（OpenList）の「claude」ユーザーのパスワードを入れます。この端末の中だけに保存し、ほかの人には送りません。</p><p class="hint" id="nasInfo"></p><div class="addp"><input type="password" id="nasPw" autocomplete="off" aria-label="NAS窓口のパスワード" placeholder="パスワード"><button class="btn" type="button" id="nasSave">保存</button></div></details>
 <details class="imp"><summary>バックアップから戻す</summary><p class="hint">選んだファイルのうち、今の帳簿にない記録だけを戻します。今ある記録は変えません。</p><input type="file" id="bkFile" accept=".json,application/json"></details></div>
 <div class="f" id="fyBox" hidden><label class="lb" for="fyStartSel">年度のはじまり</label><div class="addp"><select id="fyStartSel"></select><button class="btn" type="button" id="fyStartSave">保存</button></div></div>
 <div class="foot"><span>版 <span id="ver"></span></span><button class="btn" type="button" id="reload">最新にする</button></div>
@@ -871,11 +872,33 @@ async function readAll(){
  const jobs=[];for(const b of ['tokumol',...ids])for(const c of['entries','settings','checks'])jobs.push(G(F.collection(fs,'choubo',b,c)).then(q=>{const m={};q.docs.forEach(d=>m[d.id]=d.data());if(q.docs.length)out['choubo/'+b+'/'+c]=m}));
  await Promise.all(jobs);
  return out}
+/* NAS窓口（OpenList）へ送る。パスワードはこの端末の localStorage だけに置く */
+const NAS='https://nas-inbox.tail5806e1.ts.net',NAS_USER='claude',NAS_DIR='/帳簿バックアップ';
+const nasPw=()=>ls.get('choubo-nas-pw')||'';
+function renderNas(){$('#nasInfo').textContent=nasPw()?'この端末では設定済みです。変えるときだけ入れ直してください。':'まだ設定していません。設定するまでは、ファイルとしてこの端末に保存します。'}
+$('#nasSave').onclick=()=>{const v=$('#nasPw').value;if(!v){toast('パスワードを入れてください');return}ls.set('choubo-nas-pw',v);$('#nasPw').value='';renderNas();toast('NAS窓口のパスワードを保存しました')};
+renderNas();
+async function nasCall(path,opt,ms){const c=new AbortController();const tm=setTimeout(()=>c.abort(),ms||20000);
+ try{const r=await fetch(NAS+path,{...opt,signal:c.signal});const j=await r.json().catch(()=>({}));if(!r.ok||j.code!==200)throw new Error('nas:'+(j.message||r.status));return j}finally{clearTimeout(tm)}}
+async function nasUpload(name,blob){
+ const lg=await nasCall('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:NAS_USER,password:nasPw()})}).catch(e=>{throw String(e&&e.message).startsWith('nas:')?new Error('nas:login'):e});
+ const tk=lg.data&&lg.data.token;if(!tk)throw new Error('nas:login');
+ await nasCall('/api/fs/mkdir',{method:'POST',headers:{'Content-Type':'application/json',Authorization:tk},body:JSON.stringify({path:NAS_DIR})}).catch(()=>{});
+ await nasCall('/api/fs/put',{method:'PUT',headers:{Authorization:tk,'File-Path':encodeURIComponent(NAS_DIR+'/'+name),'Content-Type':'application/json','As-Task':'false'},body:blob},60000)}
+function dlFile(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 $('#bkSave').onclick=async()=>{const b=$('#bkSave');b.disabled=true;b.textContent='まとめています…';
  try{const data=await readAll();const n=Object.values(data).reduce((s,m)=>s+Object.keys(m).length,0);
   const blob=new Blob([JSON.stringify({app:'choubo',version:VERSION,savedAt:new Date().toISOString(),by:stamp(),data},null,1)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='choubo-backup-'+today().replace(/-/g,'')+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
-  F.setDoc(F.doc(fs,'choubo','_index','meta','backup'),{at:new Date().toISOString(),by:stamp(),count:n}).catch(fail);toast('バックアップを保存しました（'+n+'件）。ファイルをNASのフォルダに入れておいてください')}
+  /* 上書きできない窓口なので、名前は秒まで入れて毎回ちがうものにする */
+  const d=new Date(),p2=x=>String(x).padStart(2,'0');const name='choubo-backup-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'.json';
+  let where='nas';
+  if(nasPw()){b.textContent='NASに送っています…';try{await nasUpload(name,blob)}catch(e){console.error(e);where=e&&e.message==='nas:login'?'pw':'off';dlFile(name,blob)}}
+  else{where='none';dlFile(name,blob)}
+  F.setDoc(F.doc(fs,'choubo','_index','meta','backup'),{at:d.toISOString(),by:stamp(),count:n,to:where==='nas'?'nas':'file'}).catch(fail);
+  toast(where==='nas'?'NASの「帳簿バックアップ」に保存しました（'+n+'件）':
+   where==='pw'?'NAS窓口のパスワードが違うようです。今回はファイルとしてこの端末に保存しました（'+n+'件）':
+   where==='off'?'NAS窓口につながらなかったので、ファイルとしてこの端末に保存しました（'+n+'件）。NASの電源を確かめてください':
+   'ファイルとしてこの端末に保存しました（'+n+'件）。「NAS窓口の設定」でパスワードを入れると、次からNASに直接保存します')}
  catch(err){if(err&&err.code==='unavailable')toast('電波がないため保存できませんでした。つながる場所でもう一度押してください');else fail(err)}finally{b.disabled=false;b.textContent='バックアップを保存'}};
 const BOOKID=/^(tokumol|torikera|t[a-z0-9]{3,30})$/,DOCID=/^[A-Za-z0-9_-]{1,80}$/;
 function okEntry(d){return d&&typeof d==='object'&&['in','out','move'].includes(d.type)&&Number.isSafeInteger(d.amount)&&d.amount>0&&/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')&&typeof d.who==='string'}
@@ -897,7 +920,7 @@ $('#bkFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
   toast(added+'件を戻しました'+(exists?'（'+exists+'件はもうあったので、そのままにしました）':''))}
  catch(err){toast(err&&err.message==='form'?'帳簿のバックアップのファイルではありません':err&&err.code==='unavailable'?'電波がないため戻せませんでした。つながる場所でもう一度試してください':'戻せませんでした。もう一度試してください');console.error(err)}};
 function renderBk(){const d=lastBk&&lastBk.at?Math.floor((Date.now()-new Date(lastBk.at))/86400000):null;
- $('#bkInfo').textContent=lastBk&&lastBk.at?'前回のバックアップ：'+whenStr(lastBk.at)+' '+((lastBk.by&&lastBk.by.name)||'')+'（'+(lastBk.count||0)+'件）':'まだバックアップしていません。';
+ $('#bkInfo').textContent=lastBk&&lastBk.at?'前回のバックアップ：'+whenStr(lastBk.at)+' '+((lastBk.by&&lastBk.by.name)||'')+'（'+(lastBk.count||0)+'件'+(lastBk.to==='nas'?'・NAS':'')+'）':'まだバックアップしていません。';
  const due=entries.length&&(d===null||d>=30);$('#bkWarn').classList.toggle('on',!!due&&signedIn);
  $('#bkWarnT').textContent=d===null?'バックアップがまだです':'バックアップから'+d+'日たちました'}
 $('#bkWarnBtn').onclick=()=>{show('sum');$('#bkSave').scrollIntoView({block:'center'})};
