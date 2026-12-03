@@ -263,7 +263,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,getDocsFromServer,getDocFromServer,runTransaction,onSnapshot,terminate,clearIndexedDbPersistence,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
-const VERSION='2026.12.03-17';
+const VERSION='2026.12.03-18';
 const CFG={"book": "torikera", "multi": true, "fund": "大会の封筒", "kinkos": {"徳モルの金庫": "金庫（現金）", "徳モルの口座": "銀行口座"}, "fundAlias": ["大会のお金"], "people": ["マルック", "会長"], "opening": false, "bigLabel": "大会そのものの収支", "ownResult": true, "inCats": ["参加費", "協賛金", "物販", "会との受け渡し", "その他"], "outCats": ["会場費", "賞品・記念品", "備品・道具", "印刷・制作", "当日の運営", "交通費", "会との受け渡し", "その他"], "link": {"book": "tokumol", "cat": "会との受け渡し", "otherCat": "大会との受け渡し", "otherShort": "徳モル", "otherFund": "金庫（現金）"}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -431,7 +431,8 @@ const L=CFG.link||null;
 /* 大会の一覧（choubo/_index の taikai）。徳モルと大会精算で共通 */
 let TL=[],tLoaded=false,migrated=false;
 const DEF_TL=[{id:'torikera',name:'トリケラスリー2歩目',done:false}];
-const tlist=()=>TL.length?TL:DEF_TL;
+/* 最初の大会（トリケラスリー）は、サーバーの一覧に無くても必ず出す。一覧に足すと、最初の大会がまだ保存されていない場合に消えていた（版 2026.12.03-18 で直した） */
+const tlist=()=>{const miss=DEF_TL.filter(d=>!TL.some(t=>t.id===d.id));return miss.length?[...miss,...TL]:TL};
 const taiName=id=>(tlist().find(t=>t.id===id)||{}).name||'大会';
 const linkName=b=>b==='tokumol'?'徳モル':taiName(b);
 function isLink(c){return !!L&&c===L.cat}
@@ -746,6 +747,8 @@ $('#who').textContent=u.email;
  unsubs.push(F.onSnapshot(F.doc(fs,...BASE,'settings','main'),d=>{if(d.exists())settings={people:CFG.people,opening:0,...d.data()};renderAll()},()=>{}));
  unsubs.push(F.onSnapshot(F.collection(fs,'choubo','_index','taikai'),q=>{TL=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.at||0)-(b.at||0));
   if(!q.metadata||!q.metadata.fromCache){tLoaded=true;
+   /* サーバーの一覧に最初の大会が無ければ保存しておく（他の大会だけが保存されて、最初の大会が消えたように見えるのを防ぐ） */
+   DEF_TL.forEach((d,k)=>{if(!q.docs.some(x=>x.id===d.id))saveTaikai({...d,at:k+1})});
    /* 版 2026.12.03-6 の一覧（choubo/_index の taikai 配列）が残っていれば、1件ずつの形へ移す */
    if(!migrated){migrated=true;F.getDoc(F.doc(fs,'choubo','_index')).then(d=>{const old=d.exists()&&Array.isArray(d.data().taikai)?d.data().taikai:[];
     old.forEach((t,k)=>{if(t&&t.id&&!TL.some(x=>x.id===t.id))saveTaikai({id:t.id,name:t.name||t.id,done:!!t.done,at:k+1})})}).catch(()=>{migrated=false})}}
@@ -787,7 +790,7 @@ function saveTaikai(t){const {id,...d}=t;F.setDoc(tRef(id),{name:d.name,done:!!d
 /* 改名・終了は、その項目だけを書く（2台で別々に触っても、もう片方を戻さない） */
 function patchTaikai(id,patch){const ex=TL.some(t=>t.id===id);if(ex)F.updateDoc(tRef(id),patch).catch(fail);else{const t=tlist().find(x=>x.id===id);if(t)saveTaikai({...t,...patch})}}
 $('#tAdd').onclick=()=>{const n=$('#tNew').value.trim();if(!n){toast('大会の名前を入れてください');return}if(tlist().some(t=>t.name===n)){toast('同じ名前の大会があります');return}
- const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);if(tLoaded&&!TL.length)DEF_TL.forEach(saveTaikai);const t={id,name:n,done:false,at:Date.now()};TL=[...tlist(),t];saveTaikai(t);$('#tNew').value='';toast('「'+n+'」を追加しました');switchTaikai(id)};
+ const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);const t={id,name:n,done:false,at:Date.now()};TL=[...tlist(),t];saveTaikai(t);$('#tNew').value='';toast('「'+n+'」を追加しました');switchTaikai(id)};
 $('#fyStartSave').onclick=async()=>{const n=Number($('#fyStartSel').value);fy=null;if(await saveSettings({fyStart:n})){toast('年度のはじまりを'+n+'月にしました')}};
 $('#tBudgetSave').onclick=()=>{const cur=tlist().find(t=>t.id===BOOK);if(!cur)return;const raw=$('#tBudget').value.trim();const n=raw===''?0:strictAmt(raw);if(raw!==''&&!n){toast('予算は1以上の整数（円）で入れてください');return}patchTaikai(cur.id,{budget:n});toast(n?'予算を '+yen(n)+' にしました':'予算を消しました')};
 $('#tRename').onclick=()=>{const n=$('#tName').value.trim();const cur=tlist().find(t=>t.id===BOOK);if(!n||!cur)return;patchTaikai(cur.id,{name:n});toast('名前を保存しました')};
@@ -909,7 +912,7 @@ async function openReport(){
  const endP={};PLACES.forEach(P=>endP[P]=placeBalAt(P,opens,en,snapL));const endSum=PLACES.reduce((s,P)=>s+endP[P],0);
  const tbl=(rows,tot,lbl)=>`<table class="rep"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${yen(v)}</td></tr>`).join('')||'<tr><td colspan="2">なし</td></tr>'}</tbody><tfoot><tr><td>${lbl}</td><td>${yen(tot)}</td></tr></tfoot></table>`;
  $('#repPrint').disabled=true;$('#repBody').innerHTML='<p class="hint">大会の収支を読み込んでいます…</p>';show('report');
- let tai='';try{const tl=await F.getDocs(F.collection(fs,'choubo','_index','taikai'));const list=tl.docs.length?tl.docs.map(d=>({id:d.id,...d.data()})):DEF_TL;
+ let tai='';try{const tl=await F.getDocs(F.collection(fs,'choubo','_index','taikai'));const list0=tl.docs.map(d=>({id:d.id,...d.data()}));const list=[...DEF_TL.filter(d=>!list0.some(t=>t.id===d.id)),...list0];
   const got=await Promise.all(list.map(t=>F.getDocs(F.collection(fs,'choubo',t.id,'entries')).then(q=>[t,q],()=>[t,null])));const missT=got.filter(g=>!g[1]).map(g=>g[0].name||g[0].id);
   const rows=[];for(const [t,q] of got){if(!q)continue;const es=q.docs.map(d=>d.data()).filter(e=>e.type!=='move'&&e.date>=st&&e.date<en&&e.cat!=='会との受け渡し');if(!es.length)continue;
    const i=es.filter(e=>e.type==='in').reduce((s,e)=>s+Number(e.amount||0),0),o=es.filter(e=>e.type==='out').reduce((s,e)=>s+Number(e.amount||0),0);rows.push(`<tr><td>${esc(t.name||t.id)}</td><td>${yen(i)}</td><td>${yen(o)}</td><td>${yen(i-o)}</td></tr>`)}
