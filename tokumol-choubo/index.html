@@ -215,7 +215,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
-const VERSION='2026.12.03-3';
+const VERSION='2026.12.03-4';
 const CFG={"book": "tokumol", "fund": "会のお金", "people": ["マルック", "会長"], "opening": true, "bigLabel": "会のお金の残高（精算をすべて済ませた後）", "inCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "その他"], "outCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "その他"]};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -406,16 +406,21 @@ async function clientId(){try{const d=await getDoc(doc(fs,'choubo_admin','deploy
  try{const d=await getDoc(doc(getFirestore(app),'t3','live','conf','deploy'));if(d.exists()&&d.data().clientId)return d.data().clientId}catch(e){}return ''}
 function loadGsi(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
 function rmsg(t){$('#setupMsg').textContent=t;$('#rulesSt').textContent=t}
-async function publishRules(){
+let CID='',GSI=false;
+/* 許可の画面は、押した直後に開かないとiPhoneに止められるので、IDとGoogleの部品は前もって読み込んでおく */
+async function prepPublish(){if(!isOwner())return;try{CID=(await clientId()).trim()}catch(e){}try{await loadGsi();GSI=true}catch(e){GSI=false}
+ if(!CID)rmsg('「公開ボタンの設定」のIDが見つかりません');else if(!GSI)rmsg('Googleの許可の画面を読み込めませんでした。電波の良い場所で開き直してください');}
+function publishRules(){
  if(!isOwner())return rmsg('ルールの公開は、マルックさんのアカウントだけができます');
  if(RS.busy)return;
  if(RS.token&&RS.exp>Date.now()+60000)return doPublish();
- const cid=(await clientId()).trim();
- if(!cid)return rmsg('「公開ボタンの設定」のIDが見つかりません');
- if(!(window.google&&google.accounts&&google.accounts.oauth2)){rmsg('Googleの許可の画面を読み込んでいます…');try{await loadGsi();rmsg('準備ができました。もう一度「ルールを公開」を押してください')}catch(e){rmsg('Googleの許可の画面を読み込めませんでした')}return}
+ if(!CID||!GSI||!(window.google&&google.accounts&&google.accounts.oauth2)){rmsg('準備中です。数秒待ってから、もう一度押してください');prepPublish();return}
  const askFor=me&&me.email;
- google.accounts.oauth2.initTokenClient({client_id:cid,scope:'https://www.googleapis.com/auth/firebase',callback:r=>{
-  if(!r||!r.access_token)return rmsg('許可をもらえませんでした');
+ rmsg('Googleの許可の画面を開いています…');
+ google.accounts.oauth2.initTokenClient({client_id:CID,scope:'https://www.googleapis.com/auth/firebase',
+  error_callback:e=>rmsg(e&&e.type==='popup_failed_to_open'?'許可の画面を開けませんでした。Safariの設定で「ポップアップブロック」を切るか、Safariで開いて押してください':'許可の画面が閉じられました。もう一度押してください'),
+  callback:r=>{
+  if(!r||!r.access_token)return rmsg('許可をもらえませんでした'+(r&&r.error?'（'+r.error+'）':''));
   if(!me||me.email!==askFor)return rmsg('ログインの状態が変わったので、やめました。もう一度押してください');
   RS.token=r.access_token;RS.exp=Date.now()+(Number(r.expires_in)||3600)*1000;doPublish()}}).requestAccessToken();
 }
@@ -430,7 +435,7 @@ async function doPublish(){
   if(r2.status===404)r2=await fetch(base+'/releases',{method:'POST',headers:H,body:JSON.stringify({name:rel,rulesetName:rs.name})});
   if(!r2.ok)throw new Error('ルールを切り替えられませんでした（'+r2.status+'）');
   rmsg('公開しました。行き渡るまで1分ほどかかります。そのまま待つと自動で開きます');
-  const cid=(await clientId()).trim();
+  const cid=CID;
   let n=0;const poll=async()=>{if(await checkRules()==='ok'){RS.busy=false;renderRules();if(cid)setDoc(doc(fs,'choubo_admin','deploy'),{clientId:cid}).catch(()=>{});startData(me)}else if(++n<12)RS.again=setTimeout(poll,10000);else{RS.busy=false;renderRules();rmsg('まだ行き渡っていません。少ししてから開き直してください')}};
   RS.again=setTimeout(poll,15000);
  }catch(e){RS.busy=false;renderRules();rmsg(e.message||'公開できませんでした')}
@@ -448,6 +453,7 @@ onAuthStateChanged(auth,async u=>{
  if(st!=='ok'){
   signedIn=false;show('login');$('#gIn').closest('.login').hidden=true;$('#setupBox').hidden=false;
   const owner=isOwner();$('#setupPub').hidden=!owner||st==='nodb';
+  if(owner&&st!=='nodb'){rmsg('');prepPublish()}
   $('#setupH').textContent=st==='nodb'?'帳簿用のデータベースがありません':owner?'帳簿のルールを公開してください':'準備中です';
   $('#setupP').textContent=st==='nodb'?'Firebaseのtorikera3に、名前が「choubo」のデータベースを作ってから開き直してください。':owner?'帳簿のデータを守るルールが、まだ公開されていないか、古くなっています。下のボタンを押すと、Googleの許可の画面が出て、そのまま公開されます。':st==='old'?'このアカウント（'+u.email+'）がまだ登録されていないか、マルックさんがルールを新しくしている途中です。マルックさんに確かめてもらってください。':'つながりませんでした。電波の良い場所で開き直してください。';
   return}
@@ -470,6 +476,7 @@ $('#who').textContent=u.email;
  $('#memBox').hidden=!isOwner();
  if(isOwner())unsubs.push(onSnapshot(membersRef,d=>{members=(d.exists()&&d.data().emails)||[];renderMembers()},()=>{}));
  $('#rulesRow').hidden=!isOwner();
+ if(isOwner())prepPublish();
  if(isOwner())clientId().then(c=>{if(document.activeElement!==$('#cidIn'))$('#cidIn').value=c});
 }
 
