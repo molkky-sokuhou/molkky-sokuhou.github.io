@@ -165,9 +165,9 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 </div>
 <div class="f"><label for="amount">金額</label>
 <div class="amt"><span>¥</span><input id="amount" inputmode="numeric" placeholder="0" aria-label="金額（円）"></div></div>
-<div class="f"><span class="lb">分類</span><div class="chips" id="cats"></div></div>
+<div class="f"><span class="lb">分類</span><div class="chips" id="cats"></div><p class="hint" id="linkHint" hidden></p></div>
 <div class="f"><label for="memo">内容</label><input type="text" id="memo" maxlength="60" placeholder="例）優勝賞品のモルックセット"></div>
-<div class="f"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><div id="otherBox" hidden><input type="text" id="otherWho" maxlength="12" placeholder="名前（例：しらい。）" aria-label="立て替えた人・預かった人の名前" style="margin-top:10px"><label class="chk"><input type="checkbox" id="keepP"> 次からも選べるように、選択肢に入れる</label></div><p class="hint" id="whoHint"></p></div>
+<div class="f" id="whoBox"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><div id="otherBox" hidden><input type="text" id="otherWho" maxlength="12" placeholder="名前（例：しらい。）" aria-label="立て替えた人・預かった人の名前" style="margin-top:10px"><label class="chk"><input type="checkbox" id="keepP"> 次からも選べるように、選択肢に入れる</label></div><p class="hint" id="whoHint"></p></div>
 <div class="f"><label for="date">日付</label><input type="date" id="date"></div>
 <div class="f"><label class="chk"><input type="checkbox" id="receipt"> 領収書・レシートがある</label></div>
 <div class="go"><button class="btn pri" id="save" type="submit">記入する</button></div>
@@ -215,8 +215,8 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
-const VERSION='2026.12.03-4';
-const CFG={"book": "torikera", "fund": "大会のお金", "people": ["マルック", "会長"], "opening": false, "bigLabel": "大会の収支（収入 − 支出）", "inCats": ["参加費", "協賛金", "物販", "その他"], "outCats": ["会場費", "賞品・記念品", "備品・道具", "印刷・制作", "当日の運営", "交通費", "その他"]};
+const VERSION='2026.12.03-5';
+const CFG={"book": "torikera", "fund": "大会のお金", "people": ["マルック", "会長"], "opening": false, "bigLabel": "大会のお金の残高（精算をすべて済ませた後）", "ownResult": true, "inCats": ["参加費", "協賛金", "物販", "会との受け渡し", "その他"], "outCats": ["会場費", "賞品・記念品", "備品・道具", "印刷・制作", "当日の運営", "交通費", "会との受け渡し", "その他"], "link": {"book": "tokumol", "cat": "会との受け渡し", "otherCat": "大会との受け渡し", "otherName": "徳モル出納帳", "otherShort": "徳モル", "myShort": "トリケラスリー", "otherFund": "会のお金"}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('ja-JP');
@@ -263,13 +263,14 @@ function renderForm(){
  const verb=form.t==='in'?'が預かった':'が立て替えた';
  $('#whos').innerHTML=whos.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.who}" data-w="${esc(w)}">${esc(w===CFG.fund?w:w===OTHER?'ほかの人'+verb:w+verb)}</button>`).join('');
  $('#otherBox').hidden=form.who!==OTHER;
+ const lk=isLink(form.cat);$('#whoBox').hidden=lk;$('#receipt').closest('.f').hidden=lk;$('#linkHint').hidden=!lk;if(lk)$('#linkHint').textContent=`「${L.otherName}」にも、同じ金額が「${form.t==='out'?'収入':'支出'}」として自動で入ります。直したり消したりしたときも、両方そろって変わります。`;
  $('#whoLb').textContent=form.t==='in'?'受け取ったお金はどこに':'どのお金で払った';
  whoHint();
  const off=!canWrite;document.querySelectorAll('#form input,#form button').forEach(e=>{if(e.id!=='cancelEdit')e.disabled=off});
 }
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{form.t=b.dataset.t;renderForm()});
 $('#cats').onclick=e=>{const b=e.target.closest('[data-c]');if(b){form.cat=b.dataset.c;renderForm()}};
-function curWho(){return form.who===OTHER?$('#otherWho').value.trim():form.who}
+function curWho(){if(isLink(form.cat))return CFG.fund;return form.who===OTHER?$('#otherWho').value.trim():form.who}
 function whoHint(){const w=curWho();$('#whoHint').textContent=form.who===CFG.fund?'':!w?'名前を入れてください。':(form.t==='in'?w+'さんが預かっているお金として、精算に出ます。':w+'さんに返すお金として、精算に出ます。')}
 $('#otherWho').oninput=whoHint;
 $('#whos').onclick=e=>{const b=e.target.closest('[data-w]');if(b){form.who=b.dataset.w;renderForm();if(form.who===OTHER)$('#otherWho').focus()}};
@@ -279,7 +280,9 @@ amountInput.oninput=()=>{const n=toNum(amountInput.value);amountInput.value=n?n.
 function resetForm(){editing=null;form={t:form.t,cat:null,who:CFG.fund};amountInput.value='';$('#memo').value='';$('#date').value=today();$('#receipt').checked=false;$('#otherWho').value='';$('#keepP').checked=false;$('#save').textContent='記入する';$('#editBtns').hidden=true;renderForm()}
 function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editing=e;const ow=e.who&&e.who!==CFG.fund&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund)};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;renderForm();show('add')}
 $('#cancelEdit').onclick=()=>{resetForm();show('list')};
-$('#delBtn').onclick=async()=>{if(!editing)return;const e=editing;if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の記録を消しますか？`,'消す'))return;const {id,pending,...body}=e;db.collection('entries').doc(id).delete().catch(fail);toast('消しました',()=>db.collection('entries').doc(id).set(body).catch(fail));resetForm();show('list')};
+$('#delBtn').onclick=async()=>{if(!editing)return;const e=editing;const lk=!!(e.link&&L);if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の記録を消しますか？${lk?'「'+L.otherName+'」の同じ記録も一緒に消えます。':''}`,'消す'))return;const {id,pending,...body}=e;
+ const bt=F.writeBatch(fs);bt.delete(F.doc(fs,...BASE,'entries',id));if(lk)bt.delete(partnerRef(id));bt.commit().catch(fail);
+ toast('消しました',()=>{const b2=F.writeBatch(fs);b2.set(F.doc(fs,...BASE,'entries',id),body);if(lk)b2.set(partnerRef(id),partnerOf(body));b2.commit().catch(fail)});resetForm();show('list')};
 $('#form').onsubmit=async ev=>{
  ev.preventDefault();if(!db||!canWrite)return;
  const amount=toNum(amountInput.value);
@@ -289,9 +292,20 @@ $('#form').onsubmit=async ev=>{
  if(!who){toast('立て替えた人・預かった人の名前を入れてください');$('#otherWho').focus();return}
  if(form.who===OTHER&&$('#keepP').checked&&who!==CFG.fund&&!people().includes(who))saveSettings({people:[...people(),who]});
  const body={date:$('#date').value||today(),type:form.t,amount,cat:form.cat,memo:$('#memo').value.trim(),who,receipt:$('#receipt').checked,settled:editing?!!editing.settled&&editing.who===who:false,createdAt:editing?.createdAt||new Date().toISOString()};
- if(editing){db.collection('entries').doc(editing.id).set(body).catch(fail);toast('直しました');resetForm();show('list')}
- else{const ref=db.collection('entries').doc('e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));ref.set(body).catch(fail);toast(`${body.type==='in'?'収入':'支出'} ${yen(amount)} を記入しました`,()=>ref.delete().catch(fail));resetForm()}
+ const lk=isLink(form.cat);
+ if(lk){body.link=L.book;body.receipt=true;if(!body.memo)body.memo=form.t==='out'?L.otherShort+'へ':L.otherShort+'から'}
+ const id=editing?editing.id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ const bt=F.writeBatch(fs);bt.set(F.doc(fs,...BASE,'entries',id),body);
+ if(lk)bt.set(partnerRef(id),partnerOf(body));else if(editing&&editing.link)bt.delete(partnerRef(id));
+ bt.commit().catch(fail);
+ if(editing){toast(lk?'直しました（'+L.otherName+'も直しました）':editing.link?'直しました（'+L.otherName+'の分は消しました）':'直しました');resetForm();show('list')}
+ else{toast(`${body.type==='in'?'収入':'支出'} ${yen(amount)} を記入しました${lk?'（'+L.otherName+'にも入れました）':''}`,()=>{const b2=F.writeBatch(fs);b2.delete(F.doc(fs,...BASE,'entries',id));if(lk)b2.delete(partnerRef(id));b2.commit().catch(fail)});resetForm()}
 };
+/* 帳簿どうしの連動（会と大会のあいだのお金の受け渡し） */
+const L=CFG.link||null;
+function isLink(c){return !!L&&c===L.cat}
+function partnerRef(id){return F.doc(fs,'choubo',L.book,'entries',id)}
+function partnerOf(b){return{date:b.date,type:b.type==='out'?'in':'out',amount:b.amount,cat:L.otherCat,memo:b.memo.replace(new RegExp('^'+L.otherShort+'(へ|から)$'),m=>b.type==='out'?L.myShort+'から':L.myShort+'へ'),who:L.otherFund,receipt:true,settled:false,createdAt:b.createdAt,link:CFG.book}}
 function fail(err){const c=err&&err.code;console.error(err);if(c==='permission-denied'){note('このアカウントには記入の許可がありません。マルックさんに「記入できる人」へ追加してもらってください。')}else toast('保存できませんでした。もう一度試してください。')}
 
 /* 記録 */
@@ -307,7 +321,7 @@ function renderList(){
   const [y,mo]=m.split('-');
   return `<h4 class="month">${esc(y)}年${Number(mo)}月<span>収入 ${yen(inn)}　支出 ${yen(out)}</span></h4>`+es.map(e=>{const d=(e.date||'').split('-');
    const who=e.who&&e.who!==CFG.fund?`${e.who}${e.type==='in'?'が預かり':'が立替'}`:CFG.fund;
-   return `<button type="button" class="row" data-id="${esc(e.id)}"><span class="d">${Number(d[1])}/${Number(d[2])}</span><span class="t"><b>${esc(e.memo||e.cat)}</b><small>${esc(e.cat)}・<span class="nw">${esc(who)}</span>${e.pending?'<span class="tag wait">送信待ち</span>':''}${pend(e)?'<span class="tag">精算まだ</span>':''}${e.receipt?'':'<span class="tag">領収書なし</span>'}</small></span><span class="m ${e.type==='in'?'in':'out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</span></button>`}).join('')}).join('')+'<p class="hint">行を押すと直したり消したりできます。</p>';
+   return `<button type="button" class="row" data-id="${esc(e.id)}"><span class="d">${Number(d[1])}/${Number(d[2])}</span><span class="t"><b>${esc(e.memo||e.cat)}</b><small>${esc(e.cat)}・<span class="nw">${esc(who)}</span>${e.pending?'<span class="tag wait">送信待ち</span>':''}${e.link&&L?'<span class="tag">'+esc(L.otherShort)+'と連動</span>':''}${pend(e)?'<span class="tag">精算まだ</span>':''}${e.receipt?'':'<span class="tag">領収書なし</span>'}</small></span><span class="m ${e.type==='in'?'in':'out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</span></button>`}).join('')}).join('')+'<p class="hint">行を押すと直したり消したりできます。</p>';
 }
 $('#flt').onclick=e=>{const b=e.target.closest('[data-f]');if(b){flt=b.dataset.f;renderList()}};
 $('#list').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&canWrite)startEdit(b.dataset.id)};
@@ -330,8 +344,12 @@ function renderSum(){
  let h=`<div class="total"><h2>${esc(CFG.bigLabel)}</h2><div class="big" style="color:${net<0?'var(--out)':'var(--ink)'}">${yen(net)}</div><div class="lines">`;
  if(CFG.opening)h+=`<div><span>はじめの残高</span><b>${yen(open)}</b></div>`;
  h+=`<div><span>収入の合計</span><b>${yen(inn)}</b></div><div><span>支出の合計</span><b>${yen(out)}</b></div>`;
+ const tIn=L?sum(e=>e.type==='in'&&e.cat===L.cat):0,tOut=L?sum(e=>e.type==='out'&&e.cat===L.cat):0;
+ if(L&&(tIn||tOut))h+=`<div><span>うち${esc(L.otherShort)}${CFG.ownResult?'から受け取った':'へ渡した'}</span><b>${yen(CFG.ownResult?tIn:tOut)}</b></div><div><span>うち${esc(L.otherShort)}${CFG.ownResult?'へ返した':'から戻った'}</span><b>${yen(CFG.ownResult?tOut:tIn)}</b></div>`;
+ const own=(inn-tIn)-(out-tOut);
+ if(CFG.ownResult)h+=`<div><span><b>大会そのものの収支</b><br><small style="color:var(--soft)">${esc(L.otherShort)}との受け渡しを除く</small></span><b style="color:${own<0?'var(--out)':'var(--ink)'}">${yen(own)}</b></div>`;
  if(pendNet)h+=`<div><span>手元・口座にあるはずの額</span><b>${yen(hand)}</b></div>`;
- h+=`</div>${pendNet?`<p class="hint">「手元・口座にあるはずの額」は、立て替え・預かりの精算をする前の額です。お金を数えて合わせるときに使います。</p>`:''}${CFG.opening?'':`<p class="hint">${net>=0?'黒字です。':'赤字です。'}</p>`}${noR?`<p class="hint">領収書がない支出が ${noR} 件あります。</p>`:''}</div>`;
+ h+=`</div>${pendNet?`<p class="hint">「手元・口座にあるはずの額」は、立て替え・預かりの精算をする前の額です。お金を数えて合わせるときに使います。</p>`:''}${CFG.ownResult?`<p class="hint">大会そのものは${own>=0?'黒字':'赤字'}です。</p>`:''}${noR?`<p class="hint">領収書がない支出が ${noR} 件あります。</p>`:''}</div>`;
  const cat=t=>{const m={};entries.filter(e=>e.type===t).forEach(e=>m[e.cat]=(m[e.cat]||0)+e.amount);const tot=Object.values(m).reduce((a,b)=>a+b,0);const ks=Object.keys(m).sort((a,b)=>m[b]-m[a]);
   return ks.length?ks.map(k=>`<div class="bar"><div class="l"><span>${esc(k)}</span><b>${yen(m[k])}</b></div><div class="tr"><i style="width:${(m[k]/tot*100).toFixed(1)}%;background:var(--${t==='in'?'in':'out'})"></i></div></div>`).join(''):'<p class="hint">まだありません。</p>'};
  h+=`<h3>支出の内訳</h3>${cat('out')}<h3>収入の内訳</h3>${cat('in')}`;
@@ -345,7 +363,7 @@ function renderSum(){
 }
 $('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=b.dataset.p;const items=entries.filter(x=>pend(x)&&x.who===p);
  if(!await ask(`${p}さんとのお金の受け渡しが済んだことにしますか？（${items.length}件）`,'済んだ'))return;
- const bt=writeBatch(fs);items.forEach(x=>bt.update(doc(fs,...BASE,'entries',x.id),{settled:true,settledAt:today()}));bt.commit().catch(fail);toast(p+'さんの精算を済みにしました')};
+ const bt=F.writeBatch(fs);items.forEach(x=>bt.update(F.doc(fs,...BASE,'entries',x.id),{settled:true,settledAt:today()}));bt.commit().catch(fail);toast(p+'さんの精算を済みにしました')};
 async function saveSettings(patch){const next={...settings,...patch};db.doc('settings/main').set(next).catch(fail);settings=next;renderAll();return true}
 $('#addP').onclick=async()=>{const n=$('#newP').value.trim();if(!n)return;if(n===CFG.fund||people().includes(n)){toast('その名前はもうあります');return}if(await saveSettings({people:[...people(),n]})){$('#newP').value='';toast(n+'さんを追加しました')}};
 $('#people').onclick=async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const p=b.dataset.rm;if(entries.some(x=>pend(x)&&x.who===p)){toast(p+'さんは精算がまだのお金があるので外せません');return}if(!await ask(p+'さんを選択肢から外しますか？（過去の記録はそのまま残ります）','外す'))return;saveSettings({people:people().filter(x=>x!==p)})};
@@ -362,7 +380,36 @@ $('#updBtn').onclick=reloadNow;$('#reload').onclick=()=>checkVer(true);
 checkVer();setInterval(checkVer,5*60*1000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkVer()});
 
+/* デモ（?demo=1）：Firebaseにつながず、この画面の中だけで動く。サンプルの記録入り */
+function makeDemo(){
+ const st={},subs=[];const fire=()=>subs.slice().forEach(f=>f());
+ const put=(book,id,d,t,a,c,m,w,r,set,link)=>{st['choubo/'+book+'/entries/'+id]={date:d,type:t,amount:a,cat:c,memo:m,who:w,receipt:r,settled:!!set,createdAt:d+'T10:00:00',...(link?{link}:{})}};
+ [['d1','2026-10-12','in',18000,'大会・イベント','10月の月例会 参加費','会のお金',true],['d2','2026-10-20','out',4400,'普及・体験会','体験会のモルック練習セット','マルック',true,true],
+  ['d3','2026-11-03','in',21000,'大会・イベント','11月の月例会 参加費','会のお金',true],['d4','2026-11-10','out',3200,'普及・体験会','体験会の道具代','マルック',true],
+  ['d5','2026-11-22','out',8800,'グッズ・制作物','Pフラッグ制作','会長',false],['d6','2026-11-28','in',10000,'協賛・寄付','地元のお店から協賛','会長',true],
+  ['d7','2026-12-02','out',1500,'大会・イベント','賞品の駄菓子','会のお金',true]].forEach(x=>put('tokumol',...x));
+ [['t1','2027-01-26','in',96000,'参加費','先行エントリーの参加費（振込）','会長',true],['t2','2027-02-10','out',22000,'会場費','北公園の使用料','大会のお金',true],
+  ['t3','2027-02-18','out',16500,'賞品・記念品','優勝・準優勝の賞品','マルック',true],['t4','2027-03-01','out',8200,'印刷・制作','パンフレット印刷','マルック',false],
+  ['t5','2027-03-27','in',24000,'参加費','当日受付の参加費（現金）','マルック',true],['t6','2027-03-27','out',5400,'当日の運営','スタッフの弁当','会長',true]].forEach(x=>put('torikera',...x));
+ put('tokumol','link1','2026-12-01','out',30000,'大会との受け渡し','トリケラスリーへ（準備金）','会のお金',true,false,'torikera');
+ put('torikera','link1','2026-12-01','in',30000,'会との受け渡し','徳モルから（準備金）','大会のお金',true,false,'tokumol');
+ st['choubo/tokumol/settings/main']={people:['マルック','会長'],opening:52000};
+ st['choubo/torikera/settings/main']={people:['マルック','会長'],opening:0};
+ const snap=p=>({id:p.split('/').pop(),exists:()=>p in st,data:()=>st[p],metadata:{hasPendingWrites:false,fromCache:false}});
+ const D={
+  doc:(fs,...p)=>({p:p.join('/')}),collection:(fs,...p)=>({c:p.join('/')}),getFirestore:()=>({}),
+  getDoc:async r=>snap(r.p),
+  setDoc:async(r,d)=>{st[r.p]=JSON.parse(JSON.stringify(d));fire()},updateDoc:async(r,d)=>{st[r.p]={...st[r.p],...d};fire()},deleteDoc:async r=>{delete st[r.p];fire()},
+  writeBatch:()=>{const ops=[];return{set:(r,d)=>ops.push(()=>st[r.p]=JSON.parse(JSON.stringify(d))),update:(r,d)=>ops.push(()=>st[r.p]={...st[r.p],...d}),delete:r=>ops.push(()=>delete st[r.p]),commit:async()=>{ops.forEach(o=>o());fire()}}},
+  onSnapshot:(ref,a,b)=>{const n=typeof a==='function'?a:b;let f;
+   if(ref.c){const dep=ref.c.split('/').length+1;f=()=>n({docs:Object.keys(st).filter(k=>k.startsWith(ref.c+'/')&&k.split('/').length===dep).map(snap),metadata:{fromCache:false}})}
+   else f=()=>n(snap(ref.p));
+   subs.push(f);setTimeout(f,0);return()=>{const i=subs.indexOf(f);if(i>=0)subs.splice(i,1)}}};
+ return D;
+}
 /* つなぐ（Firebase・Googleログイン） */
+const DEMO=/[?&]demo=1/.test(location.search);
+const F=DEMO?makeDemo():{doc,collection,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch,getDoc,getFirestore};
 const app=initializeApp({"apiKey": "AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw", "authDomain": "torikera3-afec3.firebaseapp.com", "projectId": "torikera3-afec3", "storageBucket": "torikera3-afec3.firebasestorage.app", "messagingSenderId": "504219934521", "appId": "1:504219934521:web:9671cb643eb5a1ca7152e8"});
 const auth=getAuth(app);
 const DBID='choubo';
@@ -385,14 +432,15 @@ service cloud.firestore {
 
 const BASE=['choubo',CFG.book];
 const OWNER='maruokaken19871028@gmail.com';
-const wrap=ref=>({set:d=>setDoc(ref,d),update:d=>updateDoc(ref,d),delete:()=>deleteDoc(ref),
- onSnapshot:(n,e)=>onSnapshot(ref,d=>n({exists:d.exists(),data:()=>d.data()}),e)});
-db={collection:c=>({doc:id=>wrap(doc(fs,...BASE,c,id))}),doc:p=>wrap(doc(fs,...BASE,...p.split('/')))};
-const membersRef=doc(fs,'choubo_admin','members');
+const wrap=ref=>({set:d=>F.setDoc(ref,d),update:d=>F.updateDoc(ref,d),delete:()=>F.deleteDoc(ref),
+ onSnapshot:(n,e)=>F.onSnapshot(ref,d=>n({exists:d.exists(),data:()=>d.data()}),e)});
+db={collection:c=>({doc:id=>wrap(F.doc(fs,...BASE,c,id))}),doc:p=>wrap(F.doc(fs,...BASE,...p.split('/')))};
+const membersRef=F.doc(fs,'choubo_admin','members');
 let members=[],unsubs=[],me=null;
 const isOwner=()=>me&&me.email===OWNER;
 
 $('#date').value=today();renderAll();show('login');
+if(DEMO){note('デモです。サンプルの記録が入っています。記入しても保存されず、開き直すと元に戻ります。');}
 $('#gIn').onclick=async()=>{const pv=new GoogleAuthProvider();pv.setCustomParameters({prompt:'select_account'});
  try{await signInWithPopup(auth,pv)}catch(e){if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code)){try{await signInWithRedirect(auth,pv)}catch(e2){$('#loginNote').textContent='ログインできませんでした（'+e2.code+'）'}}else if(e.code!=='auth/popup-closed-by-user')$('#loginNote').textContent='ログインできませんでした（'+e.code+'）'}};
 getRedirectResult(auth).catch(e=>{$('#loginNote').textContent='ログインできませんでした（'+e.code+'）'});
@@ -400,10 +448,10 @@ $('#gOut').onclick=async()=>{if(await ask('ログアウトしますか？','ロ�
 
 /* ルールの確認と公開（トリケラスリーの運営画面と同じ。Googleの許可で Firebase Rules API に送る） */
 const RS={state:'',token:'',exp:0,busy:false,again:0};
-async function checkRules(){try{await getDoc(doc(fs,'rulesVer',String(RULES_NO)));RS.state='ok'}catch(e){RS.state=e&&e.code==='permission-denied'?'old':e&&e.code==='not-found'?'nodb':'err'}renderRules();return RS.state}
+async function checkRules(){try{await F.getDoc(F.doc(fs,'rulesVer',String(RULES_NO)));RS.state='ok'}catch(e){RS.state=e&&e.code==='permission-denied'?'old':e&&e.code==='not-found'?'nodb':'err'}renderRules();return RS.state}
 function renderRules(){$('#rulesNo').textContent=RULES_NO;$('#rulesSt').textContent={ok:'本番のルールは最新です。',old:'本番のルールが古いです。「ルールを公開」を押してください。',nodb:'帳簿用のデータベース（choubo）が見つかりません。',err:'本番のルールを確かめられませんでした。'}[RS.state]||'';$('#rulesPub').disabled=$('#setupPub').disabled=RS.busy}
-async function clientId(){try{const d=await getDoc(doc(fs,'choubo_admin','deploy'));if(d.exists()&&d.data().clientId)return d.data().clientId}catch(e){}
- try{const d=await getDoc(doc(getFirestore(app),'t3','live','conf','deploy'));if(d.exists()&&d.data().clientId)return d.data().clientId}catch(e){}return ''}
+async function clientId(){try{const d=await F.getDoc(F.doc(fs,'choubo_admin','deploy'));if(d.exists()&&d.data().clientId)return d.data().clientId}catch(e){}
+ try{const d=await F.getDoc(F.doc(F.getFirestore(app),'t3','live','conf','deploy'));if(d.exists()&&d.data().clientId)return d.data().clientId}catch(e){}return ''}
 function loadGsi(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
 function rmsg(t){$('#setupMsg').textContent=t;$('#rulesSt').textContent=t}
 let CID='',GSI=false;
@@ -436,15 +484,16 @@ async function doPublish(){
   if(!r2.ok)throw new Error('ルールを切り替えられませんでした（'+r2.status+'）');
   rmsg('公開しました。行き渡るまで1分ほどかかります。そのまま待つと自動で開きます');
   const cid=CID;
-  let n=0;const poll=async()=>{if(await checkRules()==='ok'){RS.busy=false;renderRules();if(cid)setDoc(doc(fs,'choubo_admin','deploy'),{clientId:cid}).catch(()=>{});startData(me)}else if(++n<12)RS.again=setTimeout(poll,10000);else{RS.busy=false;renderRules();rmsg('まだ行き渡っていません。少ししてから開き直してください')}};
+  let n=0;const poll=async()=>{if(await checkRules()==='ok'){RS.busy=false;renderRules();if(cid)F.setDoc(F.doc(fs,'choubo_admin','deploy'),{clientId:cid}).catch(()=>{});startData(me)}else if(++n<12)RS.again=setTimeout(poll,10000);else{RS.busy=false;renderRules();rmsg('まだ行き渡っていません。少ししてから開き直してください')}};
   RS.again=setTimeout(poll,15000);
  }catch(e){RS.busy=false;renderRules();rmsg(e.message||'公開できませんでした')}
 }
 $('#setupPub').onclick=publishRules;$('#rulesPub').onclick=publishRules;
 $('#setupOut').onclick=()=>signOut(auth);
-$('#cidSave').onclick=()=>{const v=$('#cidIn').value.trim();if(v&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)){toast('形が違います（…apps.googleusercontent.com で終わる文字です）');return}setDoc(doc(fs,'choubo_admin','deploy'),{clientId:v}).then(()=>toast('保存しました'),fail)};
+$('#cidSave').onclick=()=>{const v=$('#cidIn').value.trim();if(v&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)){toast('形が違います（…apps.googleusercontent.com で終わる文字です）');return}F.setDoc(F.doc(fs,'choubo_admin','deploy'),{clientId:v}).then(()=>toast('保存しました'),fail)};
 
-onAuthStateChanged(auth,async u=>{
+if(DEMO){me={email:'demo@example.com'};$('#who').textContent='デモ（ログインなし）';$('#gOut').hidden=true;setTimeout(()=>{startData(me);note('デモです。サンプルの記録が入っています。記入しても保存されず、開き直すと元に戻ります。')},0)}
+else onAuthStateChanged(auth,async u=>{
  unsubs.forEach(f=>f());unsubs=[];me=u;clearTimeout(RS.again);
  $('#setupBox').hidden=true;$('#gIn').closest('.login').hidden=false;
  if(!u){signedIn=false;entries=[];note('');show('login');return}
@@ -468,13 +517,13 @@ $('#who').textContent=u.email;
  const wait=setTimeout(()=>note('データにつながるのを待っています。電波の良い場所なら、少し待つとつながります。'),10000);
  const denied=e=>{clearTimeout(wait);if(e&&e.code==='permission-denied'){signedIn=true;note('このアカウント（'+u.email+'）は、まだ登録されていません。マルックさんに「記入できる人」へ追加してもらってから、開き直してください。');canWrite=false;renderAll()}else note('データの読み込みが止まりました。開き直してください。')};
  canWrite=true;
- unsubs.push(onSnapshot(collection(fs,...BASE,'entries'),{includeMetadataChanges:true},s=>{
+ unsubs.push(F.onSnapshot(F.collection(fs,...BASE,'entries'),{includeMetadataChanges:true},s=>{
   entries=s.docs.map(d=>{const x=d.data();return{id:d.id,...x,amount:Number(x.amount)||0,pending:d.metadata.hasPendingWrites}});
-  if(!s.metadata.fromCache){clearTimeout(wait);note('')}
+  if(!s.metadata.fromCache){clearTimeout(wait);if(!DEMO)note('')}
   renderList();renderSum()},denied));
- unsubs.push(onSnapshot(doc(fs,...BASE,'settings','main'),d=>{if(d.exists())settings={people:CFG.people,opening:0,...d.data()};renderAll()},()=>{}));
+ unsubs.push(F.onSnapshot(F.doc(fs,...BASE,'settings','main'),d=>{if(d.exists())settings={people:CFG.people,opening:0,...d.data()};renderAll()},()=>{}));
  $('#memBox').hidden=!isOwner();
- if(isOwner())unsubs.push(onSnapshot(membersRef,d=>{members=(d.exists()&&d.data().emails)||[];renderMembers()},()=>{}));
+ if(isOwner())unsubs.push(F.onSnapshot(membersRef,d=>{members=(d.exists()&&d.data().emails)||[];renderMembers()},()=>{}));
  $('#rulesRow').hidden=!isOwner();
  if(isOwner())prepPublish();
  if(isOwner())clientId().then(c=>{if(document.activeElement!==$('#cidIn'))$('#cidIn').value=c});
@@ -483,8 +532,8 @@ $('#who').textContent=u.email;
 /* 記入できる人（マルックさんだけが変えられる） */
 function renderMembers(){$('#mems').innerHTML=[OWNER,...members.filter(m=>m!==OWNER)].map(m=>`<div class="mem"><span>${esc(m)}${m===OWNER?'（マルックさん）':''}</span>${m===OWNER?'':`<button type="button" data-m="${esc(m)}" aria-label="${esc(m)}を外す">×</button>`}</div>`).join('')}
 $('#addM').onclick=()=>{const m=$('#newM').value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){toast('メールアドレスの形を確かめてください');return}if(m===OWNER||members.includes(m)){toast('もう登録されています');return}
- setDoc(membersRef,{emails:[...members,m]}).catch(fail);$('#newM').value='';toast(m+' を追加しました。2つの帳簿の両方に入れます')};
-$('#mems').onclick=async e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;if(!await ask(m+' を外しますか？この人は帳簿を見られなくなります。','外す'))return;setDoc(membersRef,{emails:members.filter(x=>x!==m)}).catch(fail)};
+ F.setDoc(membersRef,{emails:[...members,m]}).catch(fail);$('#newM').value='';toast(m+' を追加しました。2つの帳簿の両方に入れます')};
+$('#mems').onclick=async e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;if(!await ask(m+' を外しますか？この人は帳簿を見られなくなります。','外す'))return;F.setDoc(membersRef,{emails:members.filter(x=>x!==m)}).catch(fail)};
 
 /* まとめて取り込む */
 let impRows=[];
@@ -510,7 +559,7 @@ $('#impCheck').onclick=()=>{const {out,bad}=parseImport($('#impText').value);imp
  $('#impPrev').innerHTML=out.length?`<p>${out.length}件（収入 ${yen(inn)}・支出 ${yen(ot)}）を取り込めます。${bad.length?`<br>${bad.join('・')}行目は形が合わないので飛ばします。`:''}${newP.length?`<br>「${esc(newP.join('、'))}」はお金を扱う人に追加します。`:''}</p><div class="go"><button class="btn pri" type="button" id="impGo">${out.length}件を取り込む</button></div>`:`<p class="hint">取り込める行がありませんでした。${bad.length?bad.join('・')+'行目の形を確かめてください。':''}</p>`;
  const go=$('#impGo');if(go)go.onclick=()=>{
   if(newP.length)saveSettings({people:[...people(),...newP]});
-  for(let k=0;k<impRows.length;k+=400){const bt=writeBatch(fs);impRows.slice(k,k+400).forEach((e,n)=>bt.set(doc(fs,...BASE,'entries','i'+Date.now().toString(36)+'-'+(k+n)),e));bt.commit().catch(fail)}
+  for(let k=0;k<impRows.length;k+=400){const bt=F.writeBatch(fs);impRows.slice(k,k+400).forEach((e,n)=>bt.set(F.doc(fs,...BASE,'entries','i'+Date.now().toString(36)+'-'+(k+n)),e));bt.commit().catch(fail)}
   toast(impRows.length+'件を取り込みました');impRows=[];$('#impText').value='';$('#impPrev').innerHTML='';show('list')}};
 
 }

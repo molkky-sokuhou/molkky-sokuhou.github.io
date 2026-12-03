@@ -11,13 +11,15 @@ apps={
  MEMOPH='例）体験会のモルック道具代',OPENLABEL='はじめの残高（帳簿をつけ始めた時点で会にあったお金）',OPENHINT='メモ帳の記録を入れる前の残高があれば、ここに入れます。',
  icon=('帳','#1f3d66','#556030','徳モル'),
  cfg=dict(book='tokumol',fund='会のお金',people=['マルック','会長'],opening=True,bigLabel='会のお金の残高（精算をすべて済ませた後）',
-  inCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','その他'],outCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','その他'])),
+  inCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],outCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],
+  link=dict(book='torikera',cat='大会との受け渡し',otherCat='会との受け渡し',otherName='トリケラスリー精算',otherShort='トリケラスリー',myShort='徳モル',otherFund='大会のお金'))),
 'torikera-seisan':dict(TITLE='トリケラスリー 精算',SHORT='トリケラ精算',SUB='徳島モルックの会 主催大会',COLORNOTE='深い森の緑と黄土色（恐竜の世界）',THEMECOLOR='#2c4a37',
  BG='#f5f4ef,#141511',PAPER='#fcfbf7,#1d1f19',RULE='#d6d1bd,#3a3a2e',MAIN='#2c4a37,#9ccbad',SUBC='#8a5f12,#e0b45c',
  MEMOPH='例）優勝賞品のモルックセット',OPENLABEL='',OPENHINT='',
  icon=('算','#2c4a37','#8a5f12','トリケラ'),
- cfg=dict(book='torikera',fund='大会のお金',people=['マルック','会長'],opening=False,bigLabel='大会の収支（収入 − 支出）',
-  inCats=['参加費','協賛金','物販','その他'],outCats=['会場費','賞品・記念品','備品・道具','印刷・制作','当日の運営','交通費','その他'])),
+ cfg=dict(book='torikera',fund='大会のお金',people=['マルック','会長'],opening=False,bigLabel='大会のお金の残高（精算をすべて済ませた後）',ownResult=True,
+  inCats=['参加費','協賛金','物販','会との受け渡し','その他'],outCats=['会場費','賞品・記念品','備品・道具','印刷・制作','当日の運営','交通費','会との受け渡し','その他'],
+  link=dict(book='tokumol',cat='会との受け渡し',otherCat='大会との受け渡し',otherName='徳モル出納帳',otherShort='徳モル',myShort='トリケラスリー',otherFund='会のお金'))),
 }
 def icon(ch,c1,c2,label,size,path):
   S=512;im=Image.new('RGB',(S,S),'#fbfcf8');d=ImageDraw.Draw(im)
