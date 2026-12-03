@@ -111,6 +111,9 @@ h3{font-size:1.1rem;margin:28px 0 8px}
 .mem button{min-width:44px;min-height:44px;border:0;background:none;color:var(--soft);font-size:1.1rem;cursor:pointer}
 details.imp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .tag.wait{background:var(--sub);color:var(--paper)}
+.tbar{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:2px max(4vw,14px) 6px}
+.tbar label{font-size:.9rem;font-weight:600;color:var(--soft);white-space:nowrap}
+select{flex:1;width:100%;min-height:46px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);padding:6px 10px;font-size:max(16px,1rem);font-weight:600}
 /* ページ内の確認・お知らせ */
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(92vw,520px);background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 14px;display:none;gap:10px;align-items:center;z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .toast.on{display:flex}
@@ -127,10 +130,11 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <body>
 <header>
 <div class="top">
-<h1>__TITLE__<small>__SUB__</small></h1>
+<h1>__TITLE__<small id="subT">__SUB__</small></h1>
 <button class="tg" id="fsBtn" type="button" aria-label="文字の大きさ">文字 標準</button>
 <button class="tg" id="thBtn" type="button" aria-label="明るさの切り替え">暗く</button>
 </div>
+<div class="tbar" id="tbar" hidden><label for="tSel">大会</label><select id="tSel"></select></div>
 <nav role="tablist">
 <button role="tab" data-v="add" aria-selected="true">記入する</button>
 <button role="tab" data-v="list" aria-selected="false">記録</button>
@@ -165,7 +169,7 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 </div>
 <div class="f"><label for="amount">金額</label>
 <div class="amt"><span>¥</span><input id="amount" inputmode="numeric" placeholder="0" aria-label="金額（円）"></div></div>
-<div class="f"><span class="lb">分類</span><div class="chips" id="cats"></div><p class="hint" id="linkHint" hidden></p></div>
+<div class="f"><span class="lb">分類</span><div class="chips" id="cats"></div><div id="linkBox" hidden><label class="lb" for="linkSel" style="margin-top:12px">どの大会と</label><select id="linkSel"></select><p class="hint" id="linkHint"></p></div></div>
 <div class="f"><label for="memo">内容</label><input type="text" id="memo" maxlength="60" placeholder="__MEMOPH__"></div>
 <div class="f" id="whoBox"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><div id="otherBox" hidden><input type="text" id="otherWho" maxlength="12" placeholder="名前（例：しらい。）" aria-label="立て替えた人・預かった人の名前" style="margin-top:10px"><label class="chk"><input type="checkbox" id="keepP"> 次からも選べるように、選択肢に入れる</label></div><p class="hint" id="whoHint"></p></div>
 <div class="f"><label for="date">日付</label><input type="date" id="date"></div>
@@ -197,6 +201,12 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <div class="go"><button class="btn" type="button" id="impCheck">中身を確かめる</button></div>
 <div id="impPrev"></div>
 </details>
+<div class="f" id="tBox" hidden><span class="lb">この大会</span>
+<div class="addp"><input type="text" id="tName" maxlength="30" aria-label="大会の名前"><button class="btn" type="button" id="tRename">名前を保存</button></div>
+<div class="go" style="margin-top:10px"><button class="btn" type="button" id="tDone"></button></div>
+<p class="hint">終わった大会は「終了」にすると、切り替えの一覧で下にまとまります。記録は消えず、いつでも見返せます。</p>
+<span class="lb" style="margin-top:16px">大会を追加</span>
+<div class="addp"><input type="text" id="tNew" maxlength="30" placeholder="例）渦潮3.0" aria-label="追加する大会の名前"><button class="btn" type="button" id="tAdd">追加</button></div></div>
 <div class="f" id="memBox" hidden><span class="lb">記入できる人（Googleアカウント）</span><div id="mems"></div>
 <div class="addp" style="margin-top:8px"><input type="text" id="newM" inputmode="email" placeholder="会長さんのGmailアドレス" aria-label="追加するメールアドレス"><button class="btn" type="button" id="addM">追加</button></div>
 <p class="hint">2つの帳簿（徳モル・トリケラスリー）で共通です。ここを変えられるのはマルックさんだけです。</p></div>
@@ -263,7 +273,8 @@ function renderForm(){
  const verb=form.t==='in'?'が預かった':'が立て替えた';
  $('#whos').innerHTML=whos.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.who}" data-w="${esc(w)}">${esc(w===CFG.fund?w:w===OTHER?'ほかの人'+verb:w+verb)}</button>`).join('');
  $('#otherBox').hidden=form.who!==OTHER;
- const lk=isLink(form.cat);$('#whoBox').hidden=lk;$('#receipt').closest('.f').hidden=lk;$('#linkHint').hidden=!lk;if(lk)$('#linkHint').textContent=`「${L.otherName}」にも、同じ金額が「${form.t==='out'?'収入':'支出'}」として自動で入ります。直したり消したりしたときも、両方そろって変わります。`;
+ const lk=isLink(form.cat);$('#whoBox').hidden=lk;$('#receipt').closest('.f').hidden=lk;$('#linkBox').hidden=!lk;$('#linkSel').closest('div').querySelector('label').hidden=$('#linkSel').hidden=!!CFG.multi;
+ if(lk){if(!CFG.multi)renderLinkSel();const tg=linkTarget();$('#linkHint').textContent=`${CFG.multi?'「徳モル出納帳」':'「'+taiName(tg)+'」の大会精算'}にも、同じ金額が「${form.t==='out'?'収入':'支出'}」として自動で入ります。直したり消したりしたときも、両方そろって変わります。`}
  $('#whoLb').textContent=form.t==='in'?'受け取ったお金はどこに':'どのお金で払った';
  whoHint();
  const off=!canWrite;document.querySelectorAll('#form input,#form button').forEach(e=>{if(e.id!=='cancelEdit')e.disabled=off});
@@ -278,11 +289,11 @@ const amountInput=$('#amount');
 const toNum=s=>Number(String(s).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^\d]/g,''))||0;
 amountInput.oninput=()=>{const n=toNum(amountInput.value);amountInput.value=n?n.toLocaleString('ja-JP'):''};
 function resetForm(){editing=null;form={t:form.t,cat:null,who:CFG.fund};amountInput.value='';$('#memo').value='';$('#date').value=today();$('#receipt').checked=false;$('#otherWho').value='';$('#keepP').checked=false;$('#save').textContent='記入する';$('#editBtns').hidden=true;renderForm()}
-function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editing=e;const ow=e.who&&e.who!==CFG.fund&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund)};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;renderForm();show('add')}
+function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editing=e;form.linkBook=e.link&&!CFG.multi?e.link:null;const ow=e.who&&e.who!==CFG.fund&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund),linkBook:e.link&&!CFG.multi?e.link:null};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;renderForm();show('add')}
 $('#cancelEdit').onclick=()=>{resetForm();show('list')};
-$('#delBtn').onclick=async()=>{if(!editing)return;const e=editing;const lk=!!(e.link&&L);if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の記録を消しますか？${lk?'「'+L.otherName+'」の同じ記録も一緒に消えます。':''}`,'消す'))return;const {id,pending,...body}=e;
- const bt=F.writeBatch(fs);bt.delete(F.doc(fs,...BASE,'entries',id));if(lk)bt.delete(partnerRef(id));bt.commit().catch(fail);
- toast('消しました',()=>{const b2=F.writeBatch(fs);b2.set(F.doc(fs,...BASE,'entries',id),body);if(lk)b2.set(partnerRef(id),partnerOf(body));b2.commit().catch(fail)});resetForm();show('list')};
+$('#delBtn').onclick=async()=>{if(!editing)return;const e=editing;const lk=!!(e.link&&L);if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の記録を消しますか？${lk?'「'+linkName(e.link)+'」の同じ記録も一緒に消えます。':''}`,'消す'))return;const {id,pending,...body}=e;
+ const bt=F.writeBatch(fs);bt.delete(F.doc(fs,...BASE,'entries',id));if(lk)bt.delete(partnerRef(id,e.link));bt.commit().catch(fail);
+ toast('消しました',()=>{const b2=F.writeBatch(fs);b2.set(F.doc(fs,...BASE,'entries',id),body);if(lk)b2.set(partnerRef(id,e.link),partnerOf(body,e.link,body.memo));b2.commit().catch(fail)});resetForm();show('list')};
 $('#form').onsubmit=async ev=>{
  ev.preventDefault();if(!db||!canWrite)return;
  const amount=toNum(amountInput.value);
@@ -293,19 +304,30 @@ $('#form').onsubmit=async ev=>{
  if(form.who===OTHER&&$('#keepP').checked&&who!==CFG.fund&&!people().includes(who))saveSettings({people:[...people(),who]});
  const body={date:$('#date').value||today(),type:form.t,amount,cat:form.cat,memo:$('#memo').value.trim(),who,receipt:$('#receipt').checked,settled:editing?!!editing.settled&&editing.who===who:false,createdAt:editing?.createdAt||new Date().toISOString()};
  const lk=isLink(form.cat);
- if(lk){body.link=L.book;body.receipt=true;if(!body.memo)body.memo=form.t==='out'?L.otherShort+'へ':L.otherShort+'から'}
+ const tg=lk?linkTarget():null,userMemo=body.memo;
+ if(lk){body.link=tg;body.receipt=true;if(!body.memo)body.memo=linkName(tg)+(form.t==='out'?'へ':'から')}
  const id=editing?editing.id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  const bt=F.writeBatch(fs);bt.set(F.doc(fs,...BASE,'entries',id),body);
- if(lk)bt.set(partnerRef(id),partnerOf(body));else if(editing&&editing.link)bt.delete(partnerRef(id));
+ if(editing&&editing.link&&editing.link!==tg)bt.delete(partnerRef(id,editing.link));
+ if(lk)bt.set(partnerRef(id,tg),partnerOf(body,tg,userMemo));
  bt.commit().catch(fail);
- if(editing){toast(lk?'直しました（'+L.otherName+'も直しました）':editing.link?'直しました（'+L.otherName+'の分は消しました）':'直しました');resetForm();show('list')}
- else{toast(`${body.type==='in'?'収入':'支出'} ${yen(amount)} を記入しました${lk?'（'+L.otherName+'にも入れました）':''}`,()=>{const b2=F.writeBatch(fs);b2.delete(F.doc(fs,...BASE,'entries',id));if(lk)b2.delete(partnerRef(id));b2.commit().catch(fail)});resetForm()}
+ if(editing){toast(lk?'直しました（'+linkName(tg)+'の分も直しました）':editing.link?'直しました（'+linkName(editing.link)+'の分は消しました）':'直しました');resetForm();show('list')}
+ else{toast(`${body.type==='in'?'収入':'支出'} ${yen(amount)} を記入しました${lk?'（'+linkName(tg)+'にも入れました）':''}`,()=>{const b2=F.writeBatch(fs);b2.delete(F.doc(fs,...BASE,'entries',id));if(lk)b2.delete(partnerRef(id,tg));b2.commit().catch(fail)});resetForm()}
 };
 /* 帳簿どうしの連動（会と大会のあいだのお金の受け渡し） */
 const L=CFG.link||null;
+/* 大会の一覧（choubo/_index の taikai）。徳モルと大会精算で共通 */
+let TL=[];
+const DEF_TL=[{id:'torikera',name:'トリケラスリー2歩目',done:false}];
+const tlist=()=>TL.length?TL:DEF_TL;
+const taiName=id=>(tlist().find(t=>t.id===id)||{}).name||'大会';
+const linkName=b=>b==='tokumol'?'徳モル':taiName(b);
 function isLink(c){return !!L&&c===L.cat}
-function partnerRef(id){return F.doc(fs,'choubo',L.book,'entries',id)}
-function partnerOf(b){return{date:b.date,type:b.type==='out'?'in':'out',amount:b.amount,cat:L.otherCat,memo:b.memo.replace(new RegExp('^'+L.otherShort+'(へ|から)$'),m=>b.type==='out'?L.myShort+'から':L.myShort+'へ'),who:L.otherFund,receipt:true,settled:false,createdAt:b.createdAt,link:CFG.book}}
+/* 相手の帳簿：大会精算なら徳モル、徳モルなら選んだ大会 */
+function linkTarget(){return CFG.multi?'tokumol':(form.linkBook||(tlist().find(t=>!t.done)||tlist()[0]).id)}
+function partnerRef(id,book){return F.doc(fs,'choubo',book,'entries',id)}
+function partnerOf(b,book,userMemo){const out=b.type==='out',self=CFG.multi?taiName(BOOK):'徳モル';
+ return{date:b.date,type:out?'in':'out',amount:b.amount,cat:L.otherCat,memo:userMemo||(self+(out?'から':'へ')),who:L.otherFund,receipt:true,settled:false,createdAt:b.createdAt,link:CFG.multi?BOOK:'tokumol'}}
 function fail(err){const c=err&&err.code;console.error(err);if(c==='permission-denied'){note('このアカウントには記入の許可がありません。マルックさんに「記入できる人」へ追加してもらってください。')}else toast('保存できませんでした。もう一度試してください。')}
 
 /* 記録 */
@@ -321,7 +343,7 @@ function renderList(){
   const [y,mo]=m.split('-');
   return `<h4 class="month">${esc(y)}年${Number(mo)}月<span>収入 ${yen(inn)}　支出 ${yen(out)}</span></h4>`+es.map(e=>{const d=(e.date||'').split('-');
    const who=e.who&&e.who!==CFG.fund?`${e.who}${e.type==='in'?'が預かり':'が立替'}`:CFG.fund;
-   return `<button type="button" class="row" data-id="${esc(e.id)}"><span class="d">${Number(d[1])}/${Number(d[2])}</span><span class="t"><b>${esc(e.memo||e.cat)}</b><small>${esc(e.cat)}・<span class="nw">${esc(who)}</span>${e.pending?'<span class="tag wait">送信待ち</span>':''}${e.link&&L?'<span class="tag">'+esc(L.otherShort)+'と連動</span>':''}${pend(e)?'<span class="tag">精算まだ</span>':''}${e.receipt?'':'<span class="tag">領収書なし</span>'}</small></span><span class="m ${e.type==='in'?'in':'out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</span></button>`}).join('')}).join('')+'<p class="hint">行を押すと直したり消したりできます。</p>';
+   return `<button type="button" class="row" data-id="${esc(e.id)}"><span class="d">${Number(d[1])}/${Number(d[2])}</span><span class="t"><b>${esc(e.memo||e.cat)}</b><small>${esc(e.cat)}・<span class="nw">${esc(who)}</span>${e.pending?'<span class="tag wait">送信待ち</span>':''}${e.link&&L?'<span class="tag">'+esc(linkName(e.link))+'と連動</span>':''}${pend(e)?'<span class="tag">精算まだ</span>':''}${e.receipt?'':'<span class="tag">領収書なし</span>'}</small></span><span class="m ${e.type==='in'?'in':'out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</span></button>`}).join('')}).join('')+'<p class="hint">行を押すと直したり消したりできます。</p>';
 }
 $('#flt').onclick=e=>{const b=e.target.closest('[data-f]');if(b){flt=b.dataset.f;renderList()}};
 $('#list').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&canWrite)startEdit(b.dataset.id)};
@@ -393,6 +415,8 @@ function makeDemo(){
   ['t5','2027-03-27','in',24000,'参加費','当日受付の参加費（現金）','マルック',true],['t6','2027-03-27','out',5400,'当日の運営','スタッフの弁当','会長',true]].forEach(x=>put('torikera',...x));
  put('tokumol','link1','2026-12-01','out',30000,'大会との受け渡し','トリケラスリーへ（準備金）','会のお金',true,false,'torikera');
  put('torikera','link1','2026-12-01','in',30000,'会との受け渡し','徳モルから（準備金）','大会のお金',true,false,'tokumol');
+ st['choubo/_index']={taikai:[{id:'torikera',name:'トリケラスリー2歩目',done:false},{id:'tdemo1',name:'渦潮2.0',done:true}]};
+ put('tdemo1','u1','2026-09-14','in',36000,'参加費','参加費（24名）','会長',true,true);put('tdemo1','u2','2026-09-14','out',12000,'賞品・記念品','優勝トロフィー','会長',true,true);
  st['choubo/tokumol/settings/main']={people:['マルック','会長'],opening:52000};
  st['choubo/torikera/settings/main']={people:['マルック','会長'],opening:0};
  const snap=p=>({id:p.split('/').pop(),exists:()=>p in st,data:()=>st[p],metadata:{hasPendingWrites:false,fromCache:false}});
@@ -430,7 +454,9 @@ service cloud.firestore {
   }
 }`;
 
-const BASE=['choubo',CFG.book];
+let BOOK=CFG.book;
+if(CFG.multi){const q=new URLSearchParams(location.search).get('t');BOOK=(q&&/^[\w-]{1,40}$/.test(q))?q:(ls.get('choubo-taikai')||CFG.book)}
+let BASE=['choubo',BOOK];
 const OWNER='__OWNER__';
 const wrap=ref=>({set:d=>F.setDoc(ref,d),update:d=>F.updateDoc(ref,d),delete:()=>F.deleteDoc(ref),
  onSnapshot:(n,e)=>F.onSnapshot(ref,d=>n({exists:d.exists(),data:()=>d.data()}),e)});
@@ -508,12 +534,12 @@ else onAuthStateChanged(auth,async u=>{
   return}
  startData(u);
 });
-function startData(u){
+function startData(u,keepView){
  unsubs.forEach(f=>f());unsubs=[];
  $('#setupBox').hidden=true;$('#gIn').closest('.login').hidden=false;
  signedIn=true;
 $('#who').textContent=u.email;
- const h=location.hash.slice(1);show(['list','sum'].includes(h)?h:'add');
+ if(!keepView){const h=location.hash.slice(1);show(['list','sum'].includes(h)?h:'add')}
  const wait=setTimeout(()=>note('データにつながるのを待っています。電波の良い場所なら、少し待つとつながります。'),10000);
  const denied=e=>{clearTimeout(wait);if(e&&e.code==='permission-denied'){signedIn=true;note('このアカウント（'+u.email+'）は、まだ登録されていません。マルックさんに「記入できる人」へ追加してもらってから、開き直してください。');canWrite=false;renderAll()}else note('データの読み込みが止まりました。開き直してください。')};
  canWrite=true;
@@ -522,6 +548,8 @@ $('#who').textContent=u.email;
   if(!s.metadata.fromCache){clearTimeout(wait);if(!DEMO)note('')}
   renderList();renderSum()},denied));
  unsubs.push(F.onSnapshot(F.doc(fs,...BASE,'settings','main'),d=>{if(d.exists())settings={people:CFG.people,opening:0,...d.data()};renderAll()},()=>{}));
+ unsubs.push(F.onSnapshot(indexRef(),d=>{TL=(d.exists()&&Array.isArray(d.data().taikai))?d.data().taikai:[];renderTaikai();renderList();renderForm()},()=>{}));
+ renderTaikai();
  $('#memBox').hidden=!isOwner();
  if(isOwner())unsubs.push(F.onSnapshot(membersRef,d=>{members=(d.exists()&&d.data().emails)||[];renderMembers()},()=>{}));
  $('#rulesRow').hidden=!isOwner();
@@ -529,10 +557,40 @@ $('#who').textContent=u.email;
  if(isOwner())clientId().then(c=>{if(document.activeElement!==$('#cidIn'))$('#cidIn').value=c});
 }
 
+/* 大会の切り替え・追加・終了（大会精算）、受け渡し先の大会（徳モル） */
+const indexRef=()=>F.doc(fs,'choubo','_index');
+function renderTaikai(){
+ const L2=tlist(),act=L2.filter(t=>!t.done),fin=L2.filter(t=>t.done);
+ if(CFG.multi){
+  if(!L2.some(t=>t.id===BOOK)&&TL.length){switchTaikai((act[0]||L2[0]).id);return}
+  $('#tbar').hidden=false;
+  $('#tSel').innerHTML=act.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')+(fin.length?`<optgroup label="終わった大会">${fin.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}（終了）</option>`).join('')}</optgroup>`:'')+'<option value="+">＋ 大会を追加する</option>';
+  $('#tSel').value=BOOK;
+  const cur=L2.find(t=>t.id===BOOK)||{name:taiName(BOOK)};
+  $('#subT').textContent=cur.name+(cur.done?'（終了）':'');document.title=cur.name+' 精算';
+  $('#tBox').hidden=false;if(document.activeElement!==$('#tName'))$('#tName').value=cur.name||'';$('#tDone').textContent=cur.done?'開催中に戻す':'この大会を終了にする';
+ }else renderLinkSel();
+}
+function renderLinkSel(){const L2=tlist();const cur=form.linkBook||(L2.find(t=>!t.done)||L2[0]).id;
+ const opts=L2.filter(t=>!t.done||t.id===cur);
+ $('#linkSel').innerHTML=opts.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}${t.done?'（終了）':''}</option>`).join('');$('#linkSel').value=cur}
+$('#linkSel').onchange=()=>{form.linkBook=$('#linkSel').value;renderForm()};
+function switchTaikai(id){if(id===BOOK)return;BOOK=id;BASE=['choubo',id];ls.set('choubo-taikai',id);
+ try{const u=new URL(location.href);u.searchParams.set('t',id);history.replaceState(null,'',u)}catch(e){}
+ entries=[];settings={people:CFG.people,opening:0};editing=null;resetForm();renderTaikai();if(me)startData(me,true)}
+$('#tSel').onchange=()=>{const v=$('#tSel').value;if(v==='+'){$('#tSel').value=BOOK;show('sum');$('#tNew').focus();return}switchTaikai(v)};
+function saveIndex(next){TL=next;renderTaikai();F.setDoc(indexRef(),{taikai:next}).catch(fail)}
+$('#tAdd').onclick=()=>{const n=$('#tNew').value.trim();if(!n){toast('大会の名前を入れてください');return}if(tlist().some(t=>t.name===n)){toast('同じ名前の大会があります');return}
+ const id='t'+Date.now().toString(36);saveIndex([...tlist(),{id,name:n,done:false}]);$('#tNew').value='';toast('「'+n+'」を追加しました');switchTaikai(id)};
+$('#tRename').onclick=()=>{const n=$('#tName').value.trim();if(!n)return;saveIndex(tlist().map(t=>t.id===BOOK?{...t,name:n}:t));toast('名前を保存しました')};
+$('#tDone').onclick=async()=>{const cur=tlist().find(t=>t.id===BOOK);if(!cur)return;
+ if(!cur.done&&!await ask(`「${cur.name}」を終了にしますか？記録はそのまま残り、あとから開催中に戻すこともできます。`,'終了にする'))return;
+ saveIndex(tlist().map(t=>t.id===BOOK?{...t,done:!t.done}:t))};
+
 /* 記入できる人（マルックさんだけが変えられる） */
 function renderMembers(){$('#mems').innerHTML=[OWNER,...members.filter(m=>m!==OWNER)].map(m=>`<div class="mem"><span>${esc(m)}${m===OWNER?'（マルックさん）':''}</span>${m===OWNER?'':`<button type="button" data-m="${esc(m)}" aria-label="${esc(m)}を外す">×</button>`}</div>`).join('')}
 $('#addM').onclick=()=>{const m=$('#newM').value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){toast('メールアドレスの形を確かめてください');return}if(m===OWNER||members.includes(m)){toast('もう登録されています');return}
- F.setDoc(membersRef,{emails:[...members,m]}).catch(fail);$('#newM').value='';toast(m+' を追加しました。2つの帳簿の両方に入れます')};
+ F.setDoc(membersRef,{emails:[...members,m]}).catch(fail);$('#newM').value='';toast(m+' を追加しました。徳モルと大会精算の両方に入れます')};
 $('#mems').onclick=async e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;if(!await ask(m+' を外しますか？この人は帳簿を見られなくなります。','外す'))return;F.setDoc(membersRef,{emails:members.filter(x=>x!==m)}).catch(fail)};
 
 /* まとめて取り込む */

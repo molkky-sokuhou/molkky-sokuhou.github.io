@@ -12,14 +12,14 @@ apps={
  icon=('帳','#1f3d66','#556030','徳モル'),
  cfg=dict(book='tokumol',fund='会のお金',people=['マルック','会長'],opening=True,bigLabel='会のお金の残高（精算をすべて済ませた後）',
   inCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],outCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],
-  link=dict(book='torikera',cat='大会との受け渡し',otherCat='会との受け渡し',otherName='トリケラスリー精算',otherShort='トリケラスリー',myShort='徳モル',otherFund='大会のお金'))),
-'torikera-seisan':dict(TITLE='トリケラスリー 精算',SHORT='トリケラ精算',SUB='徳島モルックの会 主催大会',COLORNOTE='深い森の緑と黄土色（恐竜の世界）',THEMECOLOR='#2c4a37',
+  link=dict(book='torikera',cat='大会との受け渡し',otherCat='会との受け渡し',otherShort='大会',otherFund='大会のお金'))),
+'taikai-seisan':dict(TITLE='大会精算',SHORT='大会精算',SUB='徳島モルックの会 主催大会',COLORNOTE='深い森の緑と黄土色（会の大会の旗の色）',THEMECOLOR='#2c4a37',
  BG='#f5f4ef,#141511',PAPER='#fcfbf7,#1d1f19',RULE='#d6d1bd,#3a3a2e',MAIN='#2c4a37,#9ccbad',SUBC='#8a5f12,#e0b45c',
  MEMOPH='例）優勝賞品のモルックセット',OPENLABEL='',OPENHINT='',
- icon=('算','#2c4a37','#8a5f12','トリケラ'),
- cfg=dict(book='torikera',fund='大会のお金',people=['マルック','会長'],opening=False,bigLabel='大会のお金の残高（精算をすべて済ませた後）',ownResult=True,
+ icon=('算','#2c4a37','#8a5f12','大会精算'),
+ cfg=dict(book='torikera',multi=True,fund='大会のお金',people=['マルック','会長'],opening=False,bigLabel='大会のお金の残高（精算をすべて済ませた後）',ownResult=True,
   inCats=['参加費','協賛金','物販','会との受け渡し','その他'],outCats=['会場費','賞品・記念品','備品・道具','印刷・制作','当日の運営','交通費','会との受け渡し','その他'],
-  link=dict(book='tokumol',cat='会との受け渡し',otherCat='大会との受け渡し',otherName='徳モル出納帳',otherShort='徳モル',myShort='トリケラスリー',otherFund='会のお金'))),
+  link=dict(book='tokumol',cat='会との受け渡し',otherCat='大会との受け渡し',otherShort='徳モル',otherFund='会のお金'))),
 }
 def icon(ch,c1,c2,label,size,path):
   S=512;im=Image.new('RGB',(S,S),'#fbfcf8');d=ImageDraw.Draw(im)
@@ -41,3 +41,13 @@ for k,a in apps.items():
     "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]},open(f'../{k}/manifest.json','w',encoding='utf-8'),ensure_ascii=False)
   for sz in(180,192,512): icon(*a['icon'],sz,f'../{k}/icon-{sz}.png')
 print('ok')
+
+# 旧トリケラスリー精算のURLは大会精算へ（ホーム画面に追加した古いアプリも、版の確認でここに来て移る）
+os.makedirs('../torikera-seisan',exist_ok=True)
+open('../torikera-seisan/index.html','w',encoding='utf-8').write('''<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>大会精算へ移りました</title>
+<meta http-equiv="refresh" content="0;url=../taikai-seisan/?t=torikera"><script>location.replace('../taikai-seisan/?t=torikera'+location.hash)</script></head>
+<body style="font-family:sans-serif;padding:24px;line-height:1.7">トリケラスリー精算は「大会精算」に移りました。<a href="../taikai-seisan/?t=torikera">大会精算を開く</a>。ホーム画面のアイコンも、大会精算を開いて追加し直してください。</body></html>''')
+json.dump({"version":"9999.99.99"},open('../torikera-seisan/version.json','w'))
+for f in ('manifest.json','icon-180.png','icon-192.png','icon-512.png'):
+  try: os.remove('../torikera-seisan/'+f)
+  except FileNotFoundError: pass
