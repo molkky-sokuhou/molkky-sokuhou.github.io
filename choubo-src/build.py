@@ -1,4 +1,4 @@
-import json,os
+import json,os,shutil
 from PIL import Image,ImageDraw,ImageFont
 import pathlib;H=pathlib.Path(__file__).resolve().parent;os.chdir(H);t=open('template.html',encoding='utf-8').read()
 import sys;V=sys.argv[1] if len(sys.argv)>1 else '2026.12.03-1'
@@ -6,14 +6,14 @@ FB={"apiKey":"AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw","authDomain":"torikera3-a
 OWNER='maruokaken19871028@gmail.com'
 FONT='/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 apps={
-'tokumol-choubo':dict(TITLE='徳モル 出納帳',SHORT='徳モル帳簿',SUB='徳島モルックの会',COLORNOTE='藍とアーミーグリーン（会のチームカラー）',THEMECOLOR='#1f3d66',
+'tokumol-choubo':dict(LOGO='<img class="logo" src="logo.png" alt="徳島モルックの会">',TITLE='徳モル 出納帳',SHORT='徳モル帳簿',SUB='徳島モルックの会',COLORNOTE='藍とアーミーグリーン（会のチームカラー）',THEMECOLOR='#1f3d66',
  BG='#f4f6f0,#121612',PAPER='#fbfcf8,#1b211b',RULE='#c9d4bf,#344033',MAIN='#1f3d66,#9fbde3',SUBC='#556030,#b9c48a',
  MEMOPH='例）体験会のモルック道具代',OPENLABEL='はじめの残高（帳簿をつけ始めた時点で、それぞれの置き場所にあったお金）',OPENHINT='メモ帳の記録を入れる前の残高があれば、ここに入れます。',
  icon=('帳','#1f3d66','#556030','徳モル'),
  cfg=dict(book='tokumol',fund='金庫（現金）',places=['金庫（現金）','銀行口座'],fundAlias=['会のお金'],people=['マルック','会長'],opening=True,bigLabel='会のお金の残高（精算をすべて済ませた後）',
   inCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],outCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],
   link=dict(book='torikera',cat='大会との受け渡し',otherCat='会との受け渡し',otherShort='大会',otherFund='大会の封筒'))),
-'taikai-seisan':dict(TITLE='大会精算',SHORT='大会精算',SUB='徳島モルックの会 主催大会',COLORNOTE='深い森の緑と黄土色（会の大会の旗の色）',THEMECOLOR='#2c4a37',
+'taikai-seisan':dict(LOGO='',TITLE='大会精算',SHORT='大会精算',SUB='徳島モルックの会 主催大会',COLORNOTE='深い森の緑と黄土色（会の大会の旗の色）',THEMECOLOR='#2c4a37',
  BG='#f5f4ef,#141511',PAPER='#fcfbf7,#1d1f19',RULE='#d6d1bd,#3a3a2e',MAIN='#2c4a37,#9ccbad',SUBC='#8a5f12,#e0b45c',
  MEMOPH='例）優勝賞品のモルックセット',OPENLABEL='',OPENHINT='',
  icon=('算','#2c4a37','#8a5f12','大会精算'),
@@ -40,6 +40,7 @@ for k,a in apps.items():
   json.dump({"name":a['TITLE'],"short_name":a['SHORT'],"start_url":"./","display":"standalone","background_color":a['BG'].split(',')[0],"theme_color":a['THEMECOLOR'],
     "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]},open(f'../{k}/manifest.json','w',encoding='utf-8'),ensure_ascii=False)
   for sz in(180,192,512): icon(*a['icon'],sz,f'../{k}/icon-{sz}.png')
+  if a['LOGO']: shutil.copy('logo-tokumol.png',f'../{k}/logo.png')
 print('ok')
 
 # 旧トリケラスリー精算のURLは大会精算へ（ホーム画面に追加した古いアプリも、版の確認でここに来て移る）
