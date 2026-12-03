@@ -8,18 +8,18 @@ FONT='/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 apps={
 'tokumol-choubo':dict(TITLE='徳モル 出納帳',SHORT='徳モル帳簿',SUB='徳島モルックの会',COLORNOTE='藍とアーミーグリーン（会のチームカラー）',THEMECOLOR='#1f3d66',
  BG='#f4f6f0,#121612',PAPER='#fbfcf8,#1b211b',RULE='#c9d4bf,#344033',MAIN='#1f3d66,#9fbde3',SUBC='#556030,#b9c48a',
- MEMOPH='例）体験会のモルック道具代',OPENLABEL='はじめの残高（帳簿をつけ始めた時点で会にあったお金）',OPENHINT='メモ帳の記録を入れる前の残高があれば、ここに入れます。',
+ MEMOPH='例）体験会のモルック道具代',OPENLABEL='はじめの残高（帳簿をつけ始めた時点で、それぞれの置き場所にあったお金）',OPENHINT='メモ帳の記録を入れる前の残高があれば、ここに入れます。',
  icon=('帳','#1f3d66','#556030','徳モル'),
- cfg=dict(book='tokumol',fund='会のお金',people=['マルック','会長'],opening=True,bigLabel='会のお金の残高（精算をすべて済ませた後）',
+ cfg=dict(book='tokumol',fund='金庫（現金）',places=['金庫（現金）','銀行口座'],fundAlias=['会のお金'],people=['マルック','会長'],opening=True,bigLabel='会のお金の残高（精算をすべて済ませた後）',
   inCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],outCats=['大会・イベント','グッズ・制作物','協賛・寄付','普及・体験会','大会との受け渡し','その他'],
   link=dict(book='torikera',cat='大会との受け渡し',otherCat='会との受け渡し',otherShort='大会',otherFund='大会の封筒'))),
 'taikai-seisan':dict(TITLE='大会精算',SHORT='大会精算',SUB='徳島モルックの会 主催大会',COLORNOTE='深い森の緑と黄土色（会の大会の旗の色）',THEMECOLOR='#2c4a37',
  BG='#f5f4ef,#141511',PAPER='#fcfbf7,#1d1f19',RULE='#d6d1bd,#3a3a2e',MAIN='#2c4a37,#9ccbad',SUBC='#8a5f12,#e0b45c',
  MEMOPH='例）優勝賞品のモルックセット',OPENLABEL='',OPENHINT='',
  icon=('算','#2c4a37','#8a5f12','大会精算'),
- cfg=dict(book='torikera',multi=True,fund='大会の封筒',kinko='徳モルの金庫',fundAlias=['大会のお金'],people=['マルック','会長'],opening=False,bigLabel='大会そのものの収支',ownResult=True,
+ cfg=dict(book='torikera',multi=True,fund='大会の封筒',kinkos={'徳モルの金庫':'金庫（現金）','徳モルの口座':'銀行口座'},fundAlias=['大会のお金'],people=['マルック','会長'],opening=False,bigLabel='大会そのものの収支',ownResult=True,
   inCats=['参加費','協賛金','物販','会との受け渡し','その他'],outCats=['会場費','賞品・記念品','備品・道具','印刷・制作','当日の運営','交通費','会との受け渡し','その他'],
-  link=dict(book='tokumol',cat='会との受け渡し',otherCat='大会との受け渡し',otherShort='徳モル',otherFund='会のお金'))),
+  link=dict(book='tokumol',cat='会との受け渡し',otherCat='大会との受け渡し',otherShort='徳モル',otherFund='金庫（現金）'))),
 }
 def icon(ch,c1,c2,label,size,path):
   S=512;im=Image.new('RGB',(S,S),'#fbfcf8');d=ImageDraw.Draw(im)

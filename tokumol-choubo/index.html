@@ -46,10 +46,13 @@ nav button[aria-selected=true]{color:var(--main);border-color:var(--main)}
 section[hidden]{display:none}
 /* 記入欄 */
 .sheet{margin-top:16px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:16px;}
-.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--ink);border-radius:9px;overflow:hidden}
-.seg button{min-height:48px;border:0;background:var(--paper);font-weight:700;font-size:1.05rem;cursor:pointer}
+.seg{display:flex;border:2px solid var(--ink);border-radius:9px;overflow:hidden}
+.seg button{flex:1;min-height:48px;border:0;background:var(--paper);font-weight:700;font-size:1.05rem;cursor:pointer}
 .seg button[aria-pressed=true][data-t=out]{background:var(--out);color:var(--paper)}
 .seg button[aria-pressed=true][data-t=in]{background:var(--in);color:var(--paper)}
+.seg button+button{border-left:2px solid var(--ink)}
+.seg button[aria-pressed=true][data-t=move]{background:var(--sub);color:var(--paper)}
+.m.mv{color:var(--soft)}
 .f{margin-top:16px}
 .f>label,.f>.lb{display:block;font-size:.9rem;font-weight:600;color:var(--soft);margin-bottom:6px}
 .amt{display:flex;align-items:center;border-bottom:3px double var(--ink);padding-bottom:2px}
@@ -102,6 +105,7 @@ h3{font-size:1.1rem;margin:28px 0 8px}
 .people span{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--rule);border-radius:22px;padding-left:14px;background:var(--paper)}
 .people button{min-width:44px;min-height:44px;border:0;background:none;cursor:pointer;color:var(--soft);font-size:1.1rem}
 .addp{display:flex;gap:8px}
+.opn{display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:8px;align-items:center;margin-bottom:8px}
 .foot{margin-top:36px;font-size:.85rem;color:var(--soft);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
 .login{margin-top:28px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:22px 18px}
 .login h2{margin:0 0 8px;font-size:1.2rem}
@@ -167,12 +171,14 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <div class="seg" role="group" aria-label="支出か収入か">
 <button type="button" data-t="out" aria-pressed="true">支出（出ていく）</button>
 <button type="button" data-t="in" aria-pressed="false">収入（入ってくる）</button>
+<button type="button" data-t="move" aria-pressed="false" hidden>移動（置き場所を変える）</button>
 </div>
 <div class="f"><label for="amount">金額</label>
 <div class="amt"><span>¥</span><input id="amount" inputmode="numeric" placeholder="0" aria-label="金額（円）"></div></div>
-<div class="f"><span class="lb">分類</span><div class="chips" id="cats"></div><div id="linkBox" hidden><label class="lb" for="linkSel" style="margin-top:12px">どの大会と</label><select id="linkSel"></select><p class="hint" id="linkHint"></p></div></div>
+<div class="f" id="catBox"><span class="lb">分類</span><div class="chips" id="cats"></div><div id="linkBox" hidden><label class="lb" for="linkSel" style="margin-top:12px">どの大会と</label><select id="linkSel"></select><p class="hint" id="linkHint"></p></div></div>
 <div class="f"><label for="memo">内容</label><input type="text" id="memo" maxlength="60" placeholder="例）体験会のモルック道具代"></div>
 <div class="f" id="whoBox"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><div id="otherBox" hidden><input type="text" id="otherWho" maxlength="12" placeholder="名前（例：しらい。）" aria-label="立て替えた人・預かった人の名前" style="margin-top:10px"><label class="chk"><input type="checkbox" id="keepP"> 次からも選べるように、選択肢に入れる</label></div><p class="hint" id="whoHint"></p></div>
+<div class="f" id="toBox" hidden><span class="lb">どこへ</span><div class="chips" id="tos"></div></div>
 <div class="f"><label for="date">日付</label><input type="date" id="date"></div>
 <div class="f"><label class="chk"><input type="checkbox" id="receipt"> 領収書・レシートがある</label></div>
 <div class="go"><button class="btn pri" id="save" type="submit">記入する</button></div>
@@ -194,8 +200,8 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <h3>設定</h3>
 <div class="f"><span class="lb">お金を扱う人</span><div class="people" id="people"></div>
 <div class="addp"><input type="text" id="newP" maxlength="12" placeholder="名前を追加" aria-label="追加する名前"><button class="btn" type="button" id="addP">追加</button></div></div>
-<div class="f" id="openBox"><label for="opening">はじめの残高（帳簿をつけ始めた時点で会にあったお金）</label>
-<div class="addp"><input type="number" id="opening" inputmode="numeric" placeholder="0"><button class="btn" type="button" id="saveOpen">保存</button></div>
+<div class="f" id="openBox"><span class="lb">はじめの残高（帳簿をつけ始めた時点で、それぞれの置き場所にあったお金）</span>
+<div id="openIns"></div><div class="go"><button class="btn" type="button" id="saveOpen">はじめの残高を保存</button></div>
 <p class="hint">メモ帳の記録を入れる前の残高があれば、ここに入れます。</p></div>
 <details class="imp f"><summary>記録をまとめて取り込む</summary>
 <p class="hint">1行に1件、「日付,区分,分類,内容,金額,お金,領収書,精算」の順に、カンマかタブで区切って貼ります。「表計算ソフト用にコピー」で出したものや、Claudeが作った記入用の文字をそのまま貼れます。</p>
@@ -221,15 +227,15 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 </div>
 
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button type="button" id="toastB" hidden>取り消す</button></div>
-<dialog id="dlg"><p id="dlgT"></p><textarea id="dlgX" hidden readonly></textarea><div class="go"><button class="btn" type="button" id="dlgNo">やめる</button><button class="btn pri" type="button" id="dlgYes">はい</button></div><div class="go" id="dlgAltBox" hidden style="margin-top:8px"><button class="btn pri" type="button" id="dlgAlt" style="flex:1"></button></div></dialog>
+<dialog id="dlg"><p id="dlgT"></p><textarea id="dlgX" hidden readonly></textarea><div class="go"><button class="btn" type="button" id="dlgNo">やめる</button><button class="btn pri" type="button" id="dlgYes">はい</button></div><div class="go" id="dlgAltBox" hidden style="margin-top:8px;flex-direction:column"></div></dialog>
 
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocFromServer,onSnapshot,terminate,clearIndexedDbPersistence,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
-const VERSION='2026.12.03-10';
-const CFG={"book": "tokumol", "fund": "会のお金", "people": ["マルック", "会長"], "opening": true, "bigLabel": "会のお金の残高（精算をすべて済ませた後）", "inCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "outCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "link": {"book": "torikera", "cat": "大会との受け渡し", "otherCat": "会との受け渡し", "otherShort": "大会", "otherFund": "大会の封筒"}};
+const VERSION='2026.12.03-11';
+const CFG={"book": "tokumol", "fund": "金庫（現金）", "places": ["金庫（現金）", "銀行口座"], "fundAlias": ["会のお金"], "people": ["マルック", "会長"], "opening": true, "bigLabel": "会のお金の残高（精算をすべて済ませた後）", "inCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "outCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "link": {"book": "torikera", "cat": "大会との受け渡し", "otherCat": "会との受け渡し", "otherShort": "大会", "otherFund": "大会の封筒"}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('ja-JP');
@@ -255,8 +261,12 @@ let signedIn=false;
 
 /* 状態 */
 const OTHER='#other';
-const KINKO=CFG.kinko||null;
-const isPerson=w=>!!w&&w!==CFG.fund&&w!==KINKO;
+const PLACES=CFG.places||[CFG.fund];
+/* 大会精算から見た徳モルのお金の置き場所（名前 → 徳モル出納帳での置き場所） */
+const KMAP=CFG.kinkos||{};const KINKOS=Object.keys(KMAP);const isK=w=>KINKOS.includes(w);
+const KSRC={[KINKOS[0]]:'kinko',[KINKOS[1]]:'bank'};const SRCK={kinko:KINKOS[0],bank:KINKOS[1]};
+const isPerson=w=>!!w&&!PLACES.includes(w)&&!isK(w);
+const kLabel=(w,t)=>w+(t==='in'?'へ入れた':'から払った');
 let db=null,entries=[],settings={people:CFG.people,opening:0},canWrite=true,editing=null,form={t:'out',cat:null,who:CFG.fund},flt='all';
 const people=()=>settings.people&&settings.people.length?settings.people:CFG.people;
 
@@ -264,37 +274,52 @@ const people=()=>settings.people&&settings.people.length?settings.people:CFG.peo
 let tTimer;
 function toast(t,undo){$('#toastT').textContent=t;const b=$('#toastB');b.hidden=!undo;b.onclick=()=>{hideToast();undo()};$('#toast').classList.add('on');clearTimeout(tTimer);tTimer=setTimeout(hideToast,undo?7000:3500)}
 function hideToast(){$('#toast').classList.remove('on')}
-function ask(text,yes='はい',x,alt){return new Promise(r=>{$('#dlgT').textContent=text;$('#dlgYes').textContent=yes;$('#dlgAltBox').hidden=!alt;$('#dlgAlt').textContent=alt||'';$('#dlgAlt').onclick=()=>{$('#dlg').close();r('alt')};const ta=$('#dlgX');ta.hidden=!x;ta.value=x||'';$('#dlgNo').hidden=!!x&&yes==='閉じる';const d=$('#dlg');const done=v=>{d.close();r(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);d.oncancel=()=>r(false);d.showModal()})}
+function ask(text,yes='はい',x,alt){return new Promise(r=>{$('#dlgT').textContent=text;$('#dlgYes').textContent=yes;const alts=alt?[].concat(alt):[];$('#dlgAltBox').hidden=!alts.length;$('#dlgAltBox').innerHTML=alts.map((a,i)=>`<button class="btn pri" type="button" data-alt="${i}" style="flex:1">${esc(a)}</button>`).join('');$('#dlgAltBox').onclick=ev=>{const b=ev.target.closest('[data-alt]');if(b){$('#dlg').close();r('alt'+b.dataset.alt)}};const ta=$('#dlgX');ta.hidden=!x;ta.value=x||'';$('#dlgNo').hidden=!!x&&yes==='閉じる';const d=$('#dlg');const done=v=>{d.close();r(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);d.oncancel=()=>r(false);d.showModal()})}
 function note(t){const m=$('#msg');m.textContent=t;m.classList.toggle('on',!!t)}
 
 /* 記入欄 */
 function renderForm(){
+ document.querySelector('.seg [data-t=move]').hidden=PLACES.length<2;
  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===form.t));
+ const mv=form.t==='move';
+ $('#catBox').hidden=mv;
  const cats=form.t==='in'?CFG.inCats:CFG.outCats;
- if(!cats.includes(form.cat))form.cat=null;
- $('#cats').innerHTML=cats.map(c=>`<button type="button" class="chip" aria-pressed="${c===form.cat}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
- const whos=[CFG.fund,...(KINKO?[KINKO]:[]),...people(),OTHER];
- if(!whos.includes(form.who))form.who=CFG.fund;
+ if(!mv&&!cats.includes(form.cat))form.cat=null;
+ $('#cats').innerHTML=mv?'':cats.map(c=>`<button type="button" class="chip" aria-pressed="${c===form.cat}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+ const lk=!mv&&isLink(form.cat);
+ const whos=mv?PLACES.slice():lk?(CFG.multi?[]:PLACES.slice()):[...PLACES,...KINKOS,...people(),OTHER];
+ if(!whos.includes(form.who))form.who=whos[0]||CFG.fund;
  const verb=form.t==='in'?'が預かった':'が立て替えた';
- $('#whos').innerHTML=whos.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.who}" data-w="${esc(w)}">${esc(w===CFG.fund?w:w===KINKO?(form.t==='in'?'徳モルの金庫へ入れた':'徳モルの金庫から払った'):w===OTHER?'ほかの人'+verb:w+verb)}</button>`).join('');
+ $('#whos').innerHTML=whos.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.who}" data-w="${esc(w)}">${esc(PLACES.includes(w)?w:isK(w)?kLabel(w,form.t):w===OTHER?'ほかの人'+verb:w+verb)}</button>`).join('');
  $('#otherBox').hidden=form.who!==OTHER;
- const lk=isLink(form.cat);$('#whoBox').hidden=lk;$('#receipt').closest('.f').hidden=lk;$('#linkBox').hidden=!lk;$('#linkSel').closest('div').querySelector('label').hidden=$('#linkSel').hidden=!!CFG.multi;
+ $('#whoBox').hidden=!mv&&whos.length<=1;
+ $('#toBox').hidden=!mv;
+ if(mv){if(!PLACES.includes(form.to)||form.to===form.who)form.to=PLACES.find(x=>x!==form.who);
+  $('#tos').innerHTML=PLACES.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.to}" data-to="${esc(w)}">${esc(w)}</button>`).join('')}
+ $('#receipt').closest('.f').hidden=lk||mv;$('#linkBox').hidden=!lk;$('#linkSel').closest('div').querySelector('label').hidden=$('#linkSel').hidden=!!CFG.multi;
  if(lk){if(!CFG.multi)renderLinkSel();const tg=linkTarget();$('#linkHint').textContent=!tg?'開催中の大会がありません。大会精算で大会を追加するか、上で選んでください。':`${CFG.multi?'「徳モル出納帳」':'「'+taiName(tg)+'」の大会精算'}にも、同じ金額が「${form.t==='out'?'収入':'支出'}」として自動で入ります。直したり消したりしたときも、両方そろって変わります。`}
- $('#whoLb').textContent=form.t==='in'?'受け取ったお金はどこに':'どのお金で払った';
+ $('#whoLb').textContent=mv?'どこから':form.t==='in'?'受け取ったお金はどこに':'どのお金で払った';
  whoHint();
  const off=!canWrite;document.querySelectorAll('#form input,#form button').forEach(e=>{if(e.id!=='cancelEdit')e.disabled=off});
 }
+$('#tos').onclick=e=>{const b=e.target.closest('[data-to]');if(b){form.to=b.dataset.to;renderForm()}};
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{form.t=b.dataset.t;renderForm()});
 $('#cats').onclick=e=>{const b=e.target.closest('[data-c]');if(b){form.cat=b.dataset.c;renderForm()}};
-function curWho(){if(isLink(form.cat))return CFG.fund;return form.who===OTHER?$('#otherWho').value.trim():form.who}
-function whoHint(){const w=curWho();$('#whoHint').textContent=form.who===CFG.fund?(KINKO?'大会の封筒（当日の現金など）のお金です。':''):form.who===KINKO?`「徳モル出納帳」にも、同じ金額の${form.t==='in'?'収入':'支出'}として自動で入ります。`:!w?'名前を入れてください。':(form.t==='in'?w+'さんが預かっているお金として、精算に出ます。':w+'さんに返すお金として、精算に出ます。')}
+function curWho(){if(form.t!=='move'&&isLink(form.cat)&&CFG.multi)return CFG.fund;return form.who===OTHER?$('#otherWho').value.trim():form.who}
+function whoHint(){const w=curWho();let t='';
+ if(form.t==='move')t=form.who===form.to?'移す元と先が同じです。':'会のお金の合計は変わりません。置き場所だけが変わります（例：銀行から引き出して金庫へ）。';
+ else if(PLACES.includes(form.who))t=CFG.multi?'大会の封筒（当日の現金など）のお金です。':'';
+ else if(isK(form.who))t=`「徳モル出納帳」の${KMAP[form.who]}にも、同じ金額の${form.t==='in'?'収入':'支出'}として自動で入ります。`;
+ else if(!w)t='名前を入れてください。';
+ else t=form.t==='in'?w+'さんが預かっているお金として、精算に出ます。':w+'さんに返すお金として、精算に出ます。';
+ $('#whoHint').textContent=t}
 $('#otherWho').oninput=whoHint;
 $('#whos').onclick=e=>{const b=e.target.closest('[data-w]');if(b){form.who=b.dataset.w;renderForm();if(form.who===OTHER)$('#otherWho').focus()}};
 const amountInput=$('#amount');
 const toNum=s=>Number(String(s).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^\d]/g,''))||0;
 amountInput.oninput=()=>{const n=toNum(amountInput.value);amountInput.value=n?n.toLocaleString('ja-JP'):''};
 function resetForm(){editing=null;form={t:form.t,cat:null,who:CFG.fund};amountInput.value='';$('#memo').value='';$('#date').value=today();$('#receipt').checked=false;$('#otherWho').value='';$('#keepP').checked=false;$('#save').textContent='記入する';$('#editBtns').hidden=true;$('#unsetBox').hidden=true;renderForm()}
-function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;if(e.mirror&&!CFG.multi){toast('「'+taiName(e.mirror)+'」の大会精算で記入した記録です。直すときは大会精算から直してください');return}editing=e;form.linkBook=e.link&&!CFG.multi?e.link:null;const ow=isPerson(e.who)&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund),linkBook:e.link&&!CFG.multi?e.link:null};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;$('#unsetBox').hidden=!(e.settled&&e.who&&e.who!==CFG.fund);renderForm();show('add')}
+function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;if(e.mirror&&!CFG.multi){toast('「'+taiName(e.mirror)+'」の大会精算で記入した記録です。直すときは大会精算から直してください');return}editing=e;form.linkBook=e.link&&!CFG.multi?e.link:null;const ow=isPerson(e.who)&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund),to:e.to||null,linkBook:e.link&&!CFG.multi?e.link:null};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;$('#unsetBox').hidden=!(e.settled&&e.who&&e.who!==CFG.fund);renderForm();show('add')}
 $('#cancelEdit').onclick=()=>{resetForm();show('list')};
 $('#delBtn').onclick=async()=>{if(!editing)return;
  /* 消す相手は、確認の前に決めておく（確認中に大会を切り替えても、別の帳簿を消さない） */
@@ -313,14 +338,24 @@ $('#delBtn').onclick=async()=>{if(!editing)return;
  toast('消しました',()=>{if(entries.some(x=>x.id===id)){toast('同じ記録がもうあるので、戻しませんでした');return}const b2=F.writeBatch(fs);b2.set(selfRef,body);if(pRef)b2.set(pRef,pBody);if(mRef)b2.set(mRef,mBody);b2.commit().catch(fail)});resetForm();show('list')};
 $('#unsetBtn').onclick=async()=>{if(!editing)return;const e=entries.find(x=>x.id===editing.id);if(!e||!e.settled)return;
  const group=e.settleId?entries.filter(x=>x.settleId===e.settleId):[e],book=BOOK;
- if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の精算を取り消しますか？${group.length>1?'\n一緒に精算した '+group.length+' 件がまとめて戻ります。':''}${e.settledFrom==='kinko'?'\n徳モル出納帳に入れた精算の記録も消えます。':''}\n受け渡したお金を戻したときに使います。`,'取り消す'))return;
+ if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の精算を取り消しますか？${group.length>1?'\n一緒に精算した '+group.length+' 件がまとめて戻ります。':''}${['kinko','bank'].includes(e.settledFrom)?'\n徳モル出納帳に入れた精算の記録も消えます。':''}\n受け渡したお金を戻したときに使います。`,'取り消す'))return;
  const bt=F.writeBatch(fs);group.forEach(x=>bt.update(F.doc(fs,'choubo',book,'entries',x.id),{settled:false,settledAt:null,settledFrom:null,settleId:null}));
- if(e.settledFrom==='kinko'&&e.settleId)bt.delete(F.doc(fs,'choubo','tokumol','entries',e.settleId));
+ if(['kinko','bank'].includes(e.settledFrom)&&e.settleId)bt.delete(F.doc(fs,'choubo','tokumol','entries',e.settleId));
  bt.commit().catch(fail);toast('精算を取り消しました');resetForm();show('list')};
 $('#form').onsubmit=async ev=>{
  ev.preventDefault();if(!db||!canWrite)return;
  const amount=toNum(amountInput.value);
  if(!amount){toast('金額を入れてください');amountInput.focus();return}
+ if(form.t==='move'){
+  const from=form.who,to=form.to,live=editing?entries.find(x=>x.id===editing.id):null,book=BOOK;
+  if(!PLACES.includes(from)||!PLACES.includes(to)||from===to){toast('移す元と先を選んでください');return}
+  if(editing&&!live){toast('この記録は、別の端末で消されています');resetForm();show('list');return}
+  if(live&&(live.link||live.mirror||(isPerson(live.who)&&live.settled))){toast('連動している記録・精算が済んだ記録は、移動に変えられません');return}
+  const id=editing?editing.id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const body={date:$('#date').value||today(),type:'move',amount,cat:'お金の移動',memo:$('#memo').value.trim(),who:from,to,receipt:false,settled:false,createdAt:live?.createdAt||new Date().toISOString()};
+  const ref=F.doc(fs,'choubo',book,'entries',id);F.setDoc(ref,body).catch(fail);
+  if(editing){toast('直しました');resetForm();show('list')}else{toast(`${from} → ${to} の移動 ${yen(amount)} を記入しました`,()=>{const cur=entries.find(x=>x.id===id);if(cur&&cur.type!=='move'){toast('別の端末で変わったので、取り消しませんでした');return}F.deleteDoc(ref).catch(fail)});resetForm()}
+  return}
  if(!form.cat){toast('分類を選んでください');return}
  const who=curWho();
  if(!who){toast('立て替えた人・預かった人の名前を入れてください');$('#otherWho').focus();return}
@@ -330,6 +365,7 @@ $('#form').onsubmit=async ev=>{
  /* 直すときは、いま届いている最新の記録と比べる（別の端末で消された・精算された記録を古い画面で戻さない） */
  const live=editing?entries.find(x=>x.id===editing.id):null;
  if(editing&&!live){toast('この記録は、別の端末で消されています');resetForm();show('list');return}
+ if(live&&live.type==='move'&&form.t!=='move'&&false){}
  if(live&&(live.link||null)!==(editing.link||null)){toast('別の端末で受け渡しの相手が変わりました。開き直してください');resetForm();show('list');return}
  if(live&&live.settled&&live.who!==CFG.fund&&(amount!==live.amount||form.t!==live.type||who!==live.who)){toast('精算が済んだ記録です。金額・向き・人は変えられません。差額は新しい記録として入れてください');return}
  if(form.who===OTHER&&$('#keepP').checked&&who!==CFG.fund&&!people().includes(who))saveSettings({people:[...people(),who]});
@@ -338,9 +374,9 @@ $('#form').onsubmit=async ev=>{
  const userMemo=body.memo,book=BOOK;
  if(lk){body.link=tg;body.receipt=true;if(!body.memo)body.memo=linkName(tg)+(form.t==='out'?'へ':'から')}
  const id=editing?editing.id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
- const oldLink=live&&live.link,mk=!!KINKO&&who===KINKO;
+ const oldLink=live&&live.link,mk=isK(who);
  if(mk)body.mirror='tokumol';
- const selfRef=F.doc(fs,'choubo',book,'entries',id),pRef=lk?partnerRef(id,tg):null,mRef=KINKO?F.doc(fs,'choubo','tokumol','entries',id):null;
+ const selfRef=F.doc(fs,'choubo',book,'entries',id),pRef=lk?partnerRef(id,tg):null,mRef=KINKOS.length?F.doc(fs,'choubo','tokumol','entries',id):null;
  const bt=F.writeBatch(fs);bt.set(selfRef,body);
  /* 徳モル側の同じ id の文書には、最後の状態を1回だけ書く */
  if(oldLink&&oldLink!==tg&&!(mk&&oldLink==='tokumol'))bt.delete(partnerRef(id,oldLink));
@@ -363,7 +399,7 @@ function isLink(c){return !!L&&c===L.cat}
 /* 相手の帳簿：大会精算なら徳モル、徳モルなら選んだ大会 */
 function linkTarget(){if(CFG.multi)return 'tokumol';if(form.linkBook)return form.linkBook;const a=tlist().find(t=>!t.done);return a?a.id:''}
 /* 徳モルの金庫から払った・金庫へ入れた分は、徳モル出納帳に同じ向きで写す（徳モル側では直せない） */
-function mirrorOf(b,book){return{date:b.date,type:b.type,amount:b.amount,cat:'大会・イベント',memo:taiName(book)+'：'+(b.memo||b.cat),who:'会のお金',receipt:!!b.receipt,settled:false,createdAt:b.createdAt,mirror:book}}
+function mirrorOf(b,book){return{date:b.date,type:b.type,amount:b.amount,cat:'大会・イベント',memo:taiName(book)+'：'+(b.memo||b.cat),who:KMAP[b.who]||'金庫（現金）',receipt:!!b.receipt,settled:false,createdAt:b.createdAt,mirror:book}}
 function partnerRef(id,book){return F.doc(fs,'choubo',book,'entries',id)}
 function partnerOf(b,book,userMemo,selfBook=BOOK){const out=b.type==='out',self=CFG.multi?taiName(selfBook):'徳モル';
  return{date:b.date,type:out?'in':'out',amount:b.amount,cat:L.otherCat,memo:userMemo||(self+(out?'から':'へ')),who:L.otherFund,receipt:true,settled:false,createdAt:b.createdAt,link:CFG.multi?selfBook:'tokumol'}}
@@ -381,14 +417,14 @@ function renderList(){
  $('#list').innerHTML=Object.keys(g).map(m=>{const es=g[m];const inn=es.filter(e=>e.type==='in').reduce((s,e)=>s+e.amount,0),out=es.filter(e=>e.type==='out').reduce((s,e)=>s+e.amount,0);
   const [y,mo]=m.split('-');
   return `<h4 class="month">${esc(y)}年${Number(mo)}月<span>収入 ${yen(inn)}　支出 ${yen(out)}</span></h4>`+es.map(e=>{const d=(e.date||'').split('-');
-   const who=e.who===KINKO&&KINKO?(e.type==='in'?'徳モルの金庫へ':'徳モルの金庫から'):isPerson(e.who)?`${e.who}${e.type==='in'?'が預かり':'が立替'}`:CFG.fund;
-   return `<button type="button" class="row" data-id="${esc(e.id)}"><span class="d">${Number(d[1])}/${Number(d[2])}</span><span class="t"><b>${esc(e.memo||e.cat)}</b><small>${esc(e.cat)}・<span class="nw">${esc(who)}</span>${e.pending?'<span class="tag wait">送信待ち</span>':''}${e.link&&L?'<span class="tag">'+esc(linkName(e.link))+'と連動</span>':''}${e.mirror?'<span class="tag">'+(CFG.multi?'徳モルと連動':esc(taiName(e.mirror))+'から')+'</span>':''}${pend(e)?'<span class="tag">精算まだ</span>':''}${e.receipt?'':'<span class="tag">領収書なし</span>'}</small></span><span class="m ${e.type==='in'?'in':'out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</span></button>`}).join('')}).join('')+'<p class="hint">行を押すと直したり消したりできます。</p>';
+   const who=e.type==='move'?`${e.who} → ${e.to}`:isK(e.who)?e.who+(e.type==='in'?'へ':'から'):isPerson(e.who)?`${e.who}${e.type==='in'?'が預かり':'が立替'}`:e.who||CFG.fund;
+   return `<button type="button" class="row" data-id="${esc(e.id)}"><span class="d">${Number(d[1])}/${Number(d[2])}</span><span class="t"><b>${esc(e.memo||e.cat)}</b><small>${e.type==='move'?'':esc(e.cat)+'・'}<span class="nw">${esc(who)}</span>${e.pending?'<span class="tag wait">送信待ち</span>':''}${e.link&&L?'<span class="tag">'+esc(linkName(e.link))+'と連動</span>':''}${e.mirror?'<span class="tag">'+(CFG.multi?'徳モルと連動':esc(taiName(e.mirror))+'から')+'</span>':''}${pend(e)?'<span class="tag">精算まだ</span>':''}${e.receipt||e.type==='move'?'':'<span class="tag">領収書なし</span>'}</small></span><span class="m ${e.type==='in'?'in':e.type==='move'?'mv':'out'}">${e.type==='in'?'+':e.type==='move'?'⇄':'−'}${yen(e.amount)}</span></button>`}).join('')}).join('')+'<p class="hint">行を押すと直したり消したりできます。</p>';
 }
 $('#flt').onclick=e=>{const b=e.target.closest('[data-f]');if(b){flt=b.dataset.f;renderList()}};
 $('#list').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&canWrite)startEdit(b.dataset.id)};
 $('#csvBtn').onclick=async()=>{
  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
- const csv=['日付,区分,分類,内容,金額,お金,領収書,精算'].concat(sorted().reverse().map(e=>[e.date,e.type==='in'?'収入':'支出',e.cat,e.memo,e.amount,e.who===KINKO&&KINKO?KINKO:isPerson(e.who)?e.who+(e.type==='in'?'が預かり':'が立替'):CFG.fund,e.receipt?'あり':'なし',isPerson(e.who)?(e.settled?(e.settledFrom==='kinko'?'済み（金庫）':e.settledFrom==='envelope'?'済み（封筒）':'済み'):'まだ'):''].map(q).join(','))).join('\n');
+ const csv=['日付,区分,分類,内容,金額,お金,領収書,精算'].concat(sorted().reverse().map(e=>[e.date,e.type==='in'?'収入':e.type==='move'?'移動':'支出',e.cat,e.memo,e.amount,e.type==='move'?e.who+'→'+e.to:isK(e.who)?e.who:isPerson(e.who)?e.who+(e.type==='in'?'が預かり':'が立替'):e.who||CFG.fund,e.receipt?'あり':'なし',isPerson(e.who)?(e.settled?(e.settledFrom==='kinko'?'済み（金庫）':e.settledFrom==='bank'?'済み（口座）':e.settledFrom==='envelope'?'済み（封筒）':PLACES.includes(e.settledFrom)?'済み（'+e.settledFrom+'）':'済み'):'まだ'):''].map(q).join(','))).join('\n');
  try{await navigator.clipboard.writeText(csv);toast('コピーしました。表計算ソフトに貼り付けられます')}catch(err){ask('自動でコピーできなかったので、下の文字を長押しでコピーしてください。','閉じる',csv)}
 };
 
@@ -399,8 +435,8 @@ function sumTaikai(sum,inn,out,noR){
  const own=(inn-tIn)-(out-tOut),used=out-tOut;
  const cur=tlist().find(t=>t.id===BOOK)||{},budget=Number(cur.budget)||0;
  const sgn=e=>e.type==='in'?e.amount:-e.amount;
- const env=entries.filter(e=>e.who===CFG.fund).reduce((s,e)=>s+sgn(e),0)+entries.filter(e=>isPerson(e.who)&&e.settled&&e.settledFrom!=='kinko').reduce((s,e)=>s+sgn(e),0);
- const kin=-entries.filter(e=>e.who===KINKO).reduce((s,e)=>s+sgn(e),0)-entries.filter(e=>isPerson(e.who)&&e.settled&&e.settledFrom==='kinko').reduce((s,e)=>s+sgn(e),0)+tIn-tOut;
+ const env=entries.filter(e=>e.who===CFG.fund).reduce((s,e)=>s+sgn(e),0)+entries.filter(e=>isPerson(e.who)&&e.settled&&!['kinko','bank'].includes(e.settledFrom)).reduce((s,e)=>s+sgn(e),0);
+ const kin=-entries.filter(e=>isK(e.who)).reduce((s,e)=>s+sgn(e),0)-entries.filter(e=>isPerson(e.who)&&e.settled&&['kinko','bank'].includes(e.settledFrom)).reduce((s,e)=>s+sgn(e),0)+tIn-tOut;
  const red=v=>v<0?'color:var(--out)':'';
  let h=`<div class="total"><h2>大会そのものの収支</h2><div class="big" style="${red(own)||'color:var(--ink)'}">${yen(own)}</div><div class="lines">
  <div><span>収入</span><b>${yen(inn-tIn)}</b></div><div><span>支出</span><b>${yen(used)}</b></div></div>
@@ -408,13 +444,13 @@ function sumTaikai(sum,inn,out,noR){
  if(budget)h+=`<div class="total"><h2>予算</h2><div class="lines"><div><span>予算</span><b>${yen(budget)}</b></div><div><span>使った額</span><b>${yen(used)}</b></div><div><span><b>残り</b></span><b style="${red(budget-used)}">${yen(budget-used)}</b></div></div>
  <div class="bar"><div class="tr"><i style="width:${Math.min(100,used/budget*100).toFixed(1)}%;background:${used>budget?'var(--out)':'var(--sub)'}"></i></div></div>${used>budget?'<p class="hint" style="color:var(--out)">予算を超えています。</p>':''}</div>`;
  else h+=`<p class="hint">予算を決めると、ここに使った額と残りが出ます（下の「この大会」で設定）。</p>`;
- h+=`<div class="total"><h2>お金の置き場所</h2><div class="lines"><div><span>大会の封筒にあるはずの額</span><b style="${red(env)}">${yen(env)}</b></div><div><span>徳モルの金庫から出した額<br><small style="color:var(--soft)">金庫から払った・返した・渡した分から、金庫に入れた分を引いた額</small></span><b>${yen(kin)}</b></div></div>
+ h+=`<div class="total"><h2>お金の置き場所</h2><div class="lines"><div><span>大会の封筒にあるはずの額</span><b style="${red(env)}">${yen(env)}</b></div><div><span>徳モルから出した額<br><small style="color:var(--soft)">徳モルの金庫・口座から払った・返した・渡した分から、入れた分を引いた額</small></span><b>${yen(kin)}</b></div></div>
  <p class="hint">封筒のお金を数えて合わせるときは、上の額と比べてください。封筒のお金を金庫へ移したら、分類「会との受け渡し」の支出として記入します。</p></div>`;
  return h}
 function renderSum(){
  const sum=(f)=>entries.filter(f).reduce((s,e)=>s+e.amount,0);
  const inn=sum(e=>e.type==='in'),out=sum(e=>e.type==='out');
- const open=CFG.opening?Number(settings.opening)||0:0;
+ const opens=openings(),open=CFG.opening?PLACES.reduce((s,P)=>s+(opens[P]||0),0):0;
  const net=open+inn-out;
  const owe={};entries.filter(pend).forEach(e=>{owe[e.who]=(owe[e.who]||0)+(e.type==='out'?e.amount:-e.amount)});
  const pendNet=Object.values(owe).reduce((s,v)=>s+v,0);
@@ -428,18 +464,19 @@ function renderSum(){
  if(L&&(tIn||tOut))h+=`<div><span>うち${esc(L.otherShort)}${CFG.ownResult?'から受け取った':'へ渡した'}</span><b>${yen(CFG.ownResult?tIn:tOut)}</b></div><div><span>うち${esc(L.otherShort)}${CFG.ownResult?'へ返した':'から戻った'}</span><b>${yen(CFG.ownResult?tOut:tIn)}</b></div>`;
  const own=(inn-tIn)-(out-tOut);
  if(CFG.ownResult)h+=`<div><span><b>大会そのものの収支</b><br><small style="color:var(--soft)">${esc(L.otherShort)}との受け渡しを除く</small></span><b style="color:${own<0?'var(--out)':'var(--ink)'}">${yen(own)}</b></div>`;
- if(pendNet)h+=`<div><span>手元・口座にあるはずの額</span><b>${yen(hand)}</b></div>`;
- h+=`</div>${pendNet?`<p class="hint">「手元・口座にあるはずの額」は、立て替え・預かりの精算をする前の額です。お金を数えて合わせるときに使います。</p>`:''}${CFG.ownResult?`<p class="hint">大会そのものは${own>=0?'黒字':'赤字'}です。</p>`:''}${noR?`<p class="hint">領収書がない支出が ${noR} 件あります。</p>`:''}</div>`}
+ if(!CFG.multi)PLACES.forEach(P=>{const v=placeBal(P,opens);h+=`<div><span>${esc(P)}にあるはずの額</span><b style="${v<0?'color:var(--out)':''}">${yen(v)}</b></div>`});
+ if(pendNet)h+=`<div><span>立て替え・預かりで、精算がまだの差し引き</span><b>${yen(pendNet)}</b></div>`;
+ h+=`</div>${pendNet?`<p class="hint">置き場所ごとの額は、立て替え・預かりの精算をする前の額です。金庫のお金を数えたり、通帳と比べたりするときに使います。</p>`:''}${CFG.ownResult?`<p class="hint">大会そのものは${own>=0?'黒字':'赤字'}です。</p>`:''}${noR?`<p class="hint">領収書がない支出が ${noR} 件あります。</p>`:''}</div>`}
  const cat=t=>{const m={};entries.filter(e=>e.type===t).forEach(e=>m[e.cat]=(m[e.cat]||0)+e.amount);const tot=Object.values(m).reduce((a,b)=>a+b,0);const ks=Object.keys(m).sort((a,b)=>m[b]-m[a]);
   return ks.length?ks.map(k=>`<div class="bar"><div class="l"><span>${esc(k)}</span><b>${yen(m[k])}</b></div><div class="tr"><i style="width:${(m[k]/tot*100).toFixed(1)}%;background:var(--${t==='in'?'in':'out'})"></i></div></div>`).join(''):'<p class="hint">まだありません。</p>'};
  h+=`<h3>支出の内訳</h3>${cat('out')}<h3>収入の内訳</h3>${cat('in')}`;
  $('#sum').innerHTML=h;
  const ks=Object.keys(owe);
  $('#settle').innerHTML=ks.length?ks.map(p=>{const v=owe[p];const items=entries.filter(e=>pend(e)&&e.who===p);
-  return `<div class="settle"><p>${v>0?`${KINKO?'':esc(CFG.fund)+'から '}<b>${esc(p)}さん</b> に <b>${yen(v)}</b> 返す`:v<0?`<b>${esc(p)}さん</b> から <b>${yen(-v)}</b> ${KINKO?'受け取る':'を'+esc(CFG.fund)+'に入れる'}`:`<b>${esc(p)}さん</b> とは差し引き0円。お金の受け渡しはありません`}</p><ul>${items.map(e=>`<li>${esc(String(e.date||'').slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'))}　${esc(e.memo||e.cat)}　${e.type==='out'?'立替':'預かり'} ${yen(e.amount)}</li>`).join('')}</ul><button class="btn" type="button" data-p="${esc(p)}" ${canWrite?'':'disabled'}>${v?'受け渡しが済んだ':'相殺して済みにする'}</button></div>`}).join(''):'<p class="hint">精算がまだのお金はありません。</p>';
+  return `<div class="settle"><p>${v>0?`${CFG.multi||PLACES.length>1?'':esc(CFG.fund)+'から '}<b>${esc(p)}さん</b> に <b>${yen(v)}</b> 返す`:v<0?`<b>${esc(p)}さん</b> から <b>${yen(-v)}</b> ${CFG.multi||PLACES.length>1?'受け取る':'を'+esc(CFG.fund)+'に入れる'}`:`<b>${esc(p)}さん</b> とは差し引き0円。お金の受け渡しはありません`}</p><ul>${items.map(e=>`<li>${esc(String(e.date||'').slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'))}　${esc(e.memo||e.cat)}　${e.type==='out'?'立替':'預かり'} ${yen(e.amount)}</li>`).join('')}</ul><button class="btn" type="button" data-p="${esc(p)}" ${canWrite?'':'disabled'}>${v?'受け渡しが済んだ':'相殺して済みにする'}</button></div>`}).join(''):'<p class="hint">精算がまだのお金はありません。</p>';
  $('#people').innerHTML=people().map(p=>`<span>${esc(p)}<button type="button" data-rm="${esc(p)}" aria-label="${esc(p)}を外す" ${canWrite?'':'disabled'}>×</button></span>`).join('');
  $('#openBox').hidden=!CFG.opening;
- if(document.activeElement!==$('#opening'))$('#opening').value=settings.opening||'';
+ if(CFG.opening&&!$('#openIns').contains(document.activeElement))$('#openIns').innerHTML=PLACES.map((P,i)=>`<label class="opn"><span>${esc(P)}</span><input type="number" inputmode="numeric" data-op="${i}" value="${opens[P]||''}" placeholder="0" aria-label="${esc(P)}のはじめの残高"></label>`).join('');
 }
 function hashStr(t){let a=0x811c9dc5,b=0x01000193;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=Math.imul(b^c,2246822519)>>>0}return a.toString(36)+b.toString(36)}
 const netOf=items=>items.reduce((s,x)=>s+(x.type==='out'?x.amount:-x.amount),0);
@@ -448,9 +485,11 @@ $('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return
  /* 確認の前に、対象の記録と金額を決めておき、確定のときに変わっていないか確かめる */
  const items=entries.filter(x=>pend(x)&&x.who===p),key=keyOf(items),v=netOf(items);
  let src=null,res;
- if(KINKO&&v){
-  res=await ask(v>0?`${p}さんに ${yen(v)} を返しましたか？（${items.length}件）\nどのお金で返したかを選んでください。`:`${p}さんから ${yen(-v)} を受け取りましたか？（${items.length}件）\nどこに入れたかを選んでください。`,v>0?'大会の封筒から返した':'大会の封筒に入れた',null,v>0?'徳モルの金庫から返した':'徳モルの金庫に入れた');
-  if(!res)return;src=res==='alt'?'kinko':'envelope';
+ const srcs=v?(KINKOS.length?[['envelope',CFG.fund],...KINKOS.map(k=>[KSRC[k],k])]:PLACES.length>1?PLACES.map(x=>[x,x]):[]):[];
+ if(srcs.length){
+  const word=v>0?'から返した':'に入れた';
+  res=await ask(v>0?`${p}さんに ${yen(v)} を返しましたか？（${items.length}件）\nどのお金で返したかを選んでください。`:`${p}さんから ${yen(-v)} を受け取りましたか？（${items.length}件）\nどこに入れたかを選んでください。`,srcs[0][1]+word,null,srcs.slice(1).map(x=>x[1]+word));
+  if(!res)return;src=res===true?srcs[0][0]:srcs[Number(String(res).slice(3))+1][0];
  }else{
   const what=v>0?`${CFG.fund}から${p}さんへ ${yen(v)}`:v<0?`${p}さんから${CFG.fund}へ ${yen(-v)}`:'お金の受け渡しなし（差し引き0円）';
   if(!await ask(`${p}さんとの精算を済みにしますか？\n${what}（${items.length}件）`,'済みにする'))return}
@@ -464,12 +503,20 @@ $('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return
  const sid='s'+hashStr(book+'|'+p+'|'+key);
  const bt=F.writeBatch(fs);items.forEach(x=>bt.update(F.doc(fs,'choubo',book,'entries',x.id),{settled:true,settledAt:today(),...(src?{settledFrom:src,settleId:sid}:{})}));
  /* 金庫から返した・金庫に入れた分は、徳モル出納帳にも入れる */
- if(src==='kinko')bt.set(F.doc(fs,'choubo','tokumol','entries',sid),{date:today(),type:v>0?'out':'in',amount:Math.abs(v),cat:'大会・イベント',memo:taiName(book)+'：'+p+'さん'+(v>0?'へ立て替えの返金':'から預かったお金'),who:'会のお金',receipt:true,settled:false,createdAt:new Date().toISOString(),mirror:book});
- bt.commit().catch(fail);toast(p+'さんの精算を済みにしました'+(src==='kinko'?'（徳モル出納帳にも入れました）':''))};
+ const toK=src==='kinko'||src==='bank';
+ if(toK)bt.set(F.doc(fs,'choubo','tokumol','entries',sid),{date:today(),type:v>0?'out':'in',amount:Math.abs(v),cat:'大会・イベント',memo:taiName(book)+'：'+p+'さん'+(v>0?'へ立て替えの返金':'から預かったお金'),who:KMAP[SRCK[src]],receipt:true,settled:false,createdAt:new Date().toISOString(),mirror:book});
+ bt.commit().catch(fail);toast(p+'さんの精算を済みにしました'+(toK?'（徳モル出納帳にも入れました）':''))};
 async function saveSettings(patch){const next={...settings,...patch};db.doc('settings/main').set(next).catch(fail);settings=next;renderAll();return true}
 $('#addP').onclick=async()=>{const n=$('#newP').value.trim();if(!n)return;if(n===CFG.fund||people().includes(n)){toast('その名前はもうあります');return}if(await saveSettings({people:[...people(),n]})){$('#newP').value='';toast(n+'さんを追加しました')}};
 $('#people').onclick=async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const p=b.dataset.rm;if(entries.some(x=>pend(x)&&x.who===p)){toast(p+'さんは精算がまだのお金があるので外せません');return}if(!await ask(p+'さんを選択肢から外しますか？（過去の記録はそのまま残ります）','外す'))return;saveSettings({people:people().filter(x=>x!==p)})};
-$('#saveOpen').onclick=async()=>{if(await saveSettings({opening:toNum($('#opening').value)}))toast('はじめの残高を保存しました')};
+function openings(){const o=settings.openings&&typeof settings.openings==='object'?{...settings.openings}:{};if(!settings.openings&&settings.opening)o[PLACES[0]]=Number(settings.opening)||0;return o}
+/* 置き場所ごとの、あるはずの額（はじめの残高＋その置き場所の出入り＋移動＋そこで精算した分） */
+function placeBal(P,opens){let v=opens[P]||0;
+ entries.forEach(e=>{if(e.type==='move'){if(e.who===P)v-=e.amount;if(e.to===P)v+=e.amount;return}
+  const sg=e.type==='in'?e.amount:-e.amount;
+  if(e.who===P)v+=sg;else if(isPerson(e.who)&&e.settled&&(PLACES.includes(e.settledFrom)?e.settledFrom:PLACES[0])===P)v+=sg});return v}
+$('#saveOpen').onclick=async()=>{const o={};let bad=false;document.querySelectorAll('#openIns [data-op]').forEach(i=>{const raw=i.value.trim();const n=raw===''?0:strictAmt(raw);if(raw!==''&&raw!=='0'&&!n)bad=true;o[PLACES[Number(i.dataset.op)]]=n});
+ if(bad){toast('はじめの残高は0以上の整数（円）で入れてください');return}if(await saveSettings({openings:o,opening:null}))toast('はじめの残高を保存しました')};
 
 function renderAll(){renderForm();renderList();renderSum()}
 
@@ -498,7 +545,9 @@ function makeDemo(){
  st['choubo/torikera/entries/t2'].mirror='tokumol';put('tokumol','t2','2027-02-10','out',22000,'大会・イベント','トリケラスリー2歩目：北公園の使用料','会のお金',true);st['choubo/tokumol/entries/t2'].mirror='torikera';
  st['choubo/_index/taikai/torikera']={name:'トリケラスリー2歩目',done:false,at:1,budget:60000};st['choubo/_index/taikai/tdemo1']={name:'渦潮2.0',done:true,at:0};
  put('tdemo1','u1','2026-09-14','in',36000,'参加費','参加費（24名）','会長',true,true);put('tdemo1','u2','2026-09-14','out',12000,'賞品・記念品','優勝トロフィー','会長',true,true);
- st['choubo/tokumol/settings/main']={people:['マルック','会長'],opening:52000};
+ st['choubo/tokumol/settings/main']={people:['マルック','会長'],openings:{'金庫（現金）':22000,'銀行口座':30000}};
+ put('tokumol','mv1','2026-11-05','move',10000,'お金の移動','銀行から引き出し','銀行口座',false);st['choubo/tokumol/entries/mv1'].to='金庫（現金）';
+ st['choubo/tokumol/entries/d6'].who='会長';
  st['choubo/torikera/settings/main']={people:['マルック','会長'],opening:0};
  const snap=p=>({id:p.split('/').pop(),exists:()=>p in st,data:()=>st[p],metadata:{hasPendingWrites:false,fromCache:false}});
  const D={
@@ -720,15 +769,15 @@ function parseImport(text){
   const m=(d||'').match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
   if(!m||!realDate(+m[1],+m[2],+m[3]))return ng('日付が正しくありません（例 2026-12-03）');
   const date=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
-  const type=t==='収入'?'in':t==='支出'?'out':null;if(!type)return ng('区分は「収入」か「支出」にしてください');
+  if(t==='移動')return ng('「移動」は取り込めません。記入の画面から入れてください');const type=t==='収入'?'in':t==='支出'?'out':null;if(!type)return ng('区分は「収入」か「支出」にしてください');
   const amount=strictAmt(amt);if(!amount)return ng('金額は1以上の整数にしてください（マイナスや小数は入れられません）');
   const cats=type==='in'?CFG.inCats:CFG.outCats;
   if(L&&cat===L.cat)return ng('「'+L.cat+'」は取り込めません。両方の帳簿に入れるため、記入の画面から入れてください');
   const r=(rec||'').trim();if(!['あり','なし',''].includes(r))return ng('領収書は「あり」か「なし」にしてください');
-  const st=(set||'').trim().replace('済み（封筒）','済み');if(st==='済み（金庫）')return ng('金庫で精算した分は取り込めません。徳モル出納帳の記録と組になっているため、記入の画面から入れてください');if(!['済み','済','まだ',''].includes(st))return ng('精算は「済み」か「まだ」にしてください');
-  let w=(who||'').replace(/(が|の)?(立替|立て替え|預かり)$/,'').trim();if(!w||w===CFG.fund||(CFG.fundAlias||[]).includes(w))w=CFG.fund;
-  if(KINKO&&w===KINKO)return ng('「'+KINKO+'」の分は取り込めません。徳モル出納帳にも入れるため、記入の画面から入れてください');
-  out.push({no,date,type,amount,cat:cats.includes(cat)?cat:'その他',memo:(memo||'').slice(0,60)||(cats.includes(cat)?'':(cat||'')),who:w,receipt:r==='あり',settled:isPerson(w)&&(st==='済み'||st==='済'),createdAt:new Date().toISOString()});
+  let st=(set||'').trim().replace('済み（封筒）','済み');let sFrom=null;const pm=st.match(/^済み（(.+)）$/);if(pm&&PLACES.includes(pm[1])&&!CFG.multi){sFrom=pm[1];st='済み'}if(st==='済み（金庫）'||st==='済み（口座）')return ng('金庫で精算した分は取り込めません。徳モル出納帳の記録と組になっているため、記入の画面から入れてください');if(!['済み','済','まだ',''].includes(st))return ng('精算は「済み」か「まだ」にしてください');
+  let w=(who||'').replace(/(が|の)?(立替|立て替え|預かり)$/,'').trim();if(!w||(CFG.fundAlias||[]).includes(w))w=CFG.fund;
+  if(isK(w))return ng('「'+w+'」の分は取り込めません。徳モル出納帳にも入れるため、記入の画面から入れてください');
+  out.push({no,date,type,amount,cat:cats.includes(cat)?cat:'その他',memo:(memo||'').slice(0,60)||(cats.includes(cat)?'':(cat||'')),who:w,receipt:r==='あり',settled:isPerson(w)&&(st==='済み'||st==='済'),...(sFrom&&isPerson(w)?{settledFrom:sFrom}:{}),createdAt:new Date().toISOString()});
  });
  return{out,bad};
 }
