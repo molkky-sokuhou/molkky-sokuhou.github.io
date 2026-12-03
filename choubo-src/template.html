@@ -160,7 +160,7 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <div class="amt"><span>¥</span><input id="amount" inputmode="numeric" placeholder="0" aria-label="金額（円）"></div></div>
 <div class="f"><span class="lb">分類</span><div class="chips" id="cats"></div></div>
 <div class="f"><label for="memo">内容</label><input type="text" id="memo" maxlength="60" placeholder="__MEMOPH__"></div>
-<div class="f"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><p class="hint" id="whoHint"></p></div>
+<div class="f"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><div id="otherBox" hidden><input type="text" id="otherWho" maxlength="12" placeholder="名前（例：しらい。）" aria-label="立て替えた人・預かった人の名前" style="margin-top:10px"><label class="chk"><input type="checkbox" id="keepP"> 次からも選べるように、選択肢に入れる</label></div><p class="hint" id="whoHint"></p></div>
 <div class="f"><label for="date">日付</label><input type="date" id="date"></div>
 <div class="f"><label class="chk"><input type="checkbox" id="receipt"> 領収書・レシートがある</label></div>
 <div class="go"><button class="btn pri" id="save" type="submit">記入する</button></div>
@@ -232,6 +232,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.
 let signedIn=false;
 
 /* 状態 */
+const OTHER='#other';
 let db=null,entries=[],settings={people:CFG.people,opening:0},canWrite=true,editing=null,form={t:'out',cat:null,who:CFG.fund},flt='all';
 const people=()=>settings.people&&settings.people.length?settings.people:CFG.people;
 
@@ -248,21 +249,26 @@ function renderForm(){
  const cats=form.t==='in'?CFG.inCats:CFG.outCats;
  if(!cats.includes(form.cat))form.cat=null;
  $('#cats').innerHTML=cats.map(c=>`<button type="button" class="chip" aria-pressed="${c===form.cat}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
- const whos=[CFG.fund,...people()];
+ const whos=[CFG.fund,...people(),OTHER];
  if(!whos.includes(form.who))form.who=CFG.fund;
- $('#whos').innerHTML=whos.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.who}" data-w="${esc(w)}">${esc(w===CFG.fund?w:w+(form.t==='in'?'が預かった':'が立て替えた'))}</button>`).join('');
+ const verb=form.t==='in'?'が預かった':'が立て替えた';
+ $('#whos').innerHTML=whos.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.who}" data-w="${esc(w)}">${esc(w===CFG.fund?w:w===OTHER?'ほかの人'+verb:w+verb)}</button>`).join('');
+ $('#otherBox').hidden=form.who!==OTHER;
  $('#whoLb').textContent=form.t==='in'?'受け取ったお金はどこに':'どのお金で払った';
- $('#whoHint').textContent=form.who===CFG.fund?'':(form.t==='in'?form.who+'さんが預かっているお金として、精算に出ます。':form.who+'さんに返すお金として、精算に出ます。');
+ whoHint();
  const off=!canWrite;document.querySelectorAll('#form input,#form button').forEach(e=>{if(e.id!=='cancelEdit')e.disabled=off});
 }
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{form.t=b.dataset.t;renderForm()});
 $('#cats').onclick=e=>{const b=e.target.closest('[data-c]');if(b){form.cat=b.dataset.c;renderForm()}};
-$('#whos').onclick=e=>{const b=e.target.closest('[data-w]');if(b){form.who=b.dataset.w;renderForm()}};
+function curWho(){return form.who===OTHER?$('#otherWho').value.trim():form.who}
+function whoHint(){const w=curWho();$('#whoHint').textContent=form.who===CFG.fund?'':!w?'名前を入れてください。':(form.t==='in'?w+'さんが預かっているお金として、精算に出ます。':w+'さんに返すお金として、精算に出ます。')}
+$('#otherWho').oninput=whoHint;
+$('#whos').onclick=e=>{const b=e.target.closest('[data-w]');if(b){form.who=b.dataset.w;renderForm();if(form.who===OTHER)$('#otherWho').focus()}};
 const amountInput=$('#amount');
 const toNum=s=>Number(String(s).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^\d]/g,''))||0;
 amountInput.oninput=()=>{const n=toNum(amountInput.value);amountInput.value=n?n.toLocaleString('ja-JP'):''};
-function resetForm(){editing=null;form={t:form.t,cat:null,who:CFG.fund};amountInput.value='';$('#memo').value='';$('#date').value=today();$('#receipt').checked=false;$('#save').textContent='記入する';$('#editBtns').hidden=true;renderForm()}
-function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editing=e;form={t:e.type,cat:e.cat,who:e.who||CFG.fund};amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;renderForm();show('add')}
+function resetForm(){editing=null;form={t:form.t,cat:null,who:CFG.fund};amountInput.value='';$('#memo').value='';$('#date').value=today();$('#receipt').checked=false;$('#otherWho').value='';$('#keepP').checked=false;$('#save').textContent='記入する';$('#editBtns').hidden=true;renderForm()}
+function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editing=e;const ow=e.who&&e.who!==CFG.fund&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund)};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;renderForm();show('add')}
 $('#cancelEdit').onclick=()=>{resetForm();show('list')};
 $('#delBtn').onclick=async()=>{if(!editing)return;const e=editing;if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の記録を消しますか？`,'消す'))return;const {id,pending,...body}=e;db.collection('entries').doc(id).delete().catch(fail);toast('消しました',()=>db.collection('entries').doc(id).set(body).catch(fail));resetForm();show('list')};
 $('#form').onsubmit=async ev=>{
@@ -270,7 +276,10 @@ $('#form').onsubmit=async ev=>{
  const amount=toNum(amountInput.value);
  if(!amount){toast('金額を入れてください');amountInput.focus();return}
  if(!form.cat){toast('分類を選んでください');return}
- const body={date:$('#date').value||today(),type:form.t,amount,cat:form.cat,memo:$('#memo').value.trim(),who:form.who,receipt:$('#receipt').checked,settled:editing?!!editing.settled&&editing.who===form.who:false,createdAt:editing?.createdAt||new Date().toISOString()};
+ const who=curWho();
+ if(!who){toast('立て替えた人・預かった人の名前を入れてください');$('#otherWho').focus();return}
+ if(form.who===OTHER&&$('#keepP').checked&&who!==CFG.fund&&!people().includes(who))saveSettings({people:[...people(),who]});
+ const body={date:$('#date').value||today(),type:form.t,amount,cat:form.cat,memo:$('#memo').value.trim(),who,receipt:$('#receipt').checked,settled:editing?!!editing.settled&&editing.who===who:false,createdAt:editing?.createdAt||new Date().toISOString()};
  if(editing){db.collection('entries').doc(editing.id).set(body).catch(fail);toast('直しました');resetForm();show('list')}
  else{const ref=db.collection('entries').doc('e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));ref.set(body).catch(fail);toast(`${body.type==='in'?'収入':'支出'} ${yen(amount)} を記入しました`,()=>ref.delete().catch(fail));resetForm()}
 };
