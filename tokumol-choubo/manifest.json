@@ -1,0 +1,1 @@
+{"name": "徳モル 出納帳", "short_name": "徳モル帳簿", "start_url": "./", "display": "standalone", "background_color": "#f4f6f0", "theme_color": "#1f3d66", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}

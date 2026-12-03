@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<meta name="theme-color" content="__THEMECOLOR__">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="__SHORT__">
+<style>
+/*
+VOICE: 静かな事務道具。2人の会計担当が、会場の隅でさっと記入する
+IDEA: 文具店で売っている「金銭出納帳」。緑の罫線、金額欄の赤い二重線、締めの二重下線
+PICTURE: 記入欄そのものが画面の主役。記録は出納帳の行のように並ぶ
+COLOUR and TYPE: 端末の標準書体のみ（電波が弱くても崩れない）。__COLORNOTE__
+LAYOUT: 1列、最大640px。上に表題と切替、その下に3つのタブ
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(__BG__);--paper:light-dark(__PAPER__);--ink:light-dark(#1b1f1c,#e8ebe6);--soft:light-dark(#5d655f,#a9b1ab);
+--rule:light-dark(__RULE__);--main:light-dark(__MAIN__);--sub:light-dark(__SUBC__);
+--in:light-dark(__MAIN__);--out:light-dark(#b0331f,#f2907c);--red:light-dark(#d2533f,#c85a48);
+--note:light-dark(#fff3c4,#3d3413);--noteink:light-dark(#4a3b00,#f5e3a0);--fs:16px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-fs=l]{--fs:18px}:root[data-fs=xl]{--fs:21px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{font-size:var(--fs)}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.7 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip;line-break:strict;word-break:auto-phrase}
+.nw{white-space:nowrap}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(4vw,14px) 48px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+.top{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:10px max(4vw,14px) 6px}
+.top h1{margin:0;font-size:min(1.25rem,22px);line-height:1.2;flex:1;letter-spacing:.02em}
+.top h1 small{display:block;font-size:.8rem;font-weight:400;color:var(--soft)}
+.tg{min-height:44px;min-width:44px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);font-size:min(.85rem,15px);white-space:nowrap;cursor:pointer}
+nav{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);padding:0 max(4vw,14px)}
+nav button{min-height:46px;font-size:min(1rem,16px);border:0;background:none;border-bottom:3px solid transparent;font-weight:600;color:var(--soft);cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--main);border-color:var(--main)}
+.banner{display:none;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--note);color:var(--noteink);font-size:.95rem}
+.banner.on{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.banner button{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid currentColor;background:none;font-weight:600;cursor:pointer}
+section[hidden]{display:none}
+/* 記入欄 */
+.sheet{margin-top:16px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:16px;}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--ink);border-radius:9px;overflow:hidden}
+.seg button{min-height:48px;border:0;background:var(--paper);font-weight:700;font-size:1.05rem;cursor:pointer}
+.seg button[aria-pressed=true][data-t=out]{background:var(--out);color:var(--paper)}
+.seg button[aria-pressed=true][data-t=in]{background:var(--in);color:var(--paper)}
+.f{margin-top:16px}
+.f>label,.f>.lb{display:block;font-size:.9rem;font-weight:600;color:var(--soft);margin-bottom:6px}
+.amt{display:flex;align-items:center;border-bottom:3px double var(--ink);padding-bottom:2px}
+.amt span{font-size:1.6rem;font-weight:700}
+.amt input{flex:1;width:100%;border:0;background:none;font-size:2.2rem;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;padding:2px 0;outline-offset:4px}
+input[type=text],input[type=date],input[type=number]{width:100%;min-height:48px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:max(16px,1rem)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 14px;border:1px solid var(--rule);border-radius:22px;background:var(--bg);cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--sub);border-color:var(--sub);color:var(--paper);font-weight:600}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.chk input{width:24px;height:24px;accent-color:var(--sub)}
+.hint{font-size:.85rem;color:var(--soft);margin:6px 0 0}
+.go{display:flex;gap:10px;margin-top:20px}
+.btn{min-height:52px;padding:0 18px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{flex:1;background:var(--main);border-color:var(--main);color:var(--paper);font-size:1.1rem}
+.btn.del{color:var(--out);border-color:var(--out)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--sub);outline-offset:2px}
+/* 記録 */
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+.month{margin:22px 0 0;font-size:1rem;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.month span{font-weight:400;font-size:.85rem;color:var(--soft)}
+.row{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:10px;align-items:start;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rule);background:none;padding:10px 0;cursor:pointer}
+.row .d{font-variant-numeric:tabular-nums;color:var(--soft);font-size:.9rem;padding-top:2px}
+.row .t b{display:block;font-weight:600}
+.row .t small{display:block;font-size:.85rem;color:var(--soft)}
+.row .m{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px;border-left:3px double var(--red);min-width:6.2em;text-align:right}
+.m.in{color:var(--in)}.m.out{color:var(--out)}
+.tag{display:inline-block;font-size:.78rem;padding:0 7px;border-radius:5px;background:var(--note);color:var(--noteink);margin-left:4px;white-space:nowrap}
+.empty{padding:28px 4px;color:var(--soft)}
+/* まとめ */
+.total{margin-top:16px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:18px 16px}
+.total h2{margin:0;font-size:1rem;color:var(--soft);font-weight:600}
+.big{font-size:clamp(2rem,9vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;display:inline-block;border-bottom:4px double currentColor;margin:4px 0 10px;white-space:nowrap}
+.lines{display:grid;gap:2px}
+.lines div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dotted var(--rule);padding:4px 0}
+.lines b{font-variant-numeric:tabular-nums;white-space:nowrap}
+h3{font-size:1.1rem;margin:28px 0 8px}
+.bar{margin:10px 0}
+.bar .l{display:flex;justify-content:space-between;gap:10px;font-size:.95rem}
+.bar .l b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar .tr{height:10px;background:color-mix(in srgb,var(--rule) 50%,transparent);border-radius:5px;overflow:hidden;margin-top:3px}
+.bar .tr i{display:block;height:100%;border-radius:5px}
+.settle{border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:10px 0;background:var(--paper)}
+.settle p{margin:0 0 8px}
+.settle p b{font-size:1.15rem;white-space:nowrap}
+.settle ul{margin:0 0 10px;padding-left:1.2em;font-size:.9rem;color:var(--soft)}
+.people{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.people span{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--rule);border-radius:22px;padding-left:14px;background:var(--paper)}
+.people button{min-width:44px;min-height:44px;border:0;background:none;cursor:pointer;color:var(--soft);font-size:1.1rem}
+.addp{display:flex;gap:8px}
+.foot{margin-top:36px;font-size:.85rem;color:var(--soft);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.login{margin-top:28px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:22px 18px}
+.login h2{margin:0 0 8px;font-size:1.2rem}
+.login p{margin:0 0 14px}
+.gbtn{width:100%;min-height:54px;border-radius:10px;border:1px solid var(--ink);background:var(--bg);font-weight:700;font-size:1.05rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
+.acct{font-size:.9rem;color:var(--soft);overflow-wrap:anywhere}
+.mem{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--rule);padding:4px 0;overflow-wrap:anywhere}
+.mem button{min-width:44px;min-height:44px;border:0;background:none;color:var(--soft);font-size:1.1rem;cursor:pointer}
+details.imp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.tag.wait{background:var(--sub);color:var(--paper)}
+/* ページ内の確認・お知らせ */
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(92vw,520px);background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 14px;display:none;gap:10px;align-items:center;z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.toast.on{display:flex}
+.toast span{flex:1}
+.toast button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid currentColor;background:none;color:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+dialog{border:0;border-radius:12px;padding:20px;width:min(92vw,440px);background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog p{margin:0 0 16px}
+dialog .go{margin-top:0}
+textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,monospace;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px}
+@media (prefers-reduced-motion:no-preference){.toast.on{animation:up .2s ease-out}@keyframes up{from{transform:translate(-50%,12px);opacity:0}}}
+</style>
+</head>
+<body>
+<header>
+<div class="top">
+<h1>__TITLE__<small>__SUB__</small></h1>
+<button class="tg" id="fsBtn" type="button" aria-label="文字の大きさ">文字 標準</button>
+<button class="tg" id="thBtn" type="button" aria-label="明るさの切り替え">暗く</button>
+</div>
+<nav role="tablist">
+<button role="tab" data-v="add" aria-selected="true">記入する</button>
+<button role="tab" data-v="list" aria-selected="false">記録</button>
+<button role="tab" data-v="sum" aria-selected="false">まとめ・精算</button>
+</nav>
+</header>
+<div class="wrap">
+<div class="banner" id="upd"><span>新しい版が出ています。</span><button type="button" id="updBtn">最新にする</button></div>
+<div class="banner" id="msg"></div>
+
+<section id="v-login" hidden>
+<div class="login">
+<h2>ログインしてください</h2>
+<p>この帳簿は、登録したGoogleアカウントの人だけが見たり記入したりできます。</p>
+<button class="gbtn" type="button" id="gIn"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.7-2.1 5-4.4 6.6v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.1z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-3 .7-4.3V14H4.5C3 17 2.2 20.4 2.2 24s.8 7 2.3 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>Googleでログイン</button>
+<p class="hint" id="loginNote"></p>
+</div>
+</section>
+
+<section id="v-add" hidden>
+<form class="sheet" id="form" autocomplete="off">
+<div class="seg" role="group" aria-label="支出か収入か">
+<button type="button" data-t="out" aria-pressed="true">支出（出ていく）</button>
+<button type="button" data-t="in" aria-pressed="false">収入（入ってくる）</button>
+</div>
+<div class="f"><label for="amount">金額</label>
+<div class="amt"><span>¥</span><input id="amount" inputmode="numeric" placeholder="0" aria-label="金額（円）"></div></div>
+<div class="f"><span class="lb">分類</span><div class="chips" id="cats"></div></div>
+<div class="f"><label for="memo">内容</label><input type="text" id="memo" maxlength="60" placeholder="__MEMOPH__"></div>
+<div class="f"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><p class="hint" id="whoHint"></p></div>
+<div class="f"><label for="date">日付</label><input type="date" id="date"></div>
+<div class="f"><label class="chk"><input type="checkbox" id="receipt"> 領収書・レシートがある</label></div>
+<div class="go"><button class="btn pri" id="save" type="submit">記入する</button></div>
+<div class="go" id="editBtns" hidden><button class="btn" type="button" id="cancelEdit">やめる</button><button class="btn del" type="button" id="delBtn">この記録を消す</button></div>
+</form>
+</section>
+
+<section id="v-list" hidden>
+<div class="filters chips" id="flt"></div>
+<div id="list"><p class="empty">読み込み中…</p></div>
+<div class="go"><button class="btn" type="button" id="csvBtn">表計算ソフト用にコピー</button></div>
+</section>
+
+<section id="v-sum" hidden>
+<div id="sum"></div>
+<h3>立て替え・預かりの精算</h3>
+<div id="settle"></div>
+<h3>設定</h3>
+<div class="f"><span class="lb">お金を扱う人</span><div class="people" id="people"></div>
+<div class="addp"><input type="text" id="newP" maxlength="12" placeholder="名前を追加" aria-label="追加する名前"><button class="btn" type="button" id="addP">追加</button></div></div>
+<div class="f" id="openBox"><label for="opening">__OPENLABEL__</label>
+<div class="addp"><input type="number" id="opening" inputmode="numeric" placeholder="0"><button class="btn" type="button" id="saveOpen">保存</button></div>
+<p class="hint">__OPENHINT__</p></div>
+<details class="imp f"><summary>記録をまとめて取り込む</summary>
+<p class="hint">1行に1件、「日付,区分,分類,内容,金額,お金,領収書,精算」の順に、カンマかタブで区切って貼ります。「表計算ソフト用にコピー」で出したものや、Claudeが作った記入用の文字をそのまま貼れます。</p>
+<textarea id="impText" placeholder="2026-12-03,支出,普及・体験会,体験会の道具代,3200,マルックが立替,あり,まだ"></textarea>
+<div class="go"><button class="btn" type="button" id="impCheck">中身を確かめる</button></div>
+<div id="impPrev"></div>
+</details>
+<div class="f" id="memBox" hidden><span class="lb">記入できる人（Googleアカウント）</span><div id="mems"></div>
+<div class="addp" style="margin-top:8px"><input type="text" id="newM" inputmode="email" placeholder="会長さんのGmailアドレス" aria-label="追加するメールアドレス"><button class="btn" type="button" id="addM">追加</button></div>
+<p class="hint">2つの帳簿（徳モル・トリケラスリー）で共通です。ここを変えられるのはマルックさんだけです。</p></div>
+<div class="f"><p class="acct">ログイン中：<span id="who"></span></p><button class="btn" type="button" id="gOut">ログアウト</button></div>
+<div class="foot"><span>版 <span id="ver"></span></span><button class="btn" type="button" id="reload">最新にする</button></div>
+</section>
+</div>
+
+<div class="toast" id="toast" role="status"><span id="toastT"></span><button type="button" id="toastB" hidden>取り消す</button></div>
+<dialog id="dlg"><p id="dlgT"></p><textarea id="dlgX" hidden readonly></textarea><div class="go"><button class="btn" type="button" id="dlgNo">やめる</button><button class="btn pri" type="button" id="dlgYes">はい</button></div></dialog>
+
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+{
+const VERSION='__VERSION__';
+const CFG=__CFG__;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('ja-JP');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const root=document.documentElement;
+$('#ver').textContent=VERSION;
+
+/* 明るさ・文字の大きさ（この端末で覚える） */
+const sysDark=()=>matchMedia('(prefers-color-scheme: dark)').matches;
+function applyTheme(t){if(t)root.dataset.theme=t;const dark=(root.dataset.theme||(sysDark()?'dark':'light'))==='dark';$('#thBtn').textContent=dark?'明るく':'暗く'}
+applyTheme(ls.get('molkky-theme'));
+$('#thBtn').onclick=()=>{const dark=(root.dataset.theme||(sysDark()?'dark':'light'))==='dark';const t=dark?'light':'dark';ls.set('molkky-theme',t);applyTheme(t)};
+const FS=[['','標準'],['l','大きめ'],['xl','特大']];
+function applyFs(v){v=v||'';if(v)root.dataset.fs=v;else delete root.dataset.fs;$('#fsBtn').textContent='文字 '+FS.find(f=>f[0]===v)[1]}
+applyFs(ls.get('molkky-fs'));
+$('#fsBtn').onclick=()=>{const i=FS.findIndex(f=>f[0]===(root.dataset.fs||''));const v=FS[(i+1)%3][0];ls.set('molkky-fs',v);applyFs(v)};
+
+/* タブ */
+function show(v){if(!signedIn&&v!=='login')v='login';document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));document.querySelectorAll('section').forEach(s=>s.hidden=s.id!=='v-'+v);if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);scrollTo(0,0);document.querySelector('nav').hidden=v==='login'}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+let signedIn=false;
+
+/* 状態 */
+let db=null,entries=[],settings={people:CFG.people,opening:0},canWrite=true,editing=null,form={t:'out',cat:null,who:CFG.fund},flt='all';
+const people=()=>settings.people&&settings.people.length?settings.people:CFG.people;
+
+/* お知らせ・確認（ブラウザのダイアログは使わない） */
+let tTimer;
+function toast(t,undo){$('#toastT').textContent=t;const b=$('#toastB');b.hidden=!undo;b.onclick=()=>{hideToast();undo()};$('#toast').classList.add('on');clearTimeout(tTimer);tTimer=setTimeout(hideToast,undo?7000:3500)}
+function hideToast(){$('#toast').classList.remove('on')}
+function ask(text,yes='はい',x){return new Promise(r=>{$('#dlgT').textContent=text;$('#dlgYes').textContent=yes;const ta=$('#dlgX');ta.hidden=!x;ta.value=x||'';$('#dlgNo').hidden=!!x&&yes==='閉じる';const d=$('#dlg');const done=v=>{d.close();r(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);d.oncancel=()=>r(false);d.showModal()})}
+function note(t){const m=$('#msg');m.textContent=t;m.classList.toggle('on',!!t)}
+
+/* 記入欄 */
+function renderForm(){
+ document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===form.t));
+ const cats=form.t==='in'?CFG.inCats:CFG.outCats;
+ if(!cats.includes(form.cat))form.cat=null;
+ $('#cats').innerHTML=cats.map(c=>`<button type="button" class="chip" aria-pressed="${c===form.cat}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+ const whos=[CFG.fund,...people()];
+ if(!whos.includes(form.who))form.who=CFG.fund;
+ $('#whos').innerHTML=whos.map(w=>`<button type="button" class="chip" aria-pressed="${w===form.who}" data-w="${esc(w)}">${esc(w===CFG.fund?w:w+(form.t==='in'?'が預かった':'が立て替えた'))}</button>`).join('');
+ $('#whoLb').textContent=form.t==='in'?'受け取ったお金はどこに':'どのお金で払った';
+ $('#whoHint').textContent=form.who===CFG.fund?'':(form.t==='in'?form.who+'さんが預かっているお金として、精算に出ます。':form.who+'さんに返すお金として、精算に出ます。');
+ const off=!canWrite;document.querySelectorAll('#form input,#form button').forEach(e=>{if(e.id!=='cancelEdit')e.disabled=off});
+}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{form.t=b.dataset.t;renderForm()});
+$('#cats').onclick=e=>{const b=e.target.closest('[data-c]');if(b){form.cat=b.dataset.c;renderForm()}};
+$('#whos').onclick=e=>{const b=e.target.closest('[data-w]');if(b){form.who=b.dataset.w;renderForm()}};
+const amountInput=$('#amount');
+const toNum=s=>Number(String(s).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^\d]/g,''))||0;
+amountInput.oninput=()=>{const n=toNum(amountInput.value);amountInput.value=n?n.toLocaleString('ja-JP'):''};
+function resetForm(){editing=null;form={t:form.t,cat:null,who:CFG.fund};amountInput.value='';$('#memo').value='';$('#date').value=today();$('#receipt').checked=false;$('#save').textContent='記入する';$('#editBtns').hidden=true;renderForm()}
+function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editing=e;form={t:e.type,cat:e.cat,who:e.who||CFG.fund};amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;renderForm();show('add')}
+$('#cancelEdit').onclick=()=>{resetForm();show('list')};
+$('#delBtn').onclick=async()=>{if(!editing)return;const e=editing;if(!await ask(`「${e.memo||e.cat}」${yen(e.amount)} の記録を消しますか？`,'消す'))return;const {id,pending,...body}=e;db.collection('entries').doc(id).delete().catch(fail);toast('消しました',()=>db.collection('entries').doc(id).set(body).catch(fail));resetForm();show('list')};
+$('#form').onsubmit=async ev=>{
+ ev.preventDefault();if(!db||!canWrite)return;
+ const amount=toNum(amountInput.value);
+ if(!amount){toast('金額を入れてください');amountInput.focus();return}
+ if(!form.cat){toast('分類を選んでください');return}
+ const body={date:$('#date').value||today(),type:form.t,amount,cat:form.cat,memo:$('#memo').value.trim(),who:form.who,receipt:$('#receipt').checked,settled:editing?!!editing.settled&&editing.who===form.who:false,createdAt:editing?.createdAt||new Date().toISOString()};
+ if(editing){db.collection('entries').doc(editing.id).set(body).catch(fail);toast('直しました');resetForm();show('list')}
+ else{const ref=db.collection('entries').doc('e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));ref.set(body).catch(fail);toast(`${body.type==='in'?'収入':'支出'} ${yen(amount)} を記入しました`,()=>ref.delete().catch(fail));resetForm()}
+};
+function fail(err){const c=err&&err.code;console.error(err);if(c==='permission-denied'){note('このアカウントには記入の許可がありません。マルックさんに「記入できる人」へ追加してもらってください。')}else toast('保存できませんでした。もう一度試してください。')}
+
+/* 記録 */
+function sorted(){return entries.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''))}
+const pend=e=>e.who&&e.who!==CFG.fund&&!e.settled;
+function renderList(){
+ const F=[['all','すべて'],['out','支出'],['in','収入'],['pend','精算がまだ']];
+ $('#flt').innerHTML=F.map(f=>`<button type="button" class="chip" aria-pressed="${f[0]===flt}" data-f="${f[0]}">${f[1]}</button>`).join('');
+ let rows=sorted().filter(e=>flt==='all'||(flt==='pend'?pend(e):e.type===flt));
+ if(!rows.length){$('#list').innerHTML=`<p class="empty">${entries.length?'この条件の記録はありません。':'まだ記録がありません。「記入する」から1件目を入れてください。'}</p>`;return}
+ const g={};rows.forEach(e=>{const m=(e.date||'').slice(0,7);(g[m]=g[m]||[]).push(e)});
+ $('#list').innerHTML=Object.keys(g).map(m=>{const es=g[m];const inn=es.filter(e=>e.type==='in').reduce((s,e)=>s+e.amount,0),out=es.filter(e=>e.type==='out').reduce((s,e)=>s+e.amount,0);
+  const [y,mo]=m.split('-');
+  return `<h4 class="month">${esc(y)}年${Number(mo)}月<span>収入 ${yen(inn)}　支出 ${yen(out)}</span></h4>`+es.map(e=>{const d=(e.date||'').split('-');
+   const who=e.who&&e.who!==CFG.fund?`${e.who}${e.type==='in'?'が預かり':'が立替'}`:CFG.fund;
+   return `<button type="button" class="row" data-id="${esc(e.id)}"><span class="d">${Number(d[1])}/${Number(d[2])}</span><span class="t"><b>${esc(e.memo||e.cat)}</b><small>${esc(e.cat)}・<span class="nw">${esc(who)}</span>${e.pending?'<span class="tag wait">送信待ち</span>':''}${pend(e)?'<span class="tag">精算まだ</span>':''}${e.receipt?'':'<span class="tag">領収書なし</span>'}</small></span><span class="m ${e.type==='in'?'in':'out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</span></button>`}).join('')}).join('')+'<p class="hint">行を押すと直したり消したりできます。</p>';
+}
+$('#flt').onclick=e=>{const b=e.target.closest('[data-f]');if(b){flt=b.dataset.f;renderList()}};
+$('#list').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&canWrite)startEdit(b.dataset.id)};
+$('#csvBtn').onclick=async()=>{
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const csv=['日付,区分,分類,内容,金額,お金,領収書,精算'].concat(sorted().reverse().map(e=>[e.date,e.type==='in'?'収入':'支出',e.cat,e.memo,e.amount,e.who&&e.who!==CFG.fund?e.who+(e.type==='in'?'が預かり':'が立替'):CFG.fund,e.receipt?'あり':'なし',e.who&&e.who!==CFG.fund?(e.settled?'済み':'まだ'):''].map(q).join(','))).join('\n');
+ try{await navigator.clipboard.writeText(csv);toast('コピーしました。表計算ソフトに貼り付けられます')}catch(err){ask('自動でコピーできなかったので、下の文字を長押しでコピーしてください。','閉じる',csv)}
+};
+
+/* まとめ・精算 */
+function renderSum(){
+ const sum=(f)=>entries.filter(f).reduce((s,e)=>s+e.amount,0);
+ const inn=sum(e=>e.type==='in'),out=sum(e=>e.type==='out');
+ const open=CFG.opening?Number(settings.opening)||0:0;
+ const net=open+inn-out;
+ const owe={};entries.filter(pend).forEach(e=>{owe[e.who]=(owe[e.who]||0)+(e.type==='out'?e.amount:-e.amount)});
+ const pendNet=Object.values(owe).reduce((s,v)=>s+v,0);
+ const hand=net+pendNet;
+ const noR=entries.filter(e=>e.type==='out'&&!e.receipt).length;
+ let h=`<div class="total"><h2>${esc(CFG.bigLabel)}</h2><div class="big" style="color:${net<0?'var(--out)':'var(--ink)'}">${yen(net)}</div><div class="lines">`;
+ if(CFG.opening)h+=`<div><span>はじめの残高</span><b>${yen(open)}</b></div>`;
+ h+=`<div><span>収入の合計</span><b>${yen(inn)}</b></div><div><span>支出の合計</span><b>${yen(out)}</b></div>`;
+ if(pendNet)h+=`<div><span>手元・口座にあるはずの額</span><b>${yen(hand)}</b></div>`;
+ h+=`</div>${pendNet?`<p class="hint">「手元・口座にあるはずの額」は、立て替え・預かりの精算をする前の額です。お金を数えて合わせるときに使います。</p>`:''}${CFG.opening?'':`<p class="hint">${net>=0?'黒字です。':'赤字です。'}</p>`}${noR?`<p class="hint">領収書がない支出が ${noR} 件あります。</p>`:''}</div>`;
+ const cat=t=>{const m={};entries.filter(e=>e.type===t).forEach(e=>m[e.cat]=(m[e.cat]||0)+e.amount);const tot=Object.values(m).reduce((a,b)=>a+b,0);const ks=Object.keys(m).sort((a,b)=>m[b]-m[a]);
+  return ks.length?ks.map(k=>`<div class="bar"><div class="l"><span>${esc(k)}</span><b>${yen(m[k])}</b></div><div class="tr"><i style="width:${(m[k]/tot*100).toFixed(1)}%;background:var(--${t==='in'?'in':'out'})"></i></div></div>`).join(''):'<p class="hint">まだありません。</p>'};
+ h+=`<h3>支出の内訳</h3>${cat('out')}<h3>収入の内訳</h3>${cat('in')}`;
+ $('#sum').innerHTML=h;
+ const ks=Object.keys(owe).filter(k=>owe[k]);
+ $('#settle').innerHTML=ks.length?ks.map(p=>{const v=owe[p];const items=entries.filter(e=>pend(e)&&e.who===p);
+  return `<div class="settle"><p>${v>0?`${esc(CFG.fund)}から <b>${esc(p)}さん</b> に <b>${yen(v)}</b> 返す`:`<b>${esc(p)}さん</b> から ${esc(CFG.fund)}に <b>${yen(-v)}</b> 入れる`}</p><ul>${items.map(e=>`<li>${esc(String(e.date||'').slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'))}　${esc(e.memo||e.cat)}　${e.type==='out'?'立替':'預かり'} ${yen(e.amount)}</li>`).join('')}</ul><button class="btn" type="button" data-p="${esc(p)}" ${canWrite?'':'disabled'}>受け渡しが済んだ</button></div>`}).join(''):'<p class="hint">精算がまだのお金はありません。</p>';
+ $('#people').innerHTML=people().map(p=>`<span>${esc(p)}<button type="button" data-rm="${esc(p)}" aria-label="${esc(p)}を外す" ${canWrite?'':'disabled'}>×</button></span>`).join('');
+ $('#openBox').hidden=!CFG.opening;
+ if(document.activeElement!==$('#opening'))$('#opening').value=settings.opening||'';
+}
+$('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=b.dataset.p;const items=entries.filter(x=>pend(x)&&x.who===p);
+ if(!await ask(`${p}さんとのお金の受け渡しが済んだことにしますか？（${items.length}件）`,'済んだ'))return;
+ const bt=writeBatch(fs);items.forEach(x=>bt.update(doc(fs,...BASE,'entries',x.id),{settled:true,settledAt:today()}));bt.commit().catch(fail);toast(p+'さんの精算を済みにしました')};
+async function saveSettings(patch){const next={...settings,...patch};db.doc('settings/main').set(next).catch(fail);settings=next;renderAll();return true}
+$('#addP').onclick=async()=>{const n=$('#newP').value.trim();if(!n)return;if(n===CFG.fund||people().includes(n)){toast('その名前はもうあります');return}if(await saveSettings({people:[...people(),n]})){$('#newP').value='';toast(n+'さんを追加しました')}};
+$('#people').onclick=async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const p=b.dataset.rm;if(entries.some(x=>pend(x)&&x.who===p)){toast(p+'さんは精算がまだのお金があるので外せません');return}if(!await ask(p+'さんを選択肢から外しますか？（過去の記録はそのまま残ります）','外す'))return;saveSettings({people:people().filter(x=>x!==p)})};
+$('#saveOpen').onclick=async()=>{if(await saveSettings({opening:toNum($('#opening').value)}))toast('はじめの残高を保存しました')};
+
+function renderAll(){renderForm();renderList();renderSum()}
+
+/* 新しい版への切り替え */
+const newer=v=>typeof v==='string'&&v.localeCompare(VERSION,undefined,{numeric:true})>0;
+let latest=null;
+async function checkVer(manual){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();latest=j.version;if(newer(latest)){$('#upd').classList.add('on');if(manual)reloadNow()}else if(manual)toast('最新の版です（'+VERSION+'）')}catch(e){if(manual)toast('版を確かめられませんでした。電波の良い場所でもう一度押してください')}}
+function reloadNow(){location.replace(location.pathname+'?v='+encodeURIComponent(latest||Date.now())+location.hash)}
+$('#updBtn').onclick=reloadNow;$('#reload').onclick=()=>checkVer(true);
+checkVer();setInterval(checkVer,5*60*1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkVer()});
+
+/* つなぐ（Firebase・Googleログイン） */
+const app=initializeApp(__FBCONFIG__);
+const auth=getAuth(app);
+const fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+const BASE=['choubo',CFG.book];
+const OWNER='__OWNER__';
+const wrap=ref=>({set:d=>setDoc(ref,d),update:d=>updateDoc(ref,d),delete:()=>deleteDoc(ref),
+ onSnapshot:(n,e)=>onSnapshot(ref,d=>n({exists:d.exists(),data:()=>d.data()}),e)});
+db={collection:c=>({doc:id=>wrap(doc(fs,...BASE,c,id))}),doc:p=>wrap(doc(fs,...BASE,...p.split('/')))};
+const membersRef=doc(fs,'choubo_admin','members');
+let members=[],unsubs=[],me=null;
+const isOwner=()=>me&&me.email===OWNER;
+
+$('#date').value=today();renderAll();show('login');
+$('#gIn').onclick=async()=>{const pv=new GoogleAuthProvider();pv.setCustomParameters({prompt:'select_account'});
+ try{await signInWithPopup(auth,pv)}catch(e){if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code)){try{await signInWithRedirect(auth,pv)}catch(e2){$('#loginNote').textContent='ログインできませんでした（'+e2.code+'）'}}else if(e.code!=='auth/popup-closed-by-user')$('#loginNote').textContent='ログインできませんでした（'+e.code+'）'}};
+getRedirectResult(auth).catch(e=>{$('#loginNote').textContent='ログインできませんでした（'+e.code+'）'});
+$('#gOut').onclick=async()=>{if(await ask('ログアウトしますか？','ログアウト'))signOut(auth)};
+
+onAuthStateChanged(auth,u=>{
+ unsubs.forEach(f=>f());unsubs=[];me=u;
+ if(!u){signedIn=false;entries=[];note('');show('login');return}
+ signedIn=true;$('#who').textContent=u.email;
+ const h=location.hash.slice(1);show(['list','sum'].includes(h)?h:'add');
+ const wait=setTimeout(()=>note('データにつながるのを待っています。電波の良い場所なら、少し待つとつながります。'),10000);
+ const denied=e=>{clearTimeout(wait);if(e&&e.code==='permission-denied'){signedIn=true;note('このアカウント（'+u.email+'）は、まだ登録されていません。マルックさんに「記入できる人」へ追加してもらってから、開き直してください。');canWrite=false;renderAll()}else note('データの読み込みが止まりました。開き直してください。')};
+ canWrite=true;
+ unsubs.push(onSnapshot(collection(fs,...BASE,'entries'),{includeMetadataChanges:true},s=>{
+  entries=s.docs.map(d=>{const x=d.data();return{id:d.id,...x,amount:Number(x.amount)||0,pending:d.metadata.hasPendingWrites}});
+  if(!s.metadata.fromCache){clearTimeout(wait);note('')}
+  renderList();renderSum()},denied));
+ unsubs.push(onSnapshot(doc(fs,...BASE,'settings','main'),d=>{if(d.exists())settings={people:CFG.people,opening:0,...d.data()};renderAll()},()=>{}));
+ $('#memBox').hidden=!isOwner();
+ if(isOwner())unsubs.push(onSnapshot(membersRef,d=>{members=(d.exists()&&d.data().emails)||[];renderMembers()},()=>{}));
+});
+
+/* 記入できる人（マルックさんだけが変えられる） */
+function renderMembers(){$('#mems').innerHTML=[OWNER,...members.filter(m=>m!==OWNER)].map(m=>`<div class="mem"><span>${esc(m)}${m===OWNER?'（マルックさん）':''}</span>${m===OWNER?'':`<button type="button" data-m="${esc(m)}" aria-label="${esc(m)}を外す">×</button>`}</div>`).join('')}
+$('#addM').onclick=()=>{const m=$('#newM').value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){toast('メールアドレスの形を確かめてください');return}if(m===OWNER||members.includes(m)){toast('もう登録されています');return}
+ setDoc(membersRef,{emails:[...members,m]}).catch(fail);$('#newM').value='';toast(m+' を追加しました。2つの帳簿の両方に入れます')};
+$('#mems').onclick=async e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;if(!await ask(m+' を外しますか？この人は帳簿を見られなくなります。','外す'))return;setDoc(membersRef,{emails:members.filter(x=>x!==m)}).catch(fail)};
+
+/* まとめて取り込む */
+let impRows=[];
+function parseImport(text){
+ const out=[],bad=[];
+ text.split(/\r?\n/).forEach((line,i)=>{if(!line.trim())return;
+  const f=(line.includes('\t')?line.split('\t'):line.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map(x=>x.replace(/,$/,''))).map(x=>x.trim().replace(/^"|"$/g,'').replace(/""/g,'"'));
+  if(f[0]==='日付')return;
+  const [d,t,cat,memo,amt,who,rec,set]=f;
+  const date=(d||'').replace(/\//g,'-').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/,(m,y,mo,da)=>y+'-'+mo.padStart(2,'0')+'-'+da.padStart(2,'0'));
+  const type=/収入|入金|^in$/.test(t||'')?'in':/支出|出金|^out$/.test(t||'')?'out':null;
+  const amount=toNum(amt);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!type||!amount){bad.push(i+1);return}
+  const cats=type==='in'?CFG.inCats:CFG.outCats;
+  let w=(who||'').replace(/(が|の)?(立替|立て替え|預かり)$/,'').trim();if(!w||w===CFG.fund||/^(会|大会)のお金$/.test(w))w=CFG.fund;
+  out.push({date,type,amount,cat:cats.includes(cat)?cat:'その他',memo:(memo||'').slice(0,60)||(cats.includes(cat)?'':(cat||'')),who:w,receipt:/あり|有|○|true/i.test(rec||''),settled:/済/.test(set||''),createdAt:new Date().toISOString()});
+ });
+ return{out,bad};
+}
+$('#impCheck').onclick=()=>{const {out,bad}=parseImport($('#impText').value);impRows=out;
+ const inn=out.filter(e=>e.type==='in').reduce((s,e)=>s+e.amount,0),ot=out.filter(e=>e.type==='out').reduce((s,e)=>s+e.amount,0);
+ const newP=[...new Set(out.map(e=>e.who).filter(w=>w!==CFG.fund&&!people().includes(w)))];
+ $('#impPrev').innerHTML=out.length?`<p>${out.length}件（収入 ${yen(inn)}・支出 ${yen(ot)}）を取り込めます。${bad.length?`<br>${bad.join('・')}行目は形が合わないので飛ばします。`:''}${newP.length?`<br>「${esc(newP.join('、'))}」はお金を扱う人に追加します。`:''}</p><div class="go"><button class="btn pri" type="button" id="impGo">${out.length}件を取り込む</button></div>`:`<p class="hint">取り込める行がありませんでした。${bad.length?bad.join('・')+'行目の形を確かめてください。':''}</p>`;
+ const go=$('#impGo');if(go)go.onclick=()=>{
+  if(newP.length)saveSettings({people:[...people(),...newP]});
+  for(let k=0;k<impRows.length;k+=400){const bt=writeBatch(fs);impRows.slice(k,k+400).forEach((e,n)=>bt.set(doc(fs,...BASE,'entries','i'+Date.now().toString(36)+'-'+(k+n)),e));bt.commit().catch(fail)}
+  toast(impRows.length+'件を取り込みました');impRows=[];$('#impText').value='';$('#impPrev').innerHTML='';show('list')}};
+
+}
+</script>
+</body>
+</html>
