@@ -1380,14 +1380,14 @@ window.UZFB_OWN = true;
 /* ===== 渦潮 Firebase版：保存先との受け渡し（GitHub Pages ＋ Firestore。Functions なし） =====
    月いち・トリケラスリーと同じ作り。大会の処理は Apps Script 版と同じ core.js（UZ）を端末で動かす。
    - 運営（Googleログイン）：uz/{box}（全部の中身）を1回のトランザクションで書き換え、公開用の uz/{box}/pub/raw も同時に書く
-   - 選手（ログインなし）：申込は uz/{box}/req/{id}（＋オープンチャットの名前は reqp/{id}）、結果は uz/{box}/res/{試合ID~世代} を「作るだけ」
+   - 選手（ログインなし）：申込は uz/{box}/req/{id}（＋オープンチャットの名前は reqp/{id}）、結果は uz/{box}/res/{試合ID~世代~乱数} を「作るだけ」
    - 画面に出す状態は、どの端末でも「raw（または運営の中身）＋申込＋結果」を同じ順番で core.js に通して作る（たたみ込み）
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.05-3', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.05-4', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-  var RULES_NO = 1;
+  var RULES_NO = 2;
   var CONFIG = {
     apiKey: 'AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw',
     authDomain: 'torikera3-afec3.firebaseapp.com',
@@ -1433,13 +1433,18 @@ window.UZFB_OWN = true;
      申込は受け付けた時刻（サーバーの時刻）順、結果は届いた順に、core.js の「選手の操作」として通す。
      そのため、どの端末でも同じ答えになる（最後の1枠に2人が同時に申し込んでも、早い方が確定） */
   function build(base, reqs, reqps, ress, staff) {
-    var b = clone(base || {}), gen = b._gen || {}, seen = b._seen || {};
-    delete b._gen; delete b._seen;
-    var store = UZ.memoryStore(b), info = { gen: gen, seen: seen, badReq: {}, badRes: {}, newReq: [], newRes: [] };
+    var b = clone(base || {}), gen = b._gen || {}, seen = b._seen || {}, accepted = b._accepted || {};
+    delete b._gen; delete b._seen; delete b._accepted;
+    var store = UZ.memoryStore(b), info = { gen: gen, seen: seen, accepted: accepted, badReq: {}, badRes: {}, newReq: [], newRes: [] };
     if (staff) { var s0 = store.settings(); s0['運営パスコード'] = PASS; store.setSettings(s0); }
-    var have = {}; store.get('entries').forEach(function (e) { have[e.id] = 1; });
+    var have = {}, entries = store.get('entries');
+    entries.forEach(function (e) {
+      have[e.id] = 1;
+      if (staff && e.oc === '（非公開）' && reqps[e.id] && reqps[e.id].oc) e.oc = reqps[e.id].oc;
+    });
+    store.put('entries', entries);
     reqs.slice().sort(function (a, b2) { return (a.at - b2.at) || (a.id < b2.id ? -1 : 1); }).forEach(function (r) {
-      if (have[r.id] || seen[r.id]) return;
+      if (have[r.id] || seen[r.id] || (staff && !reqps[r.id])) return;
       info.newReq.push(r.id);
       var oc = staff ? ((reqps[r.id] || {}).oc || '') : '';
       try { UZ.api(store, 'entry', { name: r.name, pref: r.pref, oc: oc || '（非公開）', _id: r.id }, new Date(r.at), null, 'all'); }
@@ -1449,10 +1454,14 @@ window.UZFB_OWN = true;
       var m = store.get('matches').filter(function (x) { return x.id === r.mid; })[0];
       if (!m || String(gen[r.mid] || 0) !== String(r.g) || m.winner) return;
       info.newRes.push(r.id);
-      try { UZ.api(store, 'result', { matchId: r.mid, sets: r.sets, mo: r.mo || '', timeout: !!r.to, by: r.by || '', p1: r.p1, p2: r.p2 }, new Date(r.at), null, 'all'); }
+      try { UZ.api(store, 'result', { matchId: r.mid, sets: unpackSets(r.sets), mo: r.mo || '', timeout: !!r.to, by: r.by || '', p1: r.p1, p2: r.p2 }, new Date(r.at), null, 'all'); accepted[r.mid] = r.id; }
       catch (e) { info.badRes[r.id] = e.userMessage || e.message; }
     });
     return { store: store, info: info };
+  }
+  function unpackSets(sets) {
+    // 旧版はJSON文字列。Firestoreでは配列の入れ子を保存できないので数の組をmapで持つ。
+    return Array.isArray(sets) ? sets.map(function (pair) { return [pair.a, pair.b]; }) : sets;
   }
   // 運営の操作のあとで、組み合わせが変わった試合・取り消した試合の「世代」を上げる（古い送信や作り直す前の送信を受け付けない）
   function bumpGen(before, after, gen) {
@@ -1513,15 +1522,33 @@ window.UZFB_OWN = true;
 "        && (request.time >= g.open || (d.early == true && request.time >= g.prio && d.nk in g.pn));\n" +
 "    }\n" +
 "    // 結果：いまの組み合わせ（選手と世代）と同じ試合にだけ。文書の名前は「試合ID~世代」。一度作ったら変えられない\n" +
+"    function score(n) { return n is int && n >= 0 && n <= 50; }\n" +
+"    function pair(p) { return p is map && p.keys().hasOnly(['a','b']) && score(p.a) && score(p.b); }\n" +
+"    function setsOk(s) {\n" +
+"      return s is list && s.size() >= 1 && s.size() <= 3 && pair(s[0])\n" +
+"        && (s.size() < 2 || pair(s[1])) && (s.size() < 3 || pair(s[2]));\n" +
+"    }\n" +
 "    function resOk(box, id, d) {\n" +
 "      let m = raw(box).m;\n" +
-"      return d.keys().hasOnly(['mid', 'g', 'p1', 'p2', 'sets', 'mo', 'to', 'by', 'at']) && d.keys().hasAll(['mid', 'g', 'p1', 'p2', 'sets', 'at'])\n" +
-"        && d.mid is string && d.mid in m && d.g is int && id == d.mid + '~' + string(d.g) && m[d.mid].g == d.g\n" +
-"        && d.p1 is string && d.p2 is string && d.p1 != '' && d.p2 != ''\n" +
-"        && (m[d.mid].p1 == '' || m[d.mid].p1 == d.p1) && (m[d.mid].p2 == '' || m[d.mid].p2 == d.p2)\n" +
-"        && d.sets is string && d.sets.size() <= 200 && d.at == request.time\n" +
+"      return d.keys().hasOnly(['mid','g','p1','p2','sets','mo','to','by','at','nonce'])\n" +
+"        && d.mid is string && d.mid in m && d.g is int && m[d.mid].g == d.g\n" +
+"        && d.nonce is string && d.nonce.matches('^[A-Za-z0-9_-]{6,40}$')\n" +
+"        && id == d.mid + '~' + string(d.g) + '~' + d.nonce\n" +
+"        && d.p1 is string && d.p1 != '' && m[d.mid].p1 == d.p1\n" +
+"        && d.p2 is string && d.p2 != '' && m[d.mid].p2 == d.p2\n" +
+"        && setsOk(d.sets) && d.at == request.time\n" +
 "        && (!('mo' in d) || (d.mo is string && d.mo.size() <= 40)) && (!('to' in d) || d.to is bool)\n" +
 "        && (!('by' in d) || (d.by is string && d.by.size() <= 20));\n" +
+"    }\n" +
+"    function generationKey(d) { return d.mid + '~' + string(d.g); }\n" +
+"    match /uz/{box}/resultHead/{key} {\n" +
+"      allow get: if staff();\n" +
+"      allow create, update: if request.resource.data.keys().hasOnly(['id'])\n" +
+"        && newResult(box, key, request.resource.data.id);\n" +
+"    }\n" +
+"    function newResult(box, key, id) {\n" +
+"      let path = /databases/$(database)/documents/uz/$(box)/res/$(id);\n" +
+"      return !exists(path) && generationKey(getAfter(path).data) == key;\n" +
 "    }\n" +
 "    match /uzadmin/members { allow read: if staff(); allow write: if owner(); }\n" +
 "    match /uzadmin/deploy { allow read: if staff(); allow write: if owner(); }\n" +
@@ -1541,7 +1568,7 @@ window.UZFB_OWN = true;
 "    }\n" +
 "    match /uz/{box}/res/{id} {\n" +
 "      allow read: if true;\n" +
-"      allow create: if resOk(box, id, request.resource.data);\n" +
+"      allow create: if resOk(box, id, request.resource.data) && getAfter(/databases/$(database)/documents/uz/$(box)/resultHead/$(generationKey(request.resource.data))).data.id == id;\n" +
 "      allow delete: if staff();\n" +
 "    }\n" +
 "  }\n" +
@@ -1559,7 +1586,8 @@ window.UZFB_OWN = true;
     var fire = function () { var d = dbGet(); ws.forEach(function (w) { w(d); }); };
     window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(K) === 0) fire(); });
     var me = function () { try { return JSON.parse(sessionStorage.getItem('uzfake_user') || 'null'); } catch (e) { return null; } };
-    var isStaff = function () { var u = me(); return !!u && u.email === OWNER; };
+    var isStaff = function () { var u = me(); var members = dbGet()['uzadmin/members'] || {};
+      return !!u && u.verified === true && u.provider === 'google.com' && (u.email === OWNER || (members.emails || []).indexOf(u.email) >= 0); };
     var deny = function () { var e = new Error('permission-denied'); e.code = 'permission-denied'; return e; };
     var later = function (fn) {
       return new Promise(function (res, rej) {
@@ -1569,67 +1597,85 @@ window.UZFB_OWN = true;
     };
     var docs = function (d, coll) { var pre = coll + '/', out = []; for (var k in d) if (k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') < 0) out.push({ id: k.slice(pre.length), data: d[k] }); return out; };
     function canCreate(d, path, data, now) {
-      if (isStaff()) return true;
       var raw = d[P.raw], parts = path.split('/'), id = parts[parts.length - 1];
       if (path.indexOf(P.req + '/') === 0) {
         if (!raw || !/^[A-Za-z0-9_-]{6,40}$/.test(id)) return false;
         var g = raw.gate, ks = Object.keys(data).sort().join();
         return ks === 'at,early,name,nk,pref' && typeof data.name === 'string' && data.name.length > 0 && data.name.length <= 20
           && PREFS.indexOf(data.pref) >= 0 && typeof data.nk === 'string' && data.nk.length <= 40 && typeof data.early === 'boolean'
-          && !g.started && now < g.close && (now >= g.open || (data.early && now >= g.prio && g.pn.indexOf(data.nk) >= 0));
+          && data.at === now && !g.started && now < g.close && (now >= g.open || (data.early && now >= g.prio && g.pn.indexOf(data.nk) >= 0));
       }
       if (path.indexOf(P.reqp + '/') === 0) return Object.keys(data).join() === 'oc' && typeof data.oc === 'string' && data.oc.length <= 30;
       if (path.indexOf(P.res + '/') === 0) {
         if (!raw) return false;
-        var m = raw.m[data.mid], okKeys = Object.keys(data).every(function (k) { return ['mid', 'g', 'p1', 'p2', 'sets', 'mo', 'to', 'by', 'at'].indexOf(k) >= 0; });
-        return okKeys && !!m && id === data.mid + '~' + data.g && m.g === data.g && data.p1 && data.p2 && (m.p1 === '' || m.p1 === data.p1) && (m.p2 === '' || m.p2 === data.p2)
-          && typeof data.sets === 'string' && data.sets.length <= 200 && (data.by == null || String(data.by).length <= 20);
+        var m = raw.m[data.mid], validPair = function (p) {
+          return p && Object.keys(p).sort().join() === 'a,b' && [p.a,p.b].every(function (v) { return Number.isInteger(v) && v >= 0 && v <= 50; });
+        };
+        return Object.keys(data).every(function (k) { return ['mid','g','nonce','p1','p2','sets','mo','to','by','at'].includes(k); })
+          && !!m && typeof data.mid === 'string' && Number.isInteger(data.g) && data.g === m.g
+          && typeof data.nonce === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(data.nonce) && id === data.mid + '~' + data.g + '~' + data.nonce
+          && [data.p1,data.p2].every(function (v) { return typeof v === 'string' && v.length > 0; }) && data.p1 === m.p1 && data.p2 === m.p2
+          && Array.isArray(data.sets) && data.sets.length >= 1 && data.sets.length <= 3 && data.sets.every(validPair) && data.at === now
+          && (!('mo' in data) || (typeof data.mo === 'string' && data.mo.length <= 40)) && (!('to' in data) || typeof data.to === 'boolean')
+          && (!('by' in data) || (typeof data.by === 'string' && data.by.length <= 20));
       }
       return false;
+    }
+    function privatePath(path) {
+      return path === P.main || path.startsWith(P.reqp) || path.startsWith(P.main + '/resultHead/') || path.startsWith('uzadmin/') || path.startsWith('rulesVer/');
     }
     var stamp = function (data, now) { var o = {}; for (var k in data) o[k] = data[k] === TS ? now : data[k]; return o; };
     var TS = { ts: 1 };
     return {
       TS: TS,
       ts: function (ms) { return ms; },
-      watch: function (path, coll, cb) {
-        var f = function (d) { if (coll) cb(docs(d, path)); else cb(d[path] ? { exists: true, data: d[path] } : { exists: false }); };
+      watch: function (path, coll, cb, err) {
+        var f = function (d) { if (privatePath(path) && !isStaff()) { if (err) err(deny()); return; } if (coll) cb(docs(d, path)); else cb(d[path] ? { exists: true, data: d[path] } : { exists: false }); };
         ws.push(f); setTimeout(function () { f(dbGet()); }, 0);
         return function () { ws = ws.filter(function (x) { return x !== f; }); };
       },
       get: function (path) {
         return later(function () {
           var d = dbGet();
-          if ((path === P.main || path.indexOf(P.reqp) === 0 || path.indexOf('rulesVer') === 0) && !isStaff()) throw deny();
+          if (privatePath(path) && !isStaff()) throw deny();
           return d[path] ? { exists: true, data: d[path] } : { exists: false };
         });
       },
+      results: function (mid, gen) { return later(function () { return docs(dbGet(), P.res).filter(function (x) { return x.data.mid === mid && x.data.g === gen; }); }); },
       list: function (coll) { return later(function () { if (coll === P.reqp && !isStaff()) throw deny(); return docs(dbGet(), coll); }); },
       createMany: function (items) {
         return later(function () {
           var d = dbGet(), now = Date.now();
           items.forEach(function (it) {
+            if (it.path.indexOf(P.main + '/resultHead/') === 0) {
+              var key = it.path.slice((P.main + '/resultHead/').length);
+              if (Object.keys(it.data).join() !== 'id' || !items.some(function (x) { return x.path === P.res + '/' + it.data.id && key === x.data.mid + '~' + x.data.g; })) throw deny();
+              return;
+            }
+            if (it.path.indexOf(P.res + '/') === 0 && !items.some(function (h) { return h.path === P.main + '/resultHead/' + it.data.mid + '~' + it.data.g && h.data.id === it.path.slice(P.res.length + 1); })) throw deny();
             if (d[it.path]) throw deny();
             var reqId = it.path.indexOf(P.reqp + '/') === 0 ? it.path.slice(P.reqp.length + 1) : null;
             if (reqId && (d[P.req + '/' + reqId] || !items.some(function (x) { return x.path === P.req + '/' + reqId; }))) throw deny();
+            if ((it.path.startsWith(P.req + '/') || it.path.startsWith(P.res + '/')) && it.data.at !== TS) throw deny();
             if (!canCreate(d, it.path, stamp(it.data, now), now)) throw deny();
           });
           items.forEach(function (it) { d[it.path] = stamp(it.data, now); });
           dbPutDocs(d, items.map(function (it) { return it.path; })); return true;
         });
       },
-      set: function (path, data) { return later(function () { if (!isStaff()) throw deny(); var d = dbGet(); d[path] = stamp(data, Date.now()); dbPutDocs(d, [path]); }); },
+      set: function (path, data) { return later(function () { if (!isStaff() || (path.startsWith('uzadmin/') && me().email !== OWNER)) throw deny(); var d = dbGet(); d[path] = stamp(data, Date.now()); dbPutDocs(d, [path]); }); },
       txn: function (path, fn) {
         return later(function () {
           if (!isStaff()) throw deny();
           var d = dbGet(), now = Date.now(), out = fn(d[path] || null);
+          (out.guards || []).forEach(function (guard) { checkHead(guard, d[guard.path]); });
           out.writes.forEach(function (w) { d[w.path] = stamp(w.data, now); });
           dbPutDocs(d, out.writes.map(function (w) { return w.path; })); return out.result;
         });
       },
       auth: {
         user: me,
-        signIn: function () { sessionStorage.setItem('uzfake_user', JSON.stringify({ email: OWNER, uid: 'fake-owner', displayName: '練習の運営' })); return Promise.resolve(); },
+        signIn: function () { sessionStorage.setItem('uzfake_user', JSON.stringify({ email: OWNER, verified: true, provider: 'google.com', uid: 'fake-owner', displayName: '練習の運営' })); return Promise.resolve(); },
         signOut: function () { sessionStorage.removeItem('uzfake_user'); return Promise.resolve(); },
         onChange: function (cb) { setTimeout(function () { cb(me()); }, 0); }
       },
@@ -1669,12 +1715,16 @@ window.UZFB_OWN = true;
         var stop = null, dead = false;
         ready.then(function () {
           if (dead) return;
-          stop = coll ? S.onSnapshot(col(path), function (q) { cb(q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; })); }, err || function () {})
+          stop = coll ? S.onSnapshot(col(path), { includeMetadataChanges: true }, function (q) { if (q.metadata.hasPendingWrites) return; cb(q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; })); }, err || function () {})
             : S.onSnapshot(ref(path), function (d) { cb(d.exists() ? { exists: true, data: conv(d.data()) } : { exists: false }); }, err || function () {});
         }).catch(function () {});
         return function () { dead = true; if (stop) stop(); };
       },
       get: function (path) { return ready.then(function () { return S.getDocFromServer(ref(path)); }).then(function (d) { return d.exists() ? { exists: true, data: conv(d.data()) } : { exists: false }; }); },
+      results: function (mid, gen) { return ready.then(async function () {
+        var q = await S.getDocsFromServer(S.query(col(P.res), S.where('mid', '==', mid)));
+        return q.docs.filter(function (d) { return d.data().g === gen; }).map(function (d) { return { id: d.id, data: conv(d.data()) }; });
+      }); },
       list: function (coll) { return ready.then(function () { return S.getDocsFromServer(col(coll)); }).then(function (q) { return q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; }); }); },
       createMany: function (items) {
         return ready.then(function () {
@@ -1689,8 +1739,16 @@ window.UZFB_OWN = true;
           return S.runTransaction(db, function (tx) {
             return tx.get(ref(path)).then(function (d) {
               var o = fn(d.exists() ? conv(d.data()) : null);
-              o.writes.forEach(function (w) { var x = {}; for (var k in w.data) x[k] = w.data[k] === out.TS ? S.serverTimestamp() : w.data[k]; tx.set(ref(w.path), x); });
-              return o.result;
+              return Promise.all((o.guards || []).map(async function (guard) {
+                var head = await tx.get(ref(guard.path));
+                if (head.exists()) {
+                  var latest = await tx.get(ref(P.res + '/' + head.data().id));
+                  if (latest.exists()) checkHead(guard, head.data());
+                }
+              })).then(function () {
+                o.writes.forEach(function (w) { var x = {}; for (var k in w.data) x[k] = w.data[k] === out.TS ? S.serverTimestamp() : w.data[k]; tx.set(ref(w.path), x); });
+                return o.result;
+              });
             });
           });
         });
@@ -1731,10 +1789,25 @@ window.UZFB_OWN = true;
   }
 
   /* ---------- 画面のデータを受け取る ---------- */
+  var syncTimer = 0, syncing = false;
+  function scheduleSync() {
+    if (!staffOn || syncing || syncTimer || !C.main) return;
+    syncTimer = setTimeout(async function () {
+      syncTimer = 0;
+      if (!staffOn || !C.main) return;
+      var b = current();
+      if (!b.info.newRes.some(function (id) { return !b.info.badRes[id]; })) return;
+      syncing = true;
+      var r = await U.call('__sync', {});
+      syncing = false;
+      if (r.ok) scheduleSync();
+      else syncTimer = setTimeout(function () { syncTimer = 0; scheduleSync(); }, 3000);
+    }, 40);
+  }
   function watchAll() {
     unsubs.forEach(function (f) { f(); }); unsubs = [];
     C.gotBase = C.gotReq = C.gotRes = false;
-    var arrived = function () { if (C.gotBase && C.gotReq && C.gotRes) { U.cachedAt = 0; saveCache(); if (firstData) { firstData(); firstData = null; } if (U.onChange) U.onChange(); } };
+    var arrived = function () { if (C.gotBase && C.gotReq && C.gotRes) { U.cachedAt = 0; saveCache(); scheduleSync(); if (firstData) { firstData(); firstData = null; } if (U.onChange) U.onChange(); } };
     if (staffOn) {
       unsubs.push(D.watch(P.main, false, function (d) { C.main = d.exists ? d.data : null; C.gotBase = true; arrived(); }, watchErr));
       unsubs.push(D.watch(P.reqp, true, function (a) { C.reqp = {}; a.forEach(function (x) { C.reqp[x.id] = x.data; }); if (U.onChange && C.gotBase) U.onChange(); }, watchErr));
@@ -1767,7 +1840,7 @@ window.UZFB_OWN = true;
   }
   function stateOf(b) {
     var s = UZ.api(b.store, 'state', staffOn ? { admin: PASS } : {}, new Date(), null, 'all');
-    s.fb = { box: BOX, fake: FAKE, ready: staffOn ? !!C.main : !!C.raw, badReq: b.info.badReq, badRes: b.info.badRes };
+    s.fb = { box: BOX, fake: FAKE, gen: b.info.gen, ready: staffOn ? !!C.main : !!C.raw, badReq: b.info.badReq, badRes: b.info.badRes };
     return clone(s);
   }
 
@@ -1785,6 +1858,7 @@ window.UZFB_OWN = true;
       if (!staffOn) return { ok: false, error: '運営のアカウントでログインしてください' };
       return staffCall(action, payload);
     }).catch(function (e) {
+      if (staffOn && ['entryFlag','setSettings','adminResult','rename','setTb','seasonFlag'].includes(action) && U.onState) U.onState(stateOf(current()));
       if (isNet(e)) return netErr();
       if (e && e.code === 'permission-denied') return { ok: false, error: '書き込みを断られました（運営のアカウントか、ルールの公開を確かめてください）' };
       return { ok: false, error: (e && (e.userMessage || e.message)) || 'うまくいきませんでした' };
@@ -1808,29 +1882,38 @@ window.UZFB_OWN = true;
       if (U.onState) U.onState(stateOf(b));
     } catch (e) {}
   }
+  function checkHead(guard, head) {
+    if (head && !guard.ids.has(head.id)) throw new Error('結果が届きました。確かめてからもう一度押してください');
+  }
   function staffCall(action, payload) {
     var fresh = FRESH.indexOf(action) >= 0 || !C.gotReq || !C.gotRes;
     if (!fresh && ['entryFlag', 'setSettings', 'adminResult', 'rename', 'setTb', 'seasonFlag'].indexOf(action) >= 0) optimistic(action, payload);
     return (fresh ? Promise.all([D.list(P.req), D.list(P.reqp), D.list(P.res)]) : cachedLists()).then(function (a) {
       var reqs = a[0].map(function (x) { var o = clone(x.data); o.id = x.id; return o; }), reqps = {}, ress = a[2].map(function (x) { var o = clone(x.data); o.id = x.id; return o; });
       a[1].forEach(function (x) { reqps[x.id] = x.data; });
+      var resultIds = new Set(ress.map(function (r) { return r.id; }));
       return D.txn(P.main, function (cur) {
         var base = cur ? JSON.parse(cur.data) : initBase();
         var b = build(base, reqs, reqps, ress, true), store = b.store, gen = b.info.gen, seen = b.info.seen;
-        reqs.forEach(function (r) { seen[r.id] = 1; });
+        b.info.newReq.forEach(function (id) { seen[id] = 1; });
         var before = store.get('matches'), data = { ok: true };
-        if (action !== '__init') {
+        if (action !== '__init' && action !== '__sync') {
           payload.admin = PASS;
           try { data = UZ.api(store, action, payload, new Date(), Math.random, 'all'); }
           catch (e) { throw e; }
         }
         bumpGen(before, store.get('matches'), gen);
-        var full = clone(store.dump()); full._gen = gen; full._seen = seen;
+        var full = clone(store.dump()); full._gen = gen; full._seen = seen; full._accepted = b.info.accepted;
         full.settings['運営パスコード'] = PASS; full.settings['OBI連携'] = '';
         var pub = sanitize(full), rev = (cur && cur.rev || 0) + 1;
         var st = full.settings;
         return {
-          result: { data: data, full: full },
+          guards: before.filter(function (m) {
+            return !full.matches.some(function (n) { return n.id === m.id; }) || (gen[m.id] || 0) !== ((base._gen || {})[m.id] || 0);
+          }).map(function (m) {
+            return { path: P.main + '/resultHead/' + m.id + '~' + ((base._gen || {})[m.id] || 0), ids: resultIds };
+          }),
+          result: { data: data, full: full, rev: rev },
           writes: [
             { path: P.main, data: { data: JSON.stringify(full), rev: rev, at: D.TS } },
             { path: P.raw, data: { data: JSON.stringify(pub), rev: rev, at: D.TS, m: matchMap(full), gate: (function (g) { g.open = D.ts(g.open); g.prio = D.ts(g.prio); g.close = D.ts(g.close); return g; })(gateOf(full)) } },
@@ -1839,7 +1922,7 @@ window.UZFB_OWN = true;
         };
       });
     }).then(function (r) {
-      C.main = { data: JSON.stringify(r.full), rev: 0 };
+      if (!C.main || C.main.rev <= r.rev) C.main = { data: JSON.stringify(r.full), rev: r.rev };
       return { ok: true, data: clone(r.data), state: stateOf(current()) };
     });
   }
@@ -1870,31 +1953,36 @@ window.UZFB_OWN = true;
     });
   }
 
-  // 選手の結果：手元で同じ確かめをしてから、「試合ID~世代」の文書を作る。もうあれば、同じ内容なら届いている扱い
-  function doResult(p) {
-    var cur = current(), m = cur.store.get('matches').filter(function (x) { return x.id === p.matchId; })[0];
-    if (!m) return Promise.resolve({ ok: false, error: '試合が見つかりません。画面を更新してください' });
-    var gen = cur.info.gen[m.id] || 0, r;
-    try { r = UZ.api(UZ.memoryStore(clone(cur.store.dump())), 'result', p, new Date(), null, 'all'); }
-    catch (e) { return Promise.resolve({ ok: false, error: e.userMessage || e.message }); }
-    if (r && r.dup) return Promise.resolve({ ok: true, data: r });
-    var sets = typeof p.sets === 'string' ? p.sets : JSON.stringify(p.sets || []);
-    var doc = { mid: m.id, g: gen, p1: m.p1, p2: m.p2, sets: sets, mo: String(p.mo || '').slice(0, 40), to: !!p.timeout, by: String(p.by || '').slice(0, 20), at: D.TS };
-    var path = P.res + '/' + m.id + '~' + gen;
-    return D.createMany([{ path: path, data: doc }]).then(function () {
-      return { ok: true, data: { ok: true, ts: new Date().toISOString() } };
-    }, function (e) {
-      if (isNet(e)) throw e;
-      return D.get(path).then(function (x) {
-        if (x.exists) {
-          var d = x.data;
-          if (d.sets === sets && (d.mo || '') === doc.mo && !!d.to === doc.to) return { ok: true, data: { ok: true, dup: true, ts: new Date(d.at).toISOString() } };
-          return { ok: false, error: 'この試合には、すでに別の結果が届いています。入力した数字を控えて、本部（運営）に伝えてください' };
-        }
-        return { ok: false, error: 'この試合の組み合わせが変わったか、本部で取り消されています。送った結果は受け付けていません。入力した数字を控えて、本部（運営）に伝えてください' };
-      });
-    });
+  // 選手の結果：手元で同じ確かめをしてから、入力時の世代で結果と最新IDを同時保存し、採用された得点を読み直す
+  var staleResult = '試合の世代または組み合わせが変わりました。点数は端末に残しています。本部（運営）に伝えてください';
+  async function doResult(p) {
+    var cur = current(), mid = p.matchId, gen = p.g, nonce = rid('R');
+    if (gen !== (cur.info.gen[mid] || 0)) throw new Error(staleResult);
+    var check = function (b) {
+      return UZ.api(UZ.memoryStore(clone(b.store.dump())), 'result', p, new Date(), null, 'all');
+    };
+    var local = check(cur), pairs = typeof p.sets === 'string' ? JSON.parse(p.sets) : p.sets;
+    var key = mid + '~' + gen, id = key + '~' + nonce;
+    if (!local.dup) {
+      var doc = { mid: mid, g: gen, nonce: nonce, p1: p.p1, p2: p.p2, sets: pairs.map(function (v) { return { a: v[0], b: v[1] }; }),
+        mo: p.mo || '', to: !!p.timeout, by: String(p.by || '').slice(0,20), at: D.TS };
+      try {
+        await D.createMany([{ path: P.res + '/' + id, data: doc }, { path: P.main + '/resultHead/' + key, data: { id: id } }]);
+      } catch (e) { if (e.code === 'permission-denied') throw new Error(staleResult); throw e; }
+    }
+    var docs = await D.results(mid, gen), raw = await D.get(P.raw);
+    if (!raw.exists || !raw.data.m[mid] || raw.data.m[mid].g !== gen) throw new Error(staleResult);
+    var rows = docs.map(function (x) { return Object.assign({}, x.data, { id: x.id }); });
+    var b = build(JSON.parse(raw.data.data), C.req, {}, rows, false);
+    var accepted = check(b);
+    if (!accepted.dup) throw new Error('結果を確認できません。本部（運営）に伝えてください');
+    var winner = rows.find(function (row) { return row.id === b.info.accepted[mid]; });
+    if (winner && ((winner.mo || '') !== (p.mo || '') || !!winner.to !== !!p.timeout)) {
+      throw new Error('この試合には、すでに別の結果が届いています。本部（運営）に伝えてください');
+    }
+    return { ok: true, data: { ok: true, ts: accepted.ts, dup: !!local.dup || !!(winner && winner.id !== id) } };
   }
+
   function doOpenchat(p) {
     var st = stateOf(current()), n = norm(p.name);
     var e = (st.entries || []).filter(function (x) { return x.status !== '取消' && norm(x.name) === n; })[0];
@@ -2096,6 +2184,7 @@ window.UZFB_OWN = true;
     });
   };
 })();
+
 
 </script>
 <script>
@@ -2460,13 +2549,13 @@ window.UZFB_OWN = true;
       var body = {}; for (var k in p) if (k !== 'at' && k !== 'vs') body[k] = p[k];
       FB.call('result', body).then(function (r) {
         netBusy--; netShow();
-        if (fin) { if (r.ok) lateOk(p.matchId); return; }
+        if (fin) { if (r.ok) lateOk(p); return; }
         fin = true; clearTimeout(t);
         if (r.ok) res(r.data); else { var e = new Error(r.error); if (r.net) e.net = true; rej(e); }
       });
     });
   }
-  function lateOk(id) { if (!queued(id)) return; qDrop(id); toast('届いていなかった結果が届きました（' + vsName(id) + '）'); render(); }
+  function lateOk(p) { var id = p.matchId, q = queued(id); if (!q || q.g !== p.g || q.at !== p.at) return; qDrop(id); toast('届いていなかった結果が届きました（' + vsName(id) + '）'); render(); }
   function flushQueue(manual) {
     var a = queue().filter(function (q) { return !sending[q.matchId]; });
     if (flushing || !a.length) { if (manual && !a.length) toast('送る結果はありません'); return Promise.resolve(); }
@@ -2511,6 +2600,7 @@ window.UZFB_OWN = true;
   function openInput(id) {
     var m = S.matches.filter(function (x) { return x.id === id; })[0]; if (!m || isBye(m)) return;
     if (!m.p1 || !m.p2) { toast('まだ組み合わせが決まっていません'); return; }
+    var inputGen = S.fb.gen[id] || 0;
     if (!admin && queued(id)) { var q = queued(id); openSheet('<div class="sent wait"><div class="bigt">まだ届いていません</div><p>' + esc(vsName(id)) + '<br><b>' + esc(setsTxt(q.sets)) + '</b></p><p class="small">' + hm2(q.at) + ' にこの端末へ保存した結果です。電波のある場所でこのページを開いていると、自動で送ります。</p></div><div class="btns"><button class="btn ghost" data-close>閉じる</button><button class="btn" id="qNow2">' + ic('send') + '今すぐ送る</button></div>'); $('qNow2').onclick = function () { closeSheet(); flushQueue(true); }; return; }
     if (!admin && m.winner) { toast('この試合は入力済みです。まちがいは本部（運営）へ'); return; }
     var pre = m.stage === '予選', kan = m.stage === '関門', n = pre ? 2 : 3, old = m._try || setsOf(m); delete m._try;
@@ -2543,7 +2633,7 @@ window.UZFB_OWN = true;
       if (!r.sets.length) { $('iErr').textContent = '得点を入れてください'; return; }
       if (r.sets.some(function (x) { return x[0] < 0 || x[1] < 0 || x[0] > 50 || x[1] > 50 || x[0] % 1 || x[1] % 1; })) { $('iErr').textContent = '得点は0〜50で入れてください'; return; }
       if (!admin && by) ls('uzBy', by);
-      var p = { matchId: m.id, sets: JSON.stringify(r.sets), mo: $('moBox') && !$('moBox').hidden ? mo : '', by: by, timeout: !!to, p1: m.p1, p2: m.p2 };
+      var p = { matchId: m.id, g: inputGen, sets: JSON.stringify(r.sets), mo: $('moBox') && !$('moBox').hidden ? mo : '', by: by, timeout: !!to, p1: m.p1, p2: m.p2 };
       if (admin) {
         $('iSave').disabled = true; $('iSave').textContent = '保存しています…';
         act('adminResult', p, '保存しました').then(function () { closeSheet(); }, function (e) { var b = $('iSave'); if (b) { b.disabled = false; b.textContent = '保存する'; $('iErr').textContent = e.message; } });
@@ -2573,6 +2663,7 @@ window.UZFB_OWN = true;
         if ($('qNow2')) $('qNow2').onclick = function () { closeSheet(); flushQueue(true); };
         return;
       }
+      if (e.message.indexOf('本部') >= 0) { var rejected = jget(RK); rejected.push(Object.assign({}, p, {msg: e.message})); jset(RK, rejected); }
       qDrop(m.id);
       Array.prototype.forEach.call($('sheet').querySelectorAll('input,button'), function (x) { x.disabled = false; });
       info.remove(); $('iSave').innerHTML = ic('send') + '送信する'; $('iErr').textContent = e.message;
@@ -2790,6 +2881,7 @@ window.UZFB_OWN = true;
   /* ---------- 起動 ---------- */
   FB.init().then(function () { var t = new URLSearchParams(location.search).get('tab'); if (t) tab = t === 'match' ? 'match' : t; return load(); }).then(function () { if (queue().length) flushQueue(); });
 })();
+
 
 </script>
 </body>
