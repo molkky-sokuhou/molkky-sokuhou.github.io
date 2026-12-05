@@ -9,6 +9,7 @@
 - えひめ大会：`ehime6/`（2026-11-28・29 開催。翌日の11/30に削除済み。シートの読み方（空の列を飛ばす対策など）は履歴から見る）
 - 月いちモルック 受付の試作（Firebase）：`tsukiichi-fb/index.html`（2026-11-24〜。新システムのテスト。Firebaseプロジェクト tsukiichi-molkky の staff/proto に保存。名簿は架空の24人。トップの index.html には載せない。月いち専用の置き場所ができたら移す）
 - 帳簿（徳モル出納帳 `tokumol-choubo/`・大会精算 `taikai-seisan/`。旧 `torikera-seisan/` は大会精算へ移すだけのページ）：2026-12-03〜。大会のフォルダではないので消さない。作りは `choubo-src/README.md`
+- 渦潮 エントリー・当日（Firebase）：`uzushio/`（2026-12-05〜。テスト中。元のソースは非公開の html-studio の uzushio-firebase/。ここで直接直さず、そちらで `node build.js 版番号` して出力をここに置く。トップの index.html には載せない。練習は `?fake=1`）
 - 汎用ビューア：`viewer/index.html`（どのシートでもURLを貼れば表になる試作）
 - 大会の翌日に、その大会のフォルダとトップ `index.html` のリンクを消す決まり
 
