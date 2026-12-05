@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <title>渦潮</title>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
 <script>try{var t=localStorage.getItem('uz_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--ink:#15171c;--sub:#5d6470;--line:#dcdfe5;--pri:#15171c;--on:#fff;--sea:#0f6e8c;--seabg:#e3f1f6;--ok:#1d7a3e;--okbg:#e3f3e8;--wait:#a85b00;--waitbg:#fdf0dd;--bad:#b42318;--badbg:#fdeceb;--gold:#a87b00;--goldbg:#fbf2d4;color-scheme:light}
@@ -1384,7 +1385,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.05-2', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.05-3', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 1;
   var CONFIG = {
@@ -1733,7 +1734,7 @@ window.UZFB_OWN = true;
   function watchAll() {
     unsubs.forEach(function (f) { f(); }); unsubs = [];
     C.gotBase = C.gotReq = C.gotRes = false;
-    var arrived = function () { if (C.gotBase && C.gotReq && C.gotRes) { if (firstData) { firstData(); firstData = null; } if (U.onChange) U.onChange(); } };
+    var arrived = function () { if (C.gotBase && C.gotReq && C.gotRes) { U.cachedAt = 0; saveCache(); if (firstData) { firstData(); firstData = null; } if (U.onChange) U.onChange(); } };
     if (staffOn) {
       unsubs.push(D.watch(P.main, false, function (d) { C.main = d.exists ? d.data : null; C.gotBase = true; arrived(); }, watchErr));
       unsubs.push(D.watch(P.reqp, true, function (a) { C.reqp = {}; a.forEach(function (x) { C.reqp[x.id] = x.data; }); if (U.onChange && C.gotBase) U.onChange(); }, watchErr));
@@ -1743,6 +1744,15 @@ window.UZFB_OWN = true;
     unsubs.push(D.watch(P.oc, false, function (d) { C.oc = d.exists ? d.data : null; }, function () {}));
     unsubs.push(D.watch(P.req, true, function (a) { C.req = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotReq = true; arrived(); }, watchErr));
     unsubs.push(D.watch(P.res, true, function (a) { C.res = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotRes = true; arrived(); }, watchErr));
+  }
+  // 開いた直後に速く出すため、参加者の画面は最後に受け取った公開データをこの端末に覚えておく（個人の情報は入っていない）
+  var CK = 'uz2c_' + BOX + (FAKE ? '_fake' : ''), saveT = 0;
+  function saveCache() {
+    if (staffOn) return; clearTimeout(saveT);
+    saveT = setTimeout(function () { try { if (C.gotBase && C.gotReq && C.gotRes) localStorage.setItem(CK, JSON.stringify({ raw: C.raw, req: C.req, res: C.res, oc: C.oc, at: Date.now() })); } catch (e) {} }, 400);
+  }
+  function loadCache() {
+    try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); if (!c || !c.raw) return false; C.raw = c.raw; C.req = c.req || []; C.res = c.res || []; C.oc = c.oc || null; U.cachedAt = c.at; return true; } catch (e) { return false; }
   }
   var lastErr = '';
   function watchErr(e) { lastErr = (e && e.code) || 'error'; if (U.onChange) U.onChange(); }
@@ -1782,10 +1792,26 @@ window.UZFB_OWN = true;
   };
 
   // 運営：最新の申込・結果を読み直し、トランザクションの中で core.js の操作をして、全部の中身と公開用をまとめて書く
+  // 組み合わせを作る・消す操作は、最新の申込・結果をサーバーから読み直してから（届いたばかりの結果を古い世代にしない）。
+  // それ以外（受付・設定・結果の入力など）は、手元でリアルタイムに受け取っている申込・結果をそのまま使う（読み込みが減って速い）
+  var FRESH = ['drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'clearResult', 'reset', 'reassignCourts', '__init'];
+  function cachedLists() {
+    var reqp = []; for (var k in C.reqp) reqp.push({ id: k, data: C.reqp[k] });
+    var strip = function (a) { return a.map(function (x) { var d = clone(x); delete d.id; return { id: x.id, data: d }; }); };
+    return Promise.resolve([strip(C.req), reqp, strip(C.res)]);
+  }
+  // 押した瞬間に画面を変える（サーバーの返事を待たない）。失敗したら受け取っている中身で描き直す
+  function optimistic(action, payload) {
+    try {
+      var b = current(), p2 = clone(payload); p2.admin = PASS;
+      UZ.api(b.store, action, p2, new Date(), Math.random, 'all');
+      if (U.onState) U.onState(stateOf(b));
+    } catch (e) {}
+  }
   function staffCall(action, payload) {
-    var lists;
-    return Promise.all([D.list(P.req), D.list(P.reqp), D.list(P.res)]).then(function (a) {
-      lists = a;
+    var fresh = FRESH.indexOf(action) >= 0 || !C.gotReq || !C.gotRes;
+    if (!fresh && ['entryFlag', 'setSettings', 'adminResult', 'rename', 'setTb', 'seasonFlag'].indexOf(action) >= 0) optimistic(action, payload);
+    return (fresh ? Promise.all([D.list(P.req), D.list(P.reqp), D.list(P.res)]) : cachedLists()).then(function (a) {
       var reqs = a[0].map(function (x) { var o = clone(x.data); o.id = x.id; return o; }), reqps = {}, ress = a[2].map(function (x) { var o = clone(x.data); o.id = x.id; return o; });
       a[1].forEach(function (x) { reqps[x.id] = x.data; });
       return D.txn(P.main, function (cur) {
@@ -1883,7 +1909,10 @@ window.UZFB_OWN = true;
   function checkStaff(u) {
     user = u;
     if (!u) { staffOn = false; rulesState = ''; renderLoginBox(); return Promise.resolve(false); }
-    return D.rulesOk().then(function (s) {
+    rulesState = ''; renderLoginBox();
+    var to = new Promise(function (r) { setTimeout(function () { r('timeout'); }, 15000); });
+    return Promise.race([D.rulesOk(), to]).then(function (s) {
+      if (user !== u) return false;
       rulesState = s;
       if (s === 'ok' || s === 'newer') {
         staffOn = true; firstReady = new Promise(function (r) { firstData = r; }); watchAll();
@@ -1906,9 +1935,11 @@ window.UZFB_OWN = true;
       var msg = rulesState === 'denied' ? (u.email === OWNER ? '渦潮のデータベースのルールが、まだ公開されていません（または古いです）。下の「ルールを公開」を押してください。' : 'このアカウント（' + who + '）は運営に登録されていません。マルックさんに「運営メンバー」への追加を頼んでください。')
         : rulesState === 'nodb' ? '渦潮用のデータベース「' + DBID + '」がまだありません。Firebaseのコンソールで作ってください（手順は引き継ぎメモ）。'
         : rulesState === 'offline' ? '電波がないため確かめられません。電波の良い場所で開き直してください。'
+        : rulesState === 'timeout' ? 'Firebaseから15秒返事がありません。下の「もう一度確かめる」を押してください。'
         : rulesState ? '確かめられませんでした（' + esc(rulesState) + '）。開き直してください。' : '確かめています…';
       h += '<div class="card"><p style="margin-top:0">' + who + ' でログイン中</p><p>' + msg + '</p>'
         + (u.email === OWNER && rulesState === 'denied' ? '<button class="btn wide" id="fbPub">ルールを公開</button>' : '')
+        + (rulesState && rulesState !== 'denied' ? '<button class="btn wide" id="fbRe">もう一度確かめる</button>' : '')
         + '<p class="errmsg" id="fbMsg">' + esc(loginMsg) + '</p><button class="btn ghost" id="fbOut">ログアウト</button></div>';
     }
     p.innerHTML = h;
@@ -1916,6 +1947,7 @@ window.UZFB_OWN = true;
     if (b) b.onclick = function () { loginMsg = ''; D.auth.signIn().then(function () { if (FAKE) checkStaff(D.auth.user()); }, function (e) { if (e && e.code === 'auth/popup-closed-by-user') return; loginMsg = 'ログインできませんでした（' + ((e && e.code) || e) + '）'; renderLoginBox(); }); };
     var o = document.getElementById('fbOut'); if (o) o.onclick = function () { U.signOut(); };
     var pb = document.getElementById('fbPub'); if (pb) pb.onclick = publishRules;
+    var rb = document.getElementById('fbRe'); if (rb) rb.onclick = function () { checkStaff(user); };
   }
   U.renderLogin = function (p, ok) { loginBox = p; loginOk = ok; renderLoginBox(); };
   U.signOut = function () {
@@ -2050,7 +2082,7 @@ window.UZFB_OWN = true;
     firstReady = new Promise(function (r) { firstData = r; });
     watchAll();
     // 30秒たってもデータが来ないとき（電波なし・データベースがない）は、空のまま開く
-    var timeout = new Promise(function (r) { setTimeout(r, FAKE ? 50 : 8000); });
+    var timeout = new Promise(function (r) { setTimeout(r, FAKE ? 50 : (U.view !== 'admin' && loadCache()) ? 0 : 8000); });
     var pubReady = Promise.race([firstReady, timeout]);
     firstReady = pubReady;
     if (U.view !== 'admin') return pubReady;
@@ -2162,6 +2194,7 @@ window.UZFB_OWN = true;
   function isDay() { return !!S && S.phase && S.phase !== 'エントリー'; }
   function setState(d) { S = d; admin = !!d.admin; render(); }
   function load() { return FB.call('state').then(function (r) { if (r.ok) setState(r.data); }); }
+  FB.onState = function (d) { S = d; admin = !!d.admin; render(); };
   FB.onChange = function () { if (busy) return; if (sheetOpen && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; load(); };
 
   function tabsFor() {
@@ -2467,9 +2500,10 @@ window.UZFB_OWN = true;
     if (netBusy || flushing) txt = '通信中…';
     else if (off) { txt = '電波なし'; bad = true; }
     else if (FB.failed) { txt = 'つながっていません'; bad = true; }
+    else if (FB.cachedAt) { txt = '前回の情報（' + hm2(FB.cachedAt) + '）・読み込み中'; }
     else txt = hm2(Date.now()) + ' 時点';
     if (n) { txt = '未送信 ' + n + '件 ・ ' + txt; bad = true; }
-    el.textContent = txt; el.className = 'net' + (bad ? ' bad' : ''); el.hidden = !(isDay() || ADMIN);
+    el.textContent = txt; el.className = 'net' + (bad ? ' bad' : ''); el.hidden = !(isDay() || ADMIN || FB.cachedAt);
   }
 
   function openInput(id) {
