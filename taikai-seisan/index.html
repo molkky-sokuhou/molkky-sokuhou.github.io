@@ -240,6 +240,7 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 <p class="hint">2つの帳簿（徳モル・トリケラスリー）で共通です。ここを変えられるのはマルックさんだけです。</p></div>
 <div class="f" id="rulesRow" hidden><span class="lb">データを守るルール（ルールの版 <span id="rulesNo"></span>）</span><p class="hint" id="rulesSt" style="margin-top:0"></p><button class="btn" type="button" id="rulesPub">ルールを公開</button>
 <details class="imp"><summary>公開ボタンの設定</summary><p class="hint">ふだんは触りません。トリケラスリーの運営画面と同じ「…apps.googleusercontent.com」のIDが自動で入ります。</p><div class="addp"><input type="text" id="cidIn" aria-label="クライアントID"><button class="btn" type="button" id="cidSave">保存</button></div></details></div>
+<details class="imp f" id="alBox" hidden><summary>ログインが切れた記録</summary><p class="hint" id="alList"></p><div class="go"><button class="btn" type="button" id="alCopy">記録をコピー</button></div></details>
 <div class="f"><p class="acct">ログイン中：<span id="who"></span></p><button class="btn" type="button" id="gOut">ログアウト</button></div>
 <div class="f"><span class="lb">バックアップ</span><p class="hint" id="bkInfo" style="margin-top:0"></p>
 <div class="go"><button class="btn" type="button" id="bkSave">バックアップを保存</button></div>
@@ -261,10 +262,10 @@ textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,m
 
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
-import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
+import {initializeAuth,indexedDBLocalPersistence,browserLocalPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,getDocsFromServer,getDocFromServer,runTransaction,onSnapshot,terminate,clearIndexedDbPersistence,setDoc,updateDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
-const VERSION='2026.12.05-1';
+const VERSION='2026.12.05-2';
 const CFG={"book": "torikera", "multi": true, "fund": "大会の封筒", "kinkos": {"徳モルの金庫": "金庫（現金）", "徳モルの口座": "銀行口座"}, "fundAlias": ["大会のお金"], "people": ["マルック", "会長"], "opening": false, "bigLabel": "大会そのものの収支", "ownResult": true, "inCats": ["参加費", "協賛金", "物販", "会との受け渡し", "その他"], "outCats": ["会場費", "賞品・記念品", "備品・道具", "印刷・制作", "当日の運営", "交通費", "会との受け渡し", "その他"], "link": {"book": "tokumol", "cat": "会との受け渡し", "otherCat": "大会との受け渡し", "otherShort": "徳モル", "otherFund": "金庫（現金）"}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -292,6 +293,7 @@ let signedIn=false;
 /* 状態 */
 const OTHER='#other';
 /* 誰がいつ操作したか（Googleの表示名。なければメールの@より前） */
+function renderAuthLog(){const a=authLog();$('#alBox').hidden=!a.length;$('#alList').innerHTML=a.map(x=>esc(whenStr(x.at)+'　版 '+x.ver+'　'+(x.standalone?'ホーム画面':'ブラウザ')+'　保存の永続化 '+(x.persist==='1'?'あり':x.persist==='0'?'なし':'不明'))).join('<br>')}
 function stamp(){const u=me||{};return{name:(u.displayName||String(u.email||'').split('@')[0]||'不明').slice(0,30),email:u.email||'',at:new Date().toISOString()}}
 const whenStr=iso=>{try{const d=new Date(iso);return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}catch(e){return ''}};
 let fy=null,checks=[],lastChecks={},lastBk=null,envNow=0;const expected={};
@@ -611,7 +613,13 @@ function makeDemo(){
 const DEMO=/[?&]demo=1/.test(location.search);
 const F=DEMO?makeDemo():{doc,collection,getDocs,getDocsFromServer,runTransaction,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch,getDoc,getDocFromServer,getFirestore};
 const app=initializeApp({"apiKey": "AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw", "authDomain": "torikera3-afec3.firebaseapp.com", "projectId": "torikera3-afec3", "storageBucket": "torikera3-afec3.firebasestorage.app", "messagingSenderId": "504219934521", "appId": "1:504219934521:web:9671cb643eb5a1ca7152e8"});
-const auth=getAuth(app);
+/* ログインは端末に残す（消えにくい IndexedDB を先に、だめなら localStorage） */
+const auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence],popupRedirectResolver:browserPopupRedirectResolver});
+/* iPhoneに保存データを消さないよう頼む（ホーム画面アプリで効く） */
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().then(ok=>ls.set('choubo-persist',ok?'1':'0')).catch(()=>{})}catch(e){}
+/* ログインが自分のログアウト以外で切れたら、いつ・どの版かを端末に残す（原因を調べるため） */
+function authLog(){try{return JSON.parse(ls.get('choubo-authlog')||'[]')}catch(e){return[]}}
+function noteLost(){const was=ls.get('choubo-signed');if(was&&was!=='out'){const a=authLog();a.unshift({at:new Date().toISOString(),ver:VERSION,was,persist:ls.get('choubo-persist')||'?',standalone:!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)});ls.set('choubo-authlog',JSON.stringify(a.slice(0,10)));$('#loginNote').textContent='ログインが切れていました（'+whenStr(new Date().toISOString())+'）。もう一度ログインしてください。'}ls.set('choubo-signed','')}
 const DBID='choubo';
 const fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})},DBID);
 const RULES_NO=1;
@@ -646,11 +654,12 @@ if(DEMO){note('デモです。サンプルの記録が入っています。記�
 $('#gIn').onclick=async()=>{const pv=new GoogleAuthProvider();pv.setCustomParameters({prompt:'select_account'});
  try{await signInWithPopup(auth,pv)}catch(e){if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code)){try{await signInWithRedirect(auth,pv)}catch(e2){$('#loginNote').textContent='ログインできませんでした（'+e2.code+'）'}}else if(e.code!=='auth/popup-closed-by-user')$('#loginNote').textContent='ログインできませんでした（'+e.code+'）'}};
 getRedirectResult(auth).catch(e=>{$('#loginNote').textContent='ログインできませんでした（'+e.code+'）'});
-async function logoutClean(){ls.set('choubo-ok','');unsubs.forEach(f=>f());unsubs=[];entries=[];renderAll();
+async function logoutClean(){ls.set('choubo-signed','out');ls.set('choubo-ok','');unsubs.forEach(f=>f());unsubs=[];entries=[];renderAll();
  try{await signOut(auth)}catch(e){return blocked('ログアウトできませんでした','電波の良い場所で、もう一度ログアウトしてください。')}
  /* この端末に残った帳簿の写しも消す（共用の端末で、次の人に見えないように） */
  try{await terminate(fs);await clearIndexedDbPersistence(fs)}catch(e){return blocked('ログアウトしました','ただし、この端末の帳簿の写しを消せませんでした。この帳簿をほかのタブでも開いていたら、それを閉じてから、このページを開き直してください。')}
  location.replace(location.pathname+location.search)}
+$('#alCopy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(authLog()));toast('コピーしました。Claudeに貼ってください')}catch(e){ask('下の文字を長押しでコピーしてください。','閉じる',JSON.stringify(authLog()))}};
 $('#gOut').onclick=async()=>{const n=entries.filter(e=>e.pending).length;
  if(!await ask(n?`まだ送れていない記録が ${n} 件あります。いまログアウトすると、その記録は消えます。\n電波の良い場所で「送信待ち」が消えてからログアウトするのがおすすめです。`:'ログアウトしますか？この端末に残っている帳簿の写しも消えます。',n?'それでもログアウト':'ログアウト'))return;logoutClean()};
 
@@ -718,7 +727,8 @@ if(DEMO){me={email:'demo@example.com',displayName:'デモの人'};$('#who').text
 else onAuthStateChanged(auth,async u=>{
  unsubs.forEach(f=>f());unsubs=[];me=u;clearTimeout(RS.again);
  $('#setupBox').hidden=true;$('#gIn').closest('.login').hidden=false;
- if(!u){signedIn=false;entries=[];note('');show('login');return}
+ if(!u){noteLost();signedIn=false;entries=[];note('');show('login');renderAuthLog();return}
+ ls.set('choubo-signed',u.email||'1');
  const st=await checkRules();
  if(me!==u)return;
  if(st!=='ok'&&st!=='newer'&&st!=='offline'){
@@ -728,7 +738,7 @@ else onAuthStateChanged(auth,async u=>{
   $('#setupH').textContent=st==='nodb'?'帳簿用のデータベースがありません':owner?'帳簿のルールを公開してください':'準備中です';
   $('#setupP').textContent=st==='nodb'?'Firebaseのtorikera3に、名前が「choubo」のデータベースを作ってから開き直してください。':owner?'帳簿のデータを守るルールが、まだ公開されていないか、古くなっています。下のボタンを押すと、Googleの許可の画面が出て、そのまま公開されます。':st==='old'?'このアカウント（'+u.email+'）がまだ登録されていないか、マルックさんがルールを新しくしている途中です。マルックさんに確かめてもらってください。':'つながりませんでした。電波の良い場所で開き直してください。';
   return}
- startData(u);
+ startData(u);renderAuthLog();
 });
 function blocked(h,p){signedIn=false;show('login');$('#gIn').closest('.login').hidden=true;$('#setupBox').hidden=false;$('#setupPub').hidden=true;$('#setupH').textContent=h;$('#setupP').textContent=p;$('#setupMsg').textContent=''}
 function startData(u,keepView){
