@@ -2108,7 +2108,9 @@ window.UZFB_OWN = true;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ls = function (k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return ''; } };
-  var KEY = 'uz2_' + FB.box + (FB.fake ? '_fake' : '') + '_';
+  // 練習では同じブラウザのタブを別の端末として使うので、端末ごとの保存（自分・未送信の結果）はタブごとに分ける
+  var tabId = ''; if (FB.fake) { try { tabId = sessionStorage.getItem('uz2_tab') || Math.random().toString(36).slice(2, 7); sessionStorage.setItem('uz2_tab', tabId); } catch (e) {} }
+  var KEY = 'uz2_' + FB.box + (FB.fake ? '_fake' + tabId : '') + '_';
 
   /* ---------- アイコン（線だけの簡単なもの） ---------- */
   var IC = {
