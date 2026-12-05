@@ -486,7 +486,7 @@ function sumTaikai(sum,inn,out,noR){
  <div class="bar"><div class="tr"><i style="width:${Math.min(100,used/budget*100).toFixed(1)}%;background:${used>budget?'var(--out)':'var(--sub)'}"></i></div></div>${used>budget?'<p class="hint" style="color:var(--out)">予算を超えています。</p>':''}</div>`;
  else h+=`<p class="hint">予算を決めると、ここに使った額と残りが出ます（下の「この大会」で設定）。</p>`;
  envNow=env;const c=lastCheck(CFG.fund);
- h+=`<div class="total"><h2>お金の置き場所</h2><div class="lines"><div><span>大会の封筒にあるはずの額</span><b style="${red(env)}">${yen(env)}</b></div><div><span>徳モルから出した額<br><small style="color:var(--soft)">徳モルの金庫・口座から払った・返した・渡した分から、入れた分を引いた額</small></span><b>${yen(kin)}</b></div></div>
+ h+=`<div class="total"><h2>お金の置き場所</h2><div class="lines"><div><span>大会の封筒にあるはずの額</span><b style="${red(env)}">${yen(env)}</b></div><div><span>${kin<0?'徳モルに入った額':'徳モルから出した額'}<br><small style="color:var(--soft)">${kin<0?'徳モルの金庫・口座に入れた分から、払った・返した・渡した分を引いた額':'徳モルの金庫・口座から払った・返した・渡した分から、入れた分を引いた額'}</small></span><b>${yen(Math.abs(kin))}</b></div></div>
  ${c?`<p class="hint">最後の確認 ${esc(whenStr(c.at))} ${esc(c.by&&c.by.name||'')}・差額 ${yen(c.diff)}</p>`:''}<div class="go"><button class="btn" type="button" data-chk="1">封筒を数えて合わせる</button></div><p class="hint">封筒のお金を金庫へ移したら、分類「会との受け渡し」の支出として記入します。</p></div>`;
  return h}
 function renderSum(){
