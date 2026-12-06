@@ -1316,7 +1316,7 @@ var UZ = (function () {
     var kinds = {}; rows.forEach(function (r) { kinds[r.kind] = 1; });
     var season = store.get('season').filter(function (x) { return !(x.event === ev && kinds[x.kind] && x.src === '手入力'); }), ts = isoNow(now);
     rows.forEach(function (r) {
-      season.push({ id: uid('S'), ts: ts, event: ev, kind: r.kind, name: String(r.name).trim().slice(0, 20), pref: String(r.pref || '').trim().slice(0, 10), num: String(r.num || ''), detail: String(r.detail || '').slice(0, 60), status: (r.kind === '渦ノ極' || r.kind === '渦ノ道') ? '出場予定' : '', note: '', src: '手入力' });
+      season.push({ id: uid('S'), ts: ts, event: ev, kind: r.kind, name: String(r.name).trim().slice(0, 20), pref: String(r.pref || '').trim().slice(0, 10), num: String(r.num || ''), detail: String(r.detail || '').slice(0, 60), status: (r.kind === '渦ノ極' || r.kind === '渦ノ道') ? (r.status === '辞退' ? '辞退' : '出場予定') : '', note: '', src: '手入力' });
     });
     var cur = store.settings(), upd = false;
     if (kinds['次回優先権'] && p.setPrio) { cur['優先権者'] = rows.filter(function (r) { return r.kind === '次回優先権'; }).map(function (r) { return String(r.name).trim(); }).join(','); store.setSettings(cur); upd = true; }
@@ -1385,7 +1385,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.05-4', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.06-1', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 2;
   var CONFIG = {
@@ -2715,10 +2715,11 @@ window.UZFB_OWN = true;
     var gp = S.gaps || [];
     if (gp.length) h += '<div class="pend ng"><b>試合表に足りないところがあります</b><div class="small">' + gp.slice(0, 6).map(esc).join('<br>') + '</div></div>';
     h += '<h3>コートと時間</h3><div class="card">'
+      + '<div class="list" style="margin:0 0 8px"><div class="row small"><span class="nm" style="white-space:normal">予選<small>50点・表裏の2セット（2セットとも行う）</small></span></div><div class="row small"><span class="nm" style="white-space:normal">本戦・決勝T<small>50点・2セット先取（最大3セット）</small></span></div><div class="row small"><span class="nm" style="white-space:normal">渦ノ関門<small>50点・3セットすべて行う</small></span></div></div>'
       + stepRow('コート数', String(+st['コート数'] || 12), '面', 'court')
       + stepRow('試合開始', hm(parseHM(st['試合開始'], 560)), '', '試合開始')
-      + stepRow('予選1試合', st['予選1試合（分）'] || '30', '分', '予選1試合（分）')
-      + stepRow('本戦1試合', st['本戦1試合（分）'] || '40', '分', '本戦1試合（分）')
+      + stepRow('予選1試合<br><small class="muted">表裏2セット</small>', st['予選1試合（分）'] || '30', '分', '予選1試合（分）')
+      + stepRow('本戦・決勝T・関門<br><small class="muted">2セット先取／関門は3セット</small>', st['本戦1試合（分）'] || '40', '分', '本戦1試合（分）')
       + stepRow('入れ替え', st['入れ替え（分）'] || '5', '分', '入れ替え（分）')
       + stepRow('昼休み', st['昼休み（分）'] || '0', '分', '昼休み（分）')
       + (left(function () { return true; }).length ? '<div class="btns"><button class="btn ghost sm" id="cReNext">コートを次の回から振り直す</button><button class="btn ghost sm" id="cRe">全部振り直す（2回押し）</button></div>' : '') + '</div>' + timeCard();
@@ -2747,7 +2748,8 @@ window.UZFB_OWN = true;
     return h;
   }
   function stepRow(label, val, unit, key) {
-    return '<div class="stepper"><span>' + label + '</span><span class="ctl"><button class="btn ghost" type="button" data-sk="' + key + '" data-d="-1" aria-label="' + label + 'を減らす">−</button><b>' + esc(val) + '<small style="font-size:12px;font-weight:400">' + unit + '</small></b><button class="btn ghost" type="button" data-sk="' + key + '" data-d="1" aria-label="' + label + 'を増やす">＋</button></span></div>';
+    var al = label.replace(/<[^>]*>/g, ' ');
+    return '<div class="stepper"><span>' + label + '</span><span class="ctl"><button class="btn ghost" type="button" data-sk="' + key + '" data-d="-1" aria-label="' + al + 'を減らす">−</button><b>' + esc(val) + '<small style="font-size:12px;font-weight:400">' + unit + '</small></b><button class="btn ghost" type="button" data-sk="' + key + '" data-d="1" aria-label="' + al + 'を増やす">＋</button></span></div>';
   }
 
   var recvQ = '', recvF = 'all';
@@ -2848,7 +2850,13 @@ window.UZFB_OWN = true;
   // 年間記録：辞退・手入力（紙で進めた回の結果、運営が与えた出場権など）
   function seasonAdmin() {
     var rows = (S.season || []).slice().sort(function (a, b) { return a.event < b.event ? -1 : a.event > b.event ? 1 : (+a.num || 0) - (+b.num || 0); });
-    var h = '<h3>年間記録</h3><div class="list">' + (rows.filter(function (r) { return r.kind !== '参加'; }).map(function (r) {
+    var h = '<h3>渦ノ極の出場権を追加</h3><div class="card"><p class="small muted" style="margin:0 0 8px">紙で進めた回の結果や、運営が出場権を与えた人を1人ずつ足します。年間記録と渦ノ極の出場者一覧に入ります。</p>'
+      + '<label class="f">大会（回）<input type="text" id="kaEv" value="' + esc(S.settings['回'] || '') + '"></label>'
+      + '<label class="f">名前<input type="text" id="kaN" maxlength="20"></label>'
+      + '<div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-kap="' + p + '" aria-pressed="false">' + p + '</button>'; }).join('') + '</div></div>'
+      + '<label class="f">理由 <small>例：優勝・準優勝・3位・4位・出場権（運営）</small><input type="text" id="kaD" maxlength="30" value="出場権（運営）"></label>'
+      + '<p class="errmsg" id="kaE"></p><button class="btn" type="button" id="kaB">' + ic('plus') + '渦ノ極に追加</button></div>';
+    h += '<h3>年間記録</h3><div class="list">' + (rows.filter(function (r) { return r.kind !== '参加'; }).map(function (r) {
       return '<div class="row"><span class="nm" style="white-space:normal">' + esc(r.name) + '<small>' + esc(String(r.event).replace(/（.*）/, '')) + '・' + esc(r.kind) + (r.detail ? '・' + esc(r.detail) : '') + (r.src === '手入力' ? '・手入力' : '') + '</small></span>'
         + ((r.kind === '渦ノ極' || r.kind === '渦ノ道') ? '<button class="btn sm ' + (r.status === '辞退' ? '' : 'ghost') + '" data-sea="' + r.id + '" data-on="' + (r.status === '辞退' ? 1 : 0) + '">' + (r.status === '辞退' ? '辞退' : '出場') + '</button>' : '')
         + (r.src === '手入力' ? '<button class="btn danger sm" data-sdel="' + r.id + '">消す</button>' : '') + '</div>';
@@ -2864,6 +2872,21 @@ window.UZFB_OWN = true;
     return h;
   }
   function bindSeason(p) {
+    var kap = '';
+    Array.prototype.forEach.call(p.querySelectorAll('[data-kap]'), function (b) { b.onclick = function () { kap = b.dataset.kap; Array.prototype.forEach.call(p.querySelectorAll('[data-kap]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
+    $('kaB').onclick = function () {
+      var ev = $('kaEv').value.trim(), nm = $('kaN').value.trim(), det = $('kaD').value.trim(), e = $('kaE');
+      e.textContent = '';
+      if (!ev) { e.textContent = '大会（回）を入れてください'; return; }
+      if (!nm) { e.textContent = '名前を入れてください'; return; }
+      // 同じ回の手入力の渦ノ極は保存のたびに入れ替わるので、いまある分もいっしょに送る
+      var keep = (S.season || []).filter(function (r) { return r.event === ev && r.kind === '渦ノ極' && r.src === '手入力'; });
+      if (keep.some(function (r) { return r.name === nm; })) { e.textContent = 'この回には、もう ' + nm + ' さんが入っています'; return; }
+      var mx = keep.reduce(function (m, r) { return Math.max(m, +r.num || 0); }, 0);
+      var rows = keep.map(function (r) { return { kind: '渦ノ極', name: r.name, pref: r.pref, num: r.num, detail: r.detail, status: r.status }; });
+      rows.push({ kind: '渦ノ極', name: nm, pref: kap, num: mx + 1, detail: det || '出場権（運営）' });
+      act('addSeason', { event: ev, rows: rows }, nm + ' さんを渦ノ極に追加しました');
+    };
     Array.prototype.forEach.call(p.querySelectorAll('[data-sea]'), function (b) { b.onclick = function () { act('seasonFlag', { id: b.dataset.sea, value: b.dataset.on !== '1' }, '変えました'); }; });
     Array.prototype.forEach.call(p.querySelectorAll('[data-sdel]'), function (b) { armed(b, function () { act('delSeason', { id: b.dataset.sdel }, '消しました'); }); });
     var lines = function (id) { return $(id).value.split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) { var a = x.split(/[,、，\t]/); return { name: a[0].trim(), pref: (a[1] || '').trim() }; }); };
