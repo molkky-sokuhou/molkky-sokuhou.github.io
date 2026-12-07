@@ -1374,6 +1374,332 @@ var UZ = (function () {
   return { rrPairs: rrPairs, api: api, allDefaults: allDefaults, memoryStore: memoryStore, awardRanges: awardRanges, groups3: groups3, DEFAULTS: DEFAULTS, withDefaults: withDefaults, PREFS: PREFS, TIERS: TIERS, groupSizes: groupSizes, tierSizes: tierSizes, seedOrder: seedOrder, pairSwiss: pairSwiss, err: err };
 })();
 
+/* ===== 渦ノ道・渦ノ極 の大会の処理（UZX）=====
+   渦潮の core.js（UZ）と同じ形で呼ぶ：UZX.api(store, action, payload, now, rnd, kind)。kind は 'michi'（渦ノ道）か 'kiwami'（渦ノ極）
+   保存先とのやり取りは fb.js。ここは計算だけ（どの端末でも同じ答えになる） */
+var UZX = (function () {
+  'use strict';
+  var err = UZ.err, PREFS = UZ.PREFS;
+  function norm(s) { s = String(s == null ? '' : s).trim(); if (s.normalize) s = s.normalize('NFKC'); return s.replace(/\s+/g, '').replace(/(さん|ちゃん|くん|君|様)$/, '').toLowerCase(); }
+  function list(s) { return String(s || '').split(/[,、，\n]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6); }
+  function iso(now) { return (now || new Date()).toISOString(); }
+  function jst(s) { var m = String(s || '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0) - 9, +(m[5] || 0)) : null; }
+  var NAME = { michi: '渦ノ道', kiwami: '渦ノ極' };
+
+  function allDefaults(kind) {
+    var s = {
+      '回': NAME[kind] + ' 2026', '開催日': '', '会場': '', 'お知らせ': '', '運営パスコード': '',
+      'エントリー開始': kind === 'michi' ? '' : '2100-01-01 00:00', '優先受付開始': '', 'エントリー締切': kind === 'michi' ? '' : '2100-01-01 00:00',
+      'コート数': kind === 'michi' ? '8' : '9', '試合開始': kind === 'michi' ? '9:00' : '11:00', '入れ替え（分）': '3', '渦潮の置き場所': 'test'
+    };
+    if (kind === 'michi') { s['定員'] = '24'; s['出場できる人'] = ''; s['1試合（分）'] = '15'; }
+    else { s['予選1試合（分）'] = '30'; s['決勝T1試合（分）'] = '40'; s['決勝（分）'] = '55'; s['3位決定戦'] = ''; s['渦ノ道の置き場所'] = 'michi-test'; s['入れ替え（分）'] = '5'; }
+    return s;
+  }
+  function withDefaults(st, kind) { var d = allDefaults(kind), o = {}; for (var k in d) o[k] = d[k]; for (var j in st) if (st[j] !== undefined && st[j] !== null) o[j] = st[j]; return o; }
+
+  /* ---------- 試合の形 ---------- */
+  // 予選（総当たり）：表・裏の2セット。決勝T：2セット先取。決勝：3セット先取。渦ノ道は13点、渦ノ極は50点
+  function fmtOf(m, kind) {
+    if (m.stage === '予選') return { target: kind === 'michi' ? 13 : 50, mode: 'both', n: 2 };
+    if (m.stage === '決勝') return { target: 50, mode: 'bo', win: 3, n: 5 };
+    return { target: 50, mode: 'bo', win: 2, n: 3 };
+  }
+  function setWinner(s, t) { var f = +s[2] || 0; if (f === 1) return 2; if (f === 2) return 1; return s[0] === t ? 1 : s[1] === t ? 2 : 0; }
+  function cleanSets(raw, m, kind) {
+    var a = raw; if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = []; } }
+    if (!Array.isArray(a)) a = [];
+    a = a.map(function (s) { return [parseInt(s[0], 10), parseInt(s[1], 10), parseInt(s[2], 10) || 0]; });
+    var F = fmtOf(m, kind), t = F.target;
+    if (!a.length) throw err('得点を入れてください');
+    a.forEach(function (s, i) {
+      if (isNaN(s[0]) || isNaN(s[1])) throw err((i + 1) + 'セット目の得点を入れてください');
+      if (s[0] < 0 || s[1] < 0 || s[0] > t || s[1] > t) throw err('得点は0〜' + t + 'で入れてください');
+      if (s[2] < 0 || s[2] > 2) throw err('失格の指定がおかしいです');
+      if (s[2]) { if (s[0] >= t || s[1] >= t) throw err((i + 1) + 'セット目：' + t + '点になった人がいるときは、失格は付けません'); }
+      else if (!((s[0] === t) !== (s[1] === t))) throw err((i + 1) + 'セット目：どちらか一方を' + t + '点にするか、失格した人を選んでください');
+    });
+    if (F.mode === 'both') { if (a.length !== 2) throw err('表・裏の2セットとも入れてください'); return a; }
+    var w = [0, 0];
+    a.forEach(function (s, i) { if (w[0] >= F.win || w[1] >= F.win) throw err((i + 1) + 'セット目の前に、' + F.win + 'セット先取で勝負がついています'); w[setWinner(s, t) - 1]++; });
+    if (w[0] < F.win && w[1] < F.win) throw err(F.win + 'セット先取です。勝負がつくまで入れてください');
+    if (a.length > F.n) throw err('セットが多すぎます');
+    return a;
+  }
+  function wins(m, kind) { var t = fmtOf(m, kind).target, w = [0, 0]; (m.sets || []).forEach(function (s) { var x = setWinner(s, t); if (x) w[x - 1]++; }); return w; }
+
+  /* ---------- 組分け ---------- */
+  function groupPlan(n, kind) {
+    if (kind === 'kiwami') return { groups: n >= 12 ? 3 : n >= 7 ? 2 : 1, pass: null };
+    if (n <= 6) return { groups: 0, pass: n };
+    if (n <= 8) return { groups: 1, pass: 6 };
+    if (n <= 16) return { groups: 2, pass: 3 };
+    return { groups: 3, pass: 2 };
+  }
+  function shuffle(a, rnd) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+  function deal(ids, g) { var out = []; for (var i = 0; i < g; i++) out.push([]); ids.forEach(function (id, i) { out[i % g].push(id); }); return out; }
+  // 渦ノ極の抽選：表には「抽選」とだけ出す。何通りも引いて、次がそろうものを選ぶ
+  //  直接出場と渦ノ道から来た人を均等に／出場権を多く持つ人どうしを分ける／居住地を散らす
+  function kiwamiDraw(ps, g, rnd) {
+    var best = null, bestCost = Infinity;
+    for (var t = 0; t < 3000; t++) {
+      var gs = deal(shuffle(ps, rnd), g), cost = 0;
+      var avgM = ps.filter(function (p) { return p.src !== '直接'; }).length / g;
+      gs.forEach(function (G) {
+        var mi = G.filter(function (p) { return p.src !== '直接'; }).length; cost += Math.pow(mi - avgM, 2) * 10;
+        var heavy = G.reduce(function (s, p) { return s + Math.max(0, (+p.rights || 1) - 1); }, 0); cost += heavy * heavy * 6;
+        var pc = {}; G.forEach(function (p) { pc[p.pref] = (pc[p.pref] || 0) + 1; }); for (var k in pc) cost += (pc[k] - 1) * (pc[k] - 1) * 2;
+      });
+      if (cost < bestCost) { bestCost = cost; best = gs; }
+    }
+    return best.map(function (G) { return G.map(function (p) { return p.id; }); });
+  }
+  function makeRR(groups, C) {
+    var ms = [], L = 'ABCDEFGH';
+    groups.forEach(function (G, gi) { UZ.rrPairs(G.length).forEach(function (r, k) { ms.push({ id: L[gi] + '-' + (k + 1), stage: '予選', group: L[gi], round: r[2], p1: G[r[0]], p2: G[r[1]], sets: null, winner: '', ts: '', by: '' }); }); });
+    assignCourts(ms, C); return ms;
+  }
+  function assignCourts(ms, C) {
+    var byR = {}; ms.forEach(function (m) { if (m.stage === '予選') (byR[m.round] = byR[m.round] || []).push(m); });
+    Object.keys(byR).forEach(function (r) { byR[r].forEach(function (m, i) { m.court = String((i % C) + 1) + (i >= C ? '（後）' : ''); }); });
+  }
+
+  /* ---------- 順位 ---------- */
+  function standings(S, kind) {
+    var es = {}; S.entries.forEach(function (e) { es[e.id] = e; });
+    var gs = {};
+    S.matches.filter(function (m) { return m.stage === '予選'; }).forEach(function (m) {
+      [m.p1, m.p2].forEach(function (id) { var G = (gs[m.group] = gs[m.group] || {}); if (!G[id]) G[id] = { id: id, name: (es[id] || {}).name || '', pref: (es[id] || {}).pref || '', group: m.group, played: 0, setW: 0, pts: 0, tb: +((es[id] || {}).tb) || 999 }; });
+      if (!m.sets) return;
+      var t = fmtOf(m, kind).target, a = gs[m.group][m.p1], b = gs[m.group][m.p2]; a.played++; b.played++;
+      m.sets.forEach(function (s) { a.pts += s[0]; b.pts += s[1]; var w = setWinner(s, t); if (w === 1) a.setW++; else if (w === 2) b.setW++; });
+    });
+    var out = {};
+    Object.keys(gs).sort().forEach(function (g) {
+      var rows = Object.keys(gs[g]).map(function (k) { return gs[g][k]; });
+      var done = S.matches.filter(function (m) { return m.stage === '予選' && m.group === g; }).every(function (m) { return m.sets; });
+      rows.sort(function (x, y) { return (y.setW - x.setW) || (y.pts - x.pts) || (x.tb - y.tb) || (x.name < y.name ? -1 : 1); });
+      rows.forEach(function (r, i) { r.rank = i + 1; r.tie = done && rows.some(function (o) { return o !== r && o.setW === r.setW && o.pts === r.pts && o.tb === r.tb; }); });
+      out[g] = { rows: rows, done: done };
+    });
+    return out;
+  }
+  // 渦ノ道：通過と補欠。渦ノ極：決勝トーナメントの8人
+  function cut(S, kind) {
+    var st = standings(S, kind), gk = Object.keys(st), plan = groupPlan(players(S, kind).length, kind), res = { pass: [], subs: [], waiting: false, ties: [] };
+    if (kind === 'michi' && !gk.length) { if (S.matches.length === 0 && S.drawn) res.pass = players(S, kind).map(function (e) { return e.id; }); return res; }
+    var allDone = gk.length && gk.every(function (g) { return st[g].done; });
+    if (!allDone) { res.waiting = true; return res; }
+    var avg = function (r) { return [r.setW / Math.max(1, r.played), r.pts / Math.max(1, r.played)]; };
+    var cmp = function (x, y) { var a = avg(x), b = avg(y); return (b[0] - a[0]) || (b[1] - a[1]) || (x.tb - y.tb) || (x.name < y.name ? -1 : 1); };
+    var tieAt = function (rows, k) { return k > 0 && k < rows.length && rows[k - 1].setW === rows[k].setW && rows[k - 1].pts === rows[k].pts && rows[k - 1].tb === rows[k].tb; };
+    if (kind === 'michi') {
+      var K = S.passK || plan.pass, rest = [];
+      gk.forEach(function (g) { var rows = st[g].rows; if (tieAt(rows, K)) res.ties.push(g); rows.forEach(function (r, i) { if (i < K) res.pass.push(r.id); else rest.push(r); }); });
+      rest.sort(function (x, y) { return (x.rank - y.rank) || cmp(x, y); });
+      res.subs = rest.map(function (r) { return r.id; });
+      return res;
+    }
+    // 渦ノ極：3組なら 各組1・2位＋3位の上位2人。組の数が違うときも8人になるように、順位の同じ人どうしを比べて足す
+    var per = Math.floor(8 / gk.length), extra = 8 - per * gk.length, pool = [];
+    gk.forEach(function (g) { var rows = st[g].rows; if (tieAt(rows, per)) res.ties.push(g); rows.forEach(function (r, i) { if (i < per) res.pass.push(r.id); else if (i === per) pool.push(r); }); });
+    pool.sort(cmp);
+    if (extra > 0 && pool.length > extra) { var a = avg(pool[extra - 1]), b = avg(pool[extra]); if (a[0] === b[0] && a[1] === b[1] && pool[extra - 1].tb === pool[extra].tb) res.ties.push('3位'); }
+    pool.slice(0, extra).forEach(function (r) { res.pass.push(r.id); });
+    res.third = pool.map(function (r) { return r.id; });
+    return res;
+  }
+  function players(S, kind) { return S.entries.filter(function (e) { return !e.cancel && e.checkin && (kind === 'kiwami' || e.sel === '出場'); }); }
+
+  /* ---------- 決勝トーナメント（渦ノ極） ---------- */
+  function koSeeds(S) {
+    var st = standings(S, 'kiwami'), c = cut(S, 'kiwami'), info = {};
+    Object.keys(st).forEach(function (g) { st[g].rows.forEach(function (r) { info[r.id] = r; }); });
+    var ps = c.pass.map(function (id) { return info[id]; });
+    var avg = function (r) { return [r.setW / Math.max(1, r.played), r.pts / Math.max(1, r.played)]; };
+    ps.sort(function (x, y) { var a = avg(x), b = avg(y); return (x.rank - y.rank) || (b[0] - a[0]) || (b[1] - a[1]) || (x.tb - y.tb); });
+    return ps;
+  }
+  function makeKO(S, rnd) {
+    var sd = koSeeds(S); if (sd.length !== 8) throw err('決勝トーナメントに進む人が8人そろっていません（' + sd.length + '人）');
+    // 1〜4番シードの相手を5〜8番から選ぶ。同じ組どうしが当たらない組み合わせのうち、いちばん普通の並び（1-8, 2-7, 3-6, 4-5）に近いもの
+    var lo = [4, 5, 6, 7], best = null, bc = Infinity;
+    (function perm(a, k) {
+      if (k === a.length) { var c = 0; for (var i = 0; i < 4; i++) { if (sd[i].group === sd[a[i]].group) c += 100; c += Math.abs(a[i] - (7 - i)); } if (c < bc) { bc = c; best = a.slice(); } return; }
+      for (var i = k; i < a.length; i++) { var t = a[k]; a[k] = a[i]; a[i] = t; perm(a, k + 1); t = a[k]; a[k] = a[i]; a[i] = t; }
+    })(lo.slice(), 0);
+    var q = function (i) { return [sd[i].id, sd[best[i]].id]; };
+    // 山：上（1番と4番の勝者）・下（2番と3番の勝者）
+    var Q = [q(0), q(3), q(1), q(2)], ms = [];
+    Q.forEach(function (p, i) { ms.push({ id: 'QF' + (i + 1), stage: '準々決勝', round: 1, p1: p[0], p2: p[1], sets: null, winner: '', court: String(i + 1) }); });
+    ms.push({ id: 'SF1', stage: '準決勝', round: 2, p1: '', p2: '', src1: 'W:QF1', src2: 'W:QF2', sets: null, winner: '', court: '1' });
+    ms.push({ id: 'SF2', stage: '準決勝', round: 2, p1: '', p2: '', src1: 'W:QF3', src2: 'W:QF4', sets: null, winner: '', court: '2' });
+    ms.push({ id: 'F', stage: '決勝', round: 3, p1: '', p2: '', src1: 'W:SF1', src2: 'W:SF2', sets: null, winner: '', court: '1' });
+    if (S.settings['3位決定戦']) ms.push({ id: 'T3', stage: '3位決定戦', round: 3, p1: '', p2: '', src1: 'L:SF1', src2: 'L:SF2', sets: null, winner: '', court: '2' });
+    return ms;
+  }
+  function refresh(S, kind) {
+    var by = {}; S.matches.forEach(function (m) { by[m.id] = m; });
+    S.matches.forEach(function (m) {
+      ['1', '2'].forEach(function (k) {
+        var src = m['src' + k]; if (!src) return; var o = by[src.slice(2)], v = '';
+        if (o && o.winner) v = src[0] === 'W' ? o.winner : (o.winner === o.p1 ? o.p2 : o.p1);
+        m['p' + k] = v;
+      });
+      if (m.stage !== '予選') { if (m.sets) { var w = wins(m, kind); m.winner = w[0] > w[1] ? m.p1 : m.p2; } else m.winner = ''; }
+      else m.winner = m.sets ? 'done' : '';
+    });
+  }
+
+  /* ---------- 操作 ---------- */
+  function api(store, action, p, now, rnd, kind) {
+    p = p || {}; now = now || new Date(); rnd = rnd || Math.random;
+    var st = withDefaults(store.settings(), kind);
+    var isAdmin = !!st['運営パスコード'] && p.admin === st['運営パスコード'];
+    var S = { settings: st, entries: store.get('entries'), matches: store.get('matches'), drawn: !!st['_drawn'], passK: 0 };
+    var save = function () { refresh(S, kind); store.put('entries', S.entries); store.put('matches', S.matches); };
+    var need = function () { if (!isAdmin) throw err('運営のアカウントでログインしてください'); };
+    var find = function (id) { var e = S.entries.filter(function (x) { return x.id === id; })[0]; if (!e) throw err('見つかりません'); return e; };
+    var started = function () { return S.matches.length > 0 || S.drawn; };
+    refresh(S, kind);
+    switch (action) {
+      case 'state': return state(S, kind, isAdmin);
+      case 'entry': {
+        if (kind !== 'michi') throw err('この大会は申込を受け付けていません');
+        if (p.hp) throw err('送れませんでした');
+        var t = now.getTime(), op = jst(st['エントリー開始']), cl = jst(st['エントリー締切']);
+        if (started() || (cl != null && t > cl)) throw err('受付は終わりました');
+        if (op != null && t < op) throw err('まだ受付前です');
+        var name = String(p.name || '').trim().slice(0, 20), msg = String(p.msg || '').trim();
+        if (!name) throw err('モルックネームを入れてください');
+        if (!msg) throw err('お気持ちを書いてください');
+        if (msg.length > 500) throw err('お気持ちは500文字までです');
+        var el = list(st['出場できる人']).map(norm);
+        if (el.indexOf(norm(name)) < 0) throw err('この名前は渦ノ道の出場資格の一覧にありません。渦潮に出たときのモルックネームで入れてください');
+        if (S.entries.some(function (e) { return !e.cancel && norm(e.name) === norm(name); })) throw err('この名前は、すでに申し込まれています');
+        var e = { id: (p._id && /^[A-Za-z0-9_-]{6,40}$/.test(p._id) && !S.entries.some(function (x) { return x.id === p._id; })) ? p._id : uid('E'), ts: iso(now), name: name, pref: PREFS.indexOf(p.pref) >= 0 ? p.pref : '', msg: msg.slice(0, 500), sel: '申込', checkin: false, cancel: false, src: '渦ノ道', rights: 0, tb: '' };
+        S.entries.push(e); save();
+        return { ok: true, entry: pubE(e, false) };
+      }
+      case 'result': case 'adminResult': {
+        if (action === 'adminResult') need();
+        var m = S.matches.filter(function (x) { return x.id === p.matchId; })[0];
+        if (!m) throw err('試合が見つかりません');
+        if (!m.p1 || !m.p2) throw err('まだ組み合わせが決まっていません');
+        if ((p.p1 && p.p1 !== m.p1) || (p.p2 && p.p2 !== m.p2)) throw err('この試合の組み合わせが変わっています。入力した数字を控えて、本部に伝えてください');
+        var sets = cleanSets(p.sets, m, kind);
+        if (m.sets && action === 'result') { if (JSON.stringify(m.sets) === JSON.stringify(sets)) return { ok: true, dup: true }; throw err('この試合には、すでに別の結果が入っています。まちがいは本部（運営）へ'); }
+        if (action === 'adminResult' && m.stage !== '予選') {
+          var nx = S.matches.filter(function (x) { return (x.src1 || '').slice(2) === m.id || (x.src2 || '').slice(2) === m.id; });
+          var nw = wins({ sets: sets, stage: m.stage }, kind), nwin = nw[0] > nw[1] ? m.p1 : m.p2;
+          if (m.winner && nwin !== m.winner && nx.some(function (x) { return x.sets; })) throw err('次の試合の結果が入っているので、勝ち負けは変えられません。先に次の試合の結果を消してください');
+        }
+        m.sets = sets; m.ts = iso(now); m.by = String(p.by || '').slice(0, 20); save();
+        return { ok: true, ts: m.ts };
+      }
+      case 'clearResult': {
+        need(); var m2 = S.matches.filter(function (x) { return x.id === p.matchId; })[0]; if (!m2) throw err('試合が見つかりません');
+        if (S.matches.some(function (x) { return ((x.src1 || '').slice(2) === m2.id || (x.src2 || '').slice(2) === m2.id) && x.sets; })) throw err('次の試合の結果が入っているので消せません。先に次の試合の結果を消してください');
+        m2.sets = null; m2.ts = ''; m2.by = ''; save(); return { ok: true };
+      }
+      case 'addEntry': {
+        need(); var nm = String(p.name || '').trim().slice(0, 20); if (!nm) throw err('名前を入れてください');
+        if (S.entries.some(function (e) { return !e.cancel && norm(e.name) === norm(nm); })) throw err('この名前は、もう入っています');
+        S.entries.push({ id: uid('E'), ts: iso(now), name: nm, pref: PREFS.indexOf(p.pref) >= 0 ? p.pref : '', msg: String(p.msg || '').slice(0, 500), sel: '出場', checkin: !!p.checkin, cancel: false, src: p.src || (kind === 'michi' ? '渦ノ道' : '運営'), rights: +p.rights || 0, tb: '' });
+        save(); return { ok: true };
+      }
+      case 'importEntries': {
+        need(); var n = 0;
+        (p.rows || []).forEach(function (r) {
+          var nm2 = String(r.name || '').trim().slice(0, 20); if (!nm2) return;
+          var ex = S.entries.filter(function (e) { return norm(e.name) === norm(nm2); })[0];
+          if (ex) { if (r.src) ex.src = r.src; if (r.rights) ex.rights = +r.rights; if (!ex.pref && r.pref) ex.pref = r.pref; return; }
+          S.entries.push({ id: uid('E'), ts: iso(now), name: nm2, pref: PREFS.indexOf(r.pref) >= 0 ? r.pref : '', msg: '', sel: '出場', checkin: false, cancel: false, src: r.src || '直接', rights: +r.rights || 1, tb: '' }); n++;
+        });
+        save(); return { ok: true, added: n };
+      }
+      case 'entryFlag': {
+        need(); var e2 = find(p.id);
+        if (p.field === 'checkin') { if (e2.cancel) throw err('取消の人は受付できません'); if (kind === 'michi' && e2.sel !== '出場') throw err('出場が決まっていない人は受付できません'); e2.checkin = !!p.value; }
+        else if (p.field === 'cancel') { if (p.value && S.matches.some(function (m) { return m.p1 === e2.id || m.p2 === e2.id; })) throw err('試合が組まれている人は取消にできません'); e2.cancel = !!p.value; if (e2.cancel) e2.checkin = false; }
+        else if (p.field === 'sel') {
+          if (['申込', '出場', '落選'].indexOf(p.value) < 0) throw err('選び方がおかしいです');
+          if (started()) throw err('組分けのあとは変えられません');
+          if (p.value === '出場') { var cap = +st['定員'] || 24, cnt = S.entries.filter(function (x) { return !x.cancel && x.sel === '出場'; }).length; if (e2.sel !== '出場' && cnt >= cap) throw err('出場はもう' + cap + '人です。ほかの人を外してから選んでください'); }
+          e2.sel = p.value; if (p.value !== '出場') e2.checkin = false;
+        } else throw err('変えられない項目です');
+        save(); return { ok: true };
+      }
+      case 'rename': { need(); var e3 = find(p.id); if (p.name) { if (S.entries.some(function (x) { return x !== e3 && !x.cancel && norm(x.name) === norm(p.name); })) throw err('同じ名前の人がいます'); e3.name = String(p.name).trim().slice(0, 20); } if (PREFS.indexOf(p.pref) >= 0) e3.pref = p.pref; if (p.rights != null && p.rights !== '') e3.rights = +p.rights || 0; save(); return { ok: true }; }
+      case 'setTb': { need(); var e4 = find(p.id); e4.tb = String(p.tb || '').replace(/[^0-9]/g, '').slice(0, 3); save(); return { ok: true }; }
+      case 'setSettings': {
+        need(); var v = p.values || {}, cur = store.settings();
+        Object.keys(v).forEach(function (k) { if (k === '運営パスコード' || k.charAt(0) === '_') return; cur[k] = String(v[k] == null ? '' : v[k]).slice(0, 4000); });
+        store.setSettings(cur); S.settings = withDefaults(cur, kind);
+        if (kind === 'kiwami' && S.matches.some(function (m) { return m.stage === '準々決勝'; })) {
+          var has3 = S.matches.some(function (m) { return m.id === 'T3'; });
+          if (cur['3位決定戦'] && !has3) S.matches.push({ id: 'T3', stage: '3位決定戦', round: 3, p1: '', p2: '', src1: 'L:SF1', src2: 'L:SF2', sets: null, winner: '', court: '2' });
+          if (!cur['3位決定戦'] && has3) { if (S.matches.filter(function (m) { return m.id === 'T3'; })[0].sets) throw err('3位決定戦の結果が入っています。先に結果を消してください'); S.matches = S.matches.filter(function (m) { return m.id !== 'T3'; }); }
+        }
+        if (v['コート数']) assignCourts(S.matches.filter(function (m) { return !m.sets; }), Math.max(1, +v['コート数'] || 8));
+        save(); return { ok: true };
+      }
+      case 'draw': {
+        need(); if (S.matches.length) throw err('もう組分けしています');
+        var ps = players(S, kind); if (ps.length < 2) throw err('受付済みの人が足りません');
+        var plan = groupPlan(ps.length, kind), C = Math.max(1, +st['コート数'] || 8), gs;
+        var cur2 = store.settings(); cur2['_drawn'] = '1'; store.setSettings(cur2); S.drawn = true;
+        if (!plan.groups) { save(); return { ok: true, allPass: true }; }
+        if (kind === 'kiwami') gs = kiwamiDraw(ps, plan.groups, rnd);
+        else gs = deal(shuffle(ps.map(function (e) { return e.id; }), rnd), plan.groups);
+        S.matches = makeRR(gs, C); save(); return { ok: true, groups: gs.length };
+      }
+      case 'clearDraw': {
+        need(); if (S.matches.some(function (m) { return m.sets; })) throw err('結果が入っているので、組分けを消せません');
+        S.matches = []; var c3 = store.settings(); delete c3['_drawn']; store.setSettings(c3); S.drawn = false; save(); return { ok: true };
+      }
+      case 'makeKO': {
+        need(); if (kind !== 'kiwami') throw err('渦ノ極だけの操作です');
+        if (S.matches.some(function (m) { return m.stage !== '予選'; })) throw err('もう決勝トーナメントを作っています');
+        var c4 = cut(S, kind); if (c4.waiting) throw err('予選の試合がまだ残っています');
+        if (c4.ties.length) throw err('同点で決まらないところがあります（' + c4.ties.join('・') + '）。モルックアウトの順番を入れてください');
+        S.matches = S.matches.concat(makeKO(S, rnd)); save(); return { ok: true };
+      }
+      case 'undoKO': {
+        need(); if (S.matches.some(function (m) { return m.stage !== '予選' && m.sets; })) throw err('決勝トーナメントの結果が入っているので取り消せません');
+        S.matches = S.matches.filter(function (m) { return m.stage === '予選'; }); save(); return { ok: true };
+      }
+      case 'reset': {
+        need(); if (String(p.confirm || '') !== 'リセット') throw err('「リセット」と入れてください');
+        store.put('entries', []); store.put('matches', []); var c5 = store.settings(); delete c5['_drawn']; store.setSettings(c5); return { ok: true };
+      }
+    }
+    throw err('この操作はできません：' + action);
+  }
+  function pubE(e, admin) {
+    var o = { id: e.id, name: e.name, pref: e.pref, sel: e.sel, checkin: !!e.checkin, cancel: !!e.cancel, src: e.src, ts: e.ts, tb: e.tb };
+    if (admin) { o.msg = e.msg || ''; o.rights = e.rights || 0; o.oc = e.oc || ''; }
+    return o;
+  }
+  function state(S, kind, admin) {
+    var st = {}; for (var k in S.settings) if (k !== '運営パスコード' && k.charAt(0) !== '_') st[k] = S.settings[k];
+    var ms = S.matches.map(function (m) { var o = JSON.parse(JSON.stringify(m)); o.sw = wins(m, kind); o.fmt = fmtOf(m, kind); return o; });
+    var sd = standings(S, kind), c = cut(S, kind), ko = S.matches.filter(function (m) { return m.stage !== '予選'; });
+    var fin = S.matches.filter(function (m) { return m.id === 'F'; })[0];
+    var phase = !S.matches.length && !S.drawn ? 'エントリー' : (kind === 'michi' ? (c.waiting ? '予選' : '終了') : (!ko.length ? '予選' : (fin && fin.winner ? '終了' : '決勝T')));
+    var es = S.entries.map(function (e) { return pubE(e, admin); });
+    return {
+      kind: kind, name: NAME[kind], phase: phase, admin: admin, settings: st, prefs: PREFS, entries: es, matches: ms, groups: sd,
+      pass: c.pass, subs: c.subs || [], third: c.third || [], ties: c.ties, waiting: c.waiting, plan: groupPlan(players(S, kind).length, kind),
+      champion: fin && fin.winner ? fin.winner : '', drawn: S.drawn,
+      counts: { apply: S.entries.filter(function (e) { return !e.cancel; }).length, sel: S.entries.filter(function (e) { return !e.cancel && (kind === 'kiwami' || e.sel === '出場'); }).length, checkin: players(S, kind).length, cap: +st['定員'] || 0 }
+    };
+  }
+  function memoryStore(init) { return UZ.memoryStore(init); }
+  return { api: api, allDefaults: allDefaults, withDefaults: withDefaults, memoryStore: memoryStore, groupPlan: groupPlan, fmtOf: fmtOf, setWinner: setWinner, norm: norm, NAME: NAME };
+})();
+
 </script>
 <script>
 window.UZFB_OWN = true;
@@ -1385,9 +1711,9 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-1', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-2', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-  var RULES_NO = 2;
+  var RULES_NO = 3;
   var CONFIG = {
     apiKey: 'AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw',
     authDomain: 'torikera3-afec3.firebaseapp.com',
@@ -1399,12 +1725,20 @@ window.UZFB_OWN = true;
   var Q = new URLSearchParams(location.search);
   var BOX = /^[a-z0-9-]{1,20}$/.test(Q.get('box') || '') ? Q.get('box') : 'test';
   var FAKE = Q.get('fake') === '1';
-  var PASS = 'fb-staff';   // core.js の「運営パスコード」。端末の中だけで使う（ログインはGoogle）
+  var PASS = 'fb-staff';
+  // 置き場所の名前で大会の種類を決める：michi… は渦ノ道、kiwami… は渦ノ極、それ以外は渦潮
+  var KIND = /^michi/.test(BOX) ? 'michi' : /^kiwami/.test(BOX) ? 'kiwami' : 'uzu';
+  function engine(kind) {
+    if (kind === 'uzu') return UZ;
+    return { api: function (st, a, p, n, r) { return UZX.api(st, a, p, n, r, kind); }, memoryStore: UZX.memoryStore,
+      withDefaults: function (x) { return UZX.withDefaults(x, kind); }, allDefaults: function () { return UZX.allDefaults(kind); } };
+  }
+  var E = engine(KIND);   // core.js の「運営パスコード」。端末の中だけで使う（ログインはGoogle）
   var PREFS = ['徳島', '香川', '愛媛', '高知', '四国外'];
   var U = window.UZFB = {};
   U.view = Q.get('page') === 'admin' ? 'admin' : 'public';
   U.tab = Q.get('tab') || '';
-  U.box = BOX; U.fake = FAKE; U.version = VER; U.ownChrome = !!window.UZFB_OWN;
+  U.kind = KIND; U.box = BOX; U.fake = FAKE; U.version = VER; U.ownChrome = !!window.UZFB_OWN;
   U.hideKeys = ['入力パスコード', 'OBIの大会URL', '連携キー'];
 
   var P = { main: 'uz/' + BOX, raw: 'uz/' + BOX + '/pub/raw', oc: 'uz/' + BOX + '/pub/oc', req: 'uz/' + BOX + '/req', reqp: 'uz/' + BOX + '/reqp', res: 'uz/' + BOX + '/res' };
@@ -1432,10 +1766,11 @@ window.UZFB_OWN = true;
      base：uz/{box} または pub/raw の中身（settings・entries・matches・history・season と、_gen・_seen）
      申込は受け付けた時刻（サーバーの時刻）順、結果は届いた順に、core.js の「選手の操作」として通す。
      そのため、どの端末でも同じ答えになる（最後の1枠に2人が同時に申し込んでも、早い方が確定） */
-  function build(base, reqs, reqps, ress, staff) {
+  function build(base, reqs, reqps, ress, staff, eng) {
+    var E = eng || engine(KIND);
     var b = clone(base || {}), gen = b._gen || {}, seen = b._seen || {}, accepted = b._accepted || {};
     delete b._gen; delete b._seen; delete b._accepted;
-    var store = UZ.memoryStore(b), info = { gen: gen, seen: seen, accepted: accepted, badReq: {}, badRes: {}, newReq: [], newRes: [] };
+    var store = E.memoryStore(b), info = { gen: gen, seen: seen, accepted: accepted, badReq: {}, badRes: {}, newReq: [], newRes: [] };
     if (staff) { var s0 = store.settings(); s0['運営パスコード'] = PASS; store.setSettings(s0); }
     var have = {}, entries = store.get('entries');
     entries.forEach(function (e) {
@@ -1447,21 +1782,22 @@ window.UZFB_OWN = true;
       if (have[r.id] || seen[r.id] || (staff && !reqps[r.id])) return;
       info.newReq.push(r.id);
       var oc = staff ? ((reqps[r.id] || {}).oc || '') : '';
-      try { UZ.api(store, 'entry', { name: r.name, pref: r.pref, oc: oc || '（非公開）', _id: r.id }, new Date(r.at), null, 'all'); }
+      var msg = staff ? ((reqps[r.id] || {}).msg || '') : '';
+      try { E.api(store, 'entry', { name: r.name, pref: r.pref, oc: oc || '（非公開）', msg: msg || '（非公開）', _id: r.id }, new Date(r.at), null, 'all'); }
       catch (e) { info.badReq[r.id] = e.userMessage || e.message; }
     });
     ress.slice().sort(function (a, b2) { return (a.at - b2.at) || (a.id < b2.id ? -1 : 1); }).forEach(function (r) {
       var m = store.get('matches').filter(function (x) { return x.id === r.mid; })[0];
       if (!m || String(gen[r.mid] || 0) !== String(r.g) || m.winner) return;
       info.newRes.push(r.id);
-      try { UZ.api(store, 'result', { matchId: r.mid, sets: unpackSets(r.sets), mo: r.mo || '', timeout: !!r.to, by: r.by || '', p1: r.p1, p2: r.p2 }, new Date(r.at), null, 'all'); accepted[r.mid] = r.id; }
+      try { E.api(store, 'result', { matchId: r.mid, sets: unpackSets(r.sets), mo: r.mo || '', timeout: !!r.to, by: r.by || '', p1: r.p1, p2: r.p2 }, new Date(r.at), null, 'all'); accepted[r.mid] = r.id; }
       catch (e) { info.badRes[r.id] = e.userMessage || e.message; }
     });
     return { store: store, info: info };
   }
   function unpackSets(sets) {
     // 旧版はJSON文字列。Firestoreでは配列の入れ子を保存できないので数の組をmapで持つ。
-    return Array.isArray(sets) ? sets.map(function (pair) { return [pair.a, pair.b]; }) : sets;
+    return Array.isArray(sets) ? sets.map(function (pair) { return pair.f ? [pair.a, pair.b, pair.f] : [pair.a, pair.b]; }) : sets;
   }
   // 運営の操作のあとで、組み合わせが変わった試合・取り消した試合の「世代」を上げる（古い送信や作り直す前の送信を受け付けない）
   function bumpGen(before, after, gen) {
@@ -1472,12 +1808,12 @@ window.UZFB_OWN = true;
   function sanitize(full) {
     var r = clone(full), s = r.settings || {};
     ['運営パスコード', '入力パスコード', 'オープンチャットURL', '連携キー', 'OBIの大会URL', 'OBI ID対応', 'エントリーのシートURL', '当日用のシートURL'].forEach(function (k) { if (k in s) s[k] = ''; });
-    (r.entries || []).forEach(function (e) { e.oc = ''; e.verified = ''; if (e.note === '拒否') e.note = ''; });
+    (r.entries || []).forEach(function (e) { e.oc = ''; e.msg = ''; e.verified = ''; if (e.note === '拒否') e.note = ''; });
     return r;
   }
   // ルールで使う値：申込の受付時刻と、試合ごとの選手と世代
   function gateOf(full) {
-    var st = UZ.withDefaults(full.settings || {}, 'all');
+    var st = E.withDefaults(full.settings || {}, 'all');
     var open = jstMs(st['エントリー開始']), prio = jstMs(st['優先受付開始']), close = jstMs(st['エントリー締切']);
     var pn = list(st['優先権者']).concat(list(st['指定枠'])).map(norm);
     return { open: open == null ? 0 : open, prio: prio == null ? (open == null ? 0 : open) : prio, close: close == null ? Date.UTC(2100, 0, 1) : close, started: (full.matches || []).length > 0, pn: pn };
@@ -1489,7 +1825,12 @@ window.UZFB_OWN = true;
   }
   function initBase() {
     var now = Date.now(), d0 = jstDay(now), d7 = jstDay(now + 7 * 864e5);
-    var s = UZ.allDefaults();
+    var s = E.allDefaults();
+    if (KIND !== 'uzu') {
+      s['運営パスコード'] = PASS; s['開催日'] = d7; s['お知らせ'] = 'テスト用の大会です。架空の名前で試してください。';
+      if (KIND === 'michi') { s['エントリー開始'] = d0 + ' 00:00'; s['優先受付開始'] = d0 + ' 00:00'; s['エントリー締切'] = d7 + ' 08:30'; }
+      return { settings: s, entries: [], matches: [], _gen: {}, _seen: {} };
+    }
     s['回'] = '渦潮 テスト大会'; s['開催日'] = d7; s['指定枠'] = ''; s['優先権者'] = '';
     s['優先受付開始'] = d0 + ' 00:00'; s['エントリー開始'] = d0 + ' 00:00'; s['四国外枠開放日'] = jstDay(now + 3 * 864e5) + ' 00:00'; s['エントリー締切'] = d7 + ' 08:30';
     s['OBI連携'] = ''; s['運営パスコード'] = PASS; s['オープンチャットURL'] = ''; s['お知らせ'] = 'テスト用の大会です。架空の名前で試してください。';
@@ -1523,10 +1864,10 @@ window.UZFB_OWN = true;
 "    }\n" +
 "    // 結果：いまの組み合わせ（選手と世代）と同じ試合にだけ。文書の名前は「試合ID~世代」。一度作ったら変えられない\n" +
 "    function score(n) { return n is int && n >= 0 && n <= 50; }\n" +
-"    function pair(p) { return p is map && p.keys().hasOnly(['a','b']) && score(p.a) && score(p.b); }\n" +
+"    function pair(p) { return p is map && p.keys().hasAll(['a','b']) && p.keys().hasOnly(['a','b','f']) && score(p.a) && score(p.b) && (!('f' in p) || (p.f is int && p.f >= 0 && p.f <= 2)); }\n" +
 "    function setsOk(s) {\n" +
-"      return s is list && s.size() >= 1 && s.size() <= 3 && pair(s[0])\n" +
-"        && (s.size() < 2 || pair(s[1])) && (s.size() < 3 || pair(s[2]));\n" +
+"      return s is list && s.size() >= 1 && s.size() <= 5 && pair(s[0])\n" +
+"        && (s.size() < 2 || pair(s[1])) && (s.size() < 3 || pair(s[2])) && (s.size() < 4 || pair(s[3])) && (s.size() < 5 || pair(s[4]));\n" +
 "    }\n" +
 "    function resOk(box, id, d) {\n" +
 "      let m = raw(box).m;\n" +
@@ -1562,7 +1903,8 @@ window.UZFB_OWN = true;
 "    }\n" +
 "    match /uz/{box}/reqp/{id} {\n" +
 "      allow read, delete: if staff();\n" +
-"      allow create: if request.resource.data.keys().hasOnly(['oc']) && request.resource.data.oc is string && request.resource.data.oc.size() <= 30\n" +
+"      allow create: if request.resource.data.keys().hasOnly(['oc', 'msg']) && request.resource.data.oc is string && request.resource.data.oc.size() <= 30\n" +
+"        && (!('msg' in request.resource.data) || (request.resource.data.msg is string && request.resource.data.msg.size() <= 600))\n" +
 "        && !exists(/databases/$(database)/documents/uz/$(box)/req/$(id))\n" +
 "        && existsAfter(/databases/$(database)/documents/uz/$(box)/req/$(id));\n" +
 "    }\n" +
@@ -1580,7 +1922,8 @@ window.UZFB_OWN = true;
      判定は上のルールと同じ。U.net = 'off' で電波なし、'slow' で返事が25秒来ない */
   function fakeDriver() {
     // 文書ごとに別のキーに保存する（別のタブが同時に別の文書を書いても消し合わない）
-    var K = 'uzfake_' + BOX + '|', ws = [];
+    // 練習のデータは置き場所をまたいで1つの場所に置く（文書の名前に置き場所が入っている。渦ノ極から渦ノ道・渦潮を読めるように）
+    var K = 'uzfake_test|', ws = [];
     var dbGet = function () { var d = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(K) === 0) { try { d[k.slice(K.length)] = JSON.parse(localStorage.getItem(k)); } catch (e) {} } } return d; };
     var dbPutDocs = function (d, paths) { paths.forEach(function (p) { localStorage.setItem(K + p, JSON.stringify(d[p])); }); setTimeout(fire, 0); };
     var fire = function () { var d = dbGet(); ws.forEach(function (w) { w(d); }); };
@@ -1605,17 +1948,17 @@ window.UZFB_OWN = true;
           && PREFS.indexOf(data.pref) >= 0 && typeof data.nk === 'string' && data.nk.length <= 40 && typeof data.early === 'boolean'
           && data.at === now && !g.started && now < g.close && (now >= g.open || (data.early && now >= g.prio && g.pn.indexOf(data.nk) >= 0));
       }
-      if (path.indexOf(P.reqp + '/') === 0) return Object.keys(data).join() === 'oc' && typeof data.oc === 'string' && data.oc.length <= 30;
+      if (path.indexOf(P.reqp + '/') === 0) return Object.keys(data).every(function (k) { return k === 'oc' || k === 'msg'; }) && typeof data.oc === 'string' && data.oc.length <= 30 && (data.msg == null || (typeof data.msg === 'string' && data.msg.length <= 600));
       if (path.indexOf(P.res + '/') === 0) {
         if (!raw) return false;
         var m = raw.m[data.mid], validPair = function (p) {
-          return p && Object.keys(p).sort().join() === 'a,b' && [p.a,p.b].every(function (v) { return Number.isInteger(v) && v >= 0 && v <= 50; });
+          return p && /^a,b(,f)?$/.test(Object.keys(p).sort().join()) && [p.a,p.b].every(function (v) { return Number.isInteger(v) && v >= 0 && v <= 50; }) && (p.f == null || (Number.isInteger(p.f) && p.f >= 0 && p.f <= 2));
         };
         return Object.keys(data).every(function (k) { return ['mid','g','nonce','p1','p2','sets','mo','to','by','at'].includes(k); })
           && !!m && typeof data.mid === 'string' && Number.isInteger(data.g) && data.g === m.g
           && typeof data.nonce === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(data.nonce) && id === data.mid + '~' + data.g + '~' + data.nonce
           && [data.p1,data.p2].every(function (v) { return typeof v === 'string' && v.length > 0; }) && data.p1 === m.p1 && data.p2 === m.p2
-          && Array.isArray(data.sets) && data.sets.length >= 1 && data.sets.length <= 3 && data.sets.every(validPair) && data.at === now
+          && Array.isArray(data.sets) && data.sets.length >= 1 && data.sets.length <= 5 && data.sets.every(validPair) && data.at === now
           && (!('mo' in data) || (typeof data.mo === 'string' && data.mo.length <= 40)) && (!('to' in data) || typeof data.to === 'boolean')
           && (!('by' in data) || (typeof data.by === 'string' && data.by.length <= 20));
       }
@@ -1680,7 +2023,7 @@ window.UZFB_OWN = true;
         onChange: function (cb) { setTimeout(function () { cb(me()); }, 0); }
       },
       rulesOk: function () { return Promise.resolve(isStaff() ? 'ok' : 'denied'); },
-      wipe: function () { Object.keys(dbGet()).forEach(function (p) { localStorage.removeItem(K + p); }); fire(); }
+      wipe: function () { Object.keys(dbGet()).forEach(function (p) { if (p === 'uz/' + BOX || p.indexOf('uz/' + BOX + '/') === 0) localStorage.removeItem(K + p); }); fire(); }
     };
   }
 
@@ -1848,7 +2191,7 @@ window.UZFB_OWN = true;
     return build(base, C.req, C.reqp, C.res, staffOn);
   }
   function stateOf(b) {
-    var s = UZ.api(b.store, 'state', staffOn ? { admin: PASS } : {}, new Date(), null, 'all');
+    var s = E.api(b.store, 'state', staffOn ? { admin: PASS } : {}, new Date(), null, 'all');
     s.fb = { box: BOX, fake: FAKE, gen: b.info.gen, ready: staffOn ? !!C.main : !!C.raw, badReq: b.info.badReq, badRes: b.info.badRes };
     return clone(s);
   }
@@ -1877,7 +2220,7 @@ window.UZFB_OWN = true;
   // 運営：最新の申込・結果を読み直し、トランザクションの中で core.js の操作をして、全部の中身と公開用をまとめて書く
   // 組み合わせを作る・消す操作は、最新の申込・結果をサーバーから読み直してから（届いたばかりの結果を古い世代にしない）。
   // それ以外（受付・設定・結果の入力など）は、手元でリアルタイムに受け取っている申込・結果をそのまま使う（読み込みが減って速い）
-  var FRESH = ['drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'clearResult', 'reset', 'reassignCourts', '__init'];
+  var FRESH = ['drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'clearResult', 'reset', 'reassignCourts', '__init', 'draw', 'clearDraw', 'makeKO', 'undoKO'];
   function cachedLists() {
     var reqp = []; for (var k in C.reqp) reqp.push({ id: k, data: C.reqp[k] });
     var strip = function (a) { return a.map(function (x) { var d = clone(x); delete d.id; return { id: x.id, data: d }; }); };
@@ -1887,7 +2230,7 @@ window.UZFB_OWN = true;
   function optimistic(action, payload) {
     try {
       var b = current(), p2 = clone(payload); p2.admin = PASS;
-      UZ.api(b.store, action, p2, new Date(), Math.random, 'all');
+      E.api(b.store, action, p2, new Date(), Math.random, 'all');
       if (U.onState) U.onState(stateOf(b));
     } catch (e) {}
   }
@@ -1908,7 +2251,7 @@ window.UZFB_OWN = true;
         var before = store.get('matches'), data = { ok: true };
         if (action !== '__init' && action !== '__sync') {
           payload.admin = PASS;
-          try { data = UZ.api(store, action, payload, new Date(), Math.random, 'all'); }
+          try { data = E.api(store, action, payload, new Date(), Math.random, 'all'); }
           catch (e) { throw e; }
         }
         bumpGen(before, store.get('matches'), gen);
@@ -1940,13 +2283,13 @@ window.UZFB_OWN = true;
   function doEntry(p) {
     var cur = current(), now = new Date();
     var id = rid('E');
-    try { UZ.api(UZ.memoryStore(clone(cur.store.dump())), 'entry', { name: p.name, pref: p.pref, oc: p.oc, hp: p.hp, _id: id }, now, null, 'all'); }
+    try { E.api(E.memoryStore(clone(cur.store.dump())), 'entry', { name: p.name, pref: p.pref, oc: p.oc || (KIND === 'michi' ? '-' : ''), msg: p.msg, hp: p.hp, _id: id }, now, null, 'all'); }
     catch (e) { return { ok: false, error: e.userMessage || e.message }; }
     var g = C.raw ? C.raw.gate : null, early = !!(g && now.getTime() < g.open);
     var name = String(p.name || '').trim(), pref = String(p.pref || '').trim(), oc = String(p.oc || '').trim().slice(0, 30);
     return D.createMany([
       { path: P.req + '/' + id, data: { name: name, pref: pref, at: D.TS, early: early, nk: norm(name).slice(0, 40) } },
-      { path: P.reqp + '/' + id, data: { oc: oc } }
+      { path: P.reqp + '/' + id, data: KIND === 'michi' ? { oc: oc, msg: String(p.msg || '').trim().slice(0, 500) } : { oc: oc } }
     ]).then(function () {
       return D.list(P.req);
     }, function (e) {
@@ -1968,12 +2311,12 @@ window.UZFB_OWN = true;
     var cur = current(), mid = p.matchId, gen = p.g, nonce = rid('R');
     if (gen !== (cur.info.gen[mid] || 0)) throw new Error(staleResult);
     var check = function (b) {
-      return UZ.api(UZ.memoryStore(clone(b.store.dump())), 'result', p, new Date(), null, 'all');
+      return E.api(E.memoryStore(clone(b.store.dump())), 'result', p, new Date(), null, 'all');
     };
     var local = check(cur), pairs = typeof p.sets === 'string' ? JSON.parse(p.sets) : p.sets;
     var key = mid + '~' + gen, id = key + '~' + nonce;
     if (!local.dup) {
-      var doc = { mid: mid, g: gen, nonce: nonce, p1: p.p1, p2: p.p2, sets: pairs.map(function (v) { return { a: v[0], b: v[1] }; }),
+      var doc = { mid: mid, g: gen, nonce: nonce, p1: p.p1, p2: p.p2, sets: pairs.map(function (v) { var o = { a: +v[0], b: +v[1] }; if (+v[2]) o.f = +v[2]; return o; }),
         mo: p.mo || '', to: !!p.timeout, by: String(p.by || '').slice(0,20), at: D.TS };
       try {
         await D.createMany([{ path: P.res + '/' + id, data: doc }, { path: P.main + '/resultHead/' + key, data: { id: id } }]);
@@ -2002,6 +2345,19 @@ window.UZFB_OWN = true;
 
   /* ---------- ログイン（運営） ---------- */
   U.isStaff = function () { return staffOn; };
+  // 運営：ほかの大会（渦潮・渦ノ道）の中身を読んで、計算した状態を返す（年間記録や通過者の取り込みに使う）
+  U.peek = function (box) {
+    if (!staffOn) return Promise.reject(new Error('運営のアカウントでログインしてください'));
+    if (!/^[a-z0-9-]{1,20}$/.test(box || '')) return Promise.reject(new Error('置き場所の名前がおかしいです'));
+    var k = /^michi/.test(box) ? 'michi' : /^kiwami/.test(box) ? 'kiwami' : 'uzu', root = 'uz/' + box;
+    var conv = function (a) { return a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); };
+    return Promise.all([D.get(root), D.list(root + '/req'), D.list(root + '/reqp'), D.list(root + '/res')]).then(function (a) {
+      if (!a[0].exists) throw new Error('「' + box + '」に大会の中身がありません');
+      var rp = {}; a[2].forEach(function (x) { rp[x.id] = x.data; });
+      var b = build(JSON.parse(a[0].data.data), conv(a[1]), rp, conv(a[3]), true, engine(k));
+      return clone(engine(k).api(b.store, 'state', { admin: PASS }, new Date(), null, 'all'));
+    });
+  };
   var loginBox = null, loginOk = null, loginMsg = '';
   function checkStaff(u) {
     user = u;
@@ -2199,7 +2555,7 @@ window.UZFB_OWN = true;
    大会の処理は core.js（UZ）、保存先との受け渡しは fb.js（UZFB）。ここは画面だけ */
 (function () {
   'use strict';
-  var FB = window.UZFB, ADMIN = FB.view === 'admin';
+  var FB = window.UZFB, ADMIN = FB.view === 'admin', X = FB.kind !== 'uzu';
   var S = null, tab = '', me = '', admin = false, sheetOpen = false, busy = 0;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -2256,9 +2612,10 @@ window.UZFB_OWN = true;
   function fmtDT(ms, withTime) { if (ms == null) return ''; var d = new Date(ms + 9 * 3600e3); return (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日（' + WD[d.getUTCDay()] + '）' + (withTime ? ' ' + d.getUTCHours() + ':' + ('0' + d.getUTCMinutes()).slice(-2) : ''); }
   function nameOf(id) { if (id === 'BYE') return '不戦勝'; var e = S && S.entries.filter(function (x) { return x.id === id; })[0]; return e ? e.name : ''; }
   function isBye(m) { return m.p1 === 'BYE' || m.p2 === 'BYE'; }
-  function setsOf(m) { try { var a = JSON.parse(m.sets || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function setWins(m) { var w = [0, 0]; setsOf(m).forEach(function (x) { if (x[0] >= 50 && x[1] < 50) w[0]++; else if (x[1] >= 50 && x[0] < 50) w[1]++; }); return w; }
+  function setsOf(m) { if (Array.isArray(m.sets)) return m.sets; try { var a = JSON.parse(m.sets || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function setWins(m) { if (m.sw) return m.sw; var w = [0, 0]; setsOf(m).forEach(function (x) { if (x[0] >= 50 && x[1] < 50) w[0]++; else if (x[1] >= 50 && x[0] < 50) w[1]++; }); return w; }
   function stageName(m) {
+    if (X) return m.stage === '予選' ? '予選 ' + m.group + '組' : m.stage;
     if (m.stage === '予選') return '予選 ' + m.group + '組';
     if (m.stage === '本戦') return '本戦 ' + m.round + '試合目';
     if (m.stage === '3位決定') return '3位決定戦';
@@ -2296,6 +2653,11 @@ window.UZFB_OWN = true;
   FB.onChange = function () { if (busy) return; if (sheetOpen && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; load(); };
 
   function tabsFor() {
+    if (X) {
+      if (ADMIN) return admin ? [['prog', '進行', 'flag'], ['recv', FB.kind === 'michi' ? '申込' : '出場者', 'check'], ['match', '試合', 'grid'], ['set', '設定', 'gear']] : [];
+      if (isDay()) return [['me', '自分', 'me'], ['match', '試合', 'grid'], ['rank', '順位', 'bars']];
+      return FB.kind === 'michi' ? [['entry', '申込', 'pen'], ['list', '申込者', 'users']] : [['list', '出場者', 'users']];
+    }
     if (ADMIN) return admin ? [['prog', '進行', 'flag'], ['recv', '受付', 'check'], ['match', '試合', 'grid'], ['set', '設定', 'gear']] : [];
     return isDay() ? [['me', '自分', 'me'], ['match', '試合', 'grid'], ['rank', '順位', 'bars'], ['rec', '記録', 'trophy']]
       : [['entry', '申込', 'pen'], ['list', '参加者', 'users'], ['rec', '記録', 'trophy']];
@@ -2314,7 +2676,8 @@ window.UZFB_OWN = true;
     if (sheetOpen && $('main').contains(document.activeElement)) { /* 入力中は描き直さない */ }
     var m = $('main');
     if (m.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { netShow(); return; }
-    var V = { entry: vEntry, list: vList, rec: vRec, me: vMe, match: vMatch, rank: vRank, prog: vProg, recv: vRecv, set: vSet };
+    var V = X ? { entry: xEntry, list: xList, me: vMe, match: vMatch, rank: xRank, prog: xProg, recv: xRecv, set: xSet }
+      : { entry: vEntry, list: vList, rec: vRec, me: vMe, match: vMatch, rank: vRank, prog: vProg, recv: vRecv, set: vSet };
     var news = st['お知らせ'] ? '<div class="news">' + esc(st['お知らせ']) + '</div>' : '';
     if (ADMIN && !admin) { m.innerHTML = ''; FB.renderLogin(m, function () { load(); }); }
     else if (!FB.loaded()) {
@@ -2429,7 +2792,7 @@ window.UZFB_OWN = true;
       h += '<h2>あなたはどなたですか</h2><p class="lead">名前を選ぶと、自分の試合とコートがすぐ分かります（この端末に覚えます）。</p><div class="list">'
         + players().map(function (p) { return '<div class="row tap" data-pick="' + p.id + '"><span class="nm">' + esc(p.name) + '<small>' + esc(p.pref) + '</small></span>' + ic('me') + '</div>'; }).join('') + '</div>';
       after(function (m) { Array.prototype.forEach.call(m.querySelectorAll('[data-pick]'), function (r) { r.onclick = function () { ls(KEY + 'me', r.dataset.pick); render(); }; }); });
-      return h + timeCard();
+      return h + (X ? '' : timeCard());
     }
     var ms = S.matches.filter(function (m) { return m.p1 === id || m.p2 === id; });
     var next = ms.filter(function (m) { return !m.winner && m.p1 && m.p2 && !isBye(m); })[0];
@@ -2441,7 +2804,7 @@ window.UZFB_OWN = true;
       var waiting = ms.some(function (m) { return !m.winner; });
       h += '<div class="hero off"><div class="k">次の試合</div><div class="v">' + (waiting ? '組み合わせ待ち' : 'いまはありません') + '</div><p class="small muted" style="margin:4px 0 0">次の組み合わせが出ると、ここに出ます。</p></div>';
     }
-    h += timeCard();
+    h += X ? '' : timeCard();
     h += '<h3>' + esc(e.name) + ' の試合</h3><div class="list">' + ms.map(mrow).join('') + '</div>';
     h += '<p class="small"><button class="btn ghost sm" type="button" id="unMe">ほかの人を選ぶ</button></p>';
     after(function (m) { bindRows(m); var u = $('unMe'); if (u) u.onclick = function () { ls(KEY + 'me', null); render(); }; });
@@ -2449,8 +2812,9 @@ window.UZFB_OWN = true;
   }
   function mrow(m) {
     var id = myId(), w = setWins(m), pre = m.stage === '予選' || m.stage === '関門', done = !!m.winner, bye = isBye(m);
-    var cls = function (pid) { return (m.winner === pid ? 'w' : '') + (pid === id ? ' me' : ''); };
-    var sc = bye ? '<small>不戦勝</small>' : done ? (pre ? setsOf(m).map(function (x) { return x[0] + '-' + x[1]; }).join(' ') : w[0] + '-' + w[1]) + '<small>' + (m.by ? esc(m.by) + ' ' : '') + hm2(m.ts) + '</small>' : queued(m.id) ? '<small style="color:var(--wait);font-weight:700">未送信</small>' : '<small>' + (m.p1 && m.p2 ? '入力' : '待ち') + '</small>';
+    var wn = X && m.winner === 'done' ? (w[0] > w[1] ? m.p1 : w[1] > w[0] ? m.p2 : '') : m.winner;
+    var cls = function (pid) { return (wn && wn === pid ? 'w' : '') + (pid === id ? ' me' : ''); };
+    var sc = bye ? '<small>不戦勝</small>' : done ? (pre ? setsOf(m).map(function (x) { return x[0] + '-' + x[1] + (x[2] ? '×' : ''); }).join(' ') : w[0] + '-' + w[1]) + '<small>' + (m.by ? esc(m.by) + ' ' : '') + hm2(m.ts) + '</small>' : queued(m.id) ? '<small style="color:var(--wait);font-weight:700">未送信</small>' : '<small>' + (m.p1 && m.p2 ? '入力' : '待ち') + '</small>';
     var ct = String(m.court || '').match(/^(\d+)(.*)$/);
     return '<div class="mrow' + (done ? ' done' : '') + (m.p1 === id || m.p2 === id ? ' mine' : '') + '" data-in="' + esc(m.id) + '"><span class="ct">' + (ct ? ct[1] + (ct[2] ? '<small>' + esc(ct[2]) + '</small>' : '') : '<small>-</small>') + '</span>'
       + '<span class="vs"><span class="' + cls(m.p1) + '">' + esc(nameOf(m.p1) || '（未定）') + '</span><span class="' + cls(m.p2) + '">' + esc(nameOf(m.p2) || '（未定）') + '</span></span><span class="sc">' + sc + '</span></div>';
@@ -2459,16 +2823,16 @@ window.UZFB_OWN = true;
   var stageSel = '';
   function stageKeys() {
     var ks = [];
-    S.matches.forEach(function (m) { var k = m.stage === '本戦' ? '本戦' + m.round : m.stage === '3位決定' ? '決勝' : m.stage; if (ks.indexOf(k) < 0) ks.push(k); });
+    S.matches.forEach(function (m) { var k = X ? (m.stage === '予選' ? '予選' : '決勝T') : m.stage === '本戦' ? '本戦' + m.round : m.stage === '3位決定' ? '決勝' : m.stage; if (ks.indexOf(k) < 0) ks.push(k); });
     return ks;
   }
-  function stageKeyOf(m) { return m.stage === '本戦' ? '本戦' + m.round : m.stage === '3位決定' ? '決勝' : m.stage; }
+  function stageKeyOf(m) { if (X) return m.stage === '予選' ? '予選' : '決勝T'; return m.stage === '本戦' ? '本戦' + m.round : m.stage === '3位決定' ? '決勝' : m.stage; }
   function vMatch() {
     var ks = stageKeys(), h = (ADMIN ? '' : pendingCard());
     if (!ks.length) return h + '<h2>試合</h2><div class="card muted">組み合わせが出ると、ここに出ます。</div>';
     var cur = ks.filter(function (k) { return S.matches.some(function (m) { return stageKeyOf(m) === k && !m.winner && m.p1 && m.p2 && !isBye(m); }); })[0] || ks[ks.length - 1];
     if (ks.indexOf(stageSel) < 0) stageSel = cur;
-    var lab = function (k) { return /^本戦\d+$/.test(k) ? '本戦' + k.slice(2) : k === '決勝' ? '決勝T' : k === '関門' ? '関門' : k; };
+    var lab = function (k) { return k === '決勝T' ? '決勝T' : /^本戦\d+$/.test(k) ? '本戦' + k.slice(2) : k === '決勝' ? '決勝T' : k === '関門' ? '関門' : k; };
     h += '<div class="chips">' + ks.map(function (k) { return '<button type="button" data-st="' + k + '" aria-pressed="' + (k === stageSel) + '">' + lab(k) + (k === cur ? ' ●' : '') + '</button>'; }).join('') + '</div>';
     var ms = S.matches.filter(function (m) { return stageKeyOf(m) === stageSel; });
     var left = ms.filter(function (m) { return !m.winner && !isBye(m) && m.p1 && m.p2; }).length;
@@ -2551,7 +2915,7 @@ window.UZFB_OWN = true;
   function qDrop(id) { jset(QK, queue().filter(function (q) { return q.matchId !== id; })); }
   function sendingAny() { return Object.keys(sending).length > 0; }
   function vsName(id) { var m = S && S.matches.filter(function (x) { return x.id === id; })[0]; return m ? nameOf(m.p1) + ' 対 ' + nameOf(m.p2) : id; }
-  function setsTxt(j) { var a = []; try { a = JSON.parse(j); } catch (e) {} return a.map(function (x) { return x[0] + '－' + x[1]; }).join('　'); }
+  function setsTxt(j) { var a = []; try { a = JSON.parse(j); } catch (e) {} return a.map(function (x) { return x[0] + '－' + x[1] + (x[2] ? '（' + (x[2] == 1 ? '左' : '右') + '失格）' : ''); }).join('　'); }
   function sendOnce(p) {
     return new Promise(function (res, rej) {
       var fin = false, net = function (msg) { var x = new Error(msg); x.net = true; return x; };
@@ -2610,6 +2974,7 @@ window.UZFB_OWN = true;
   }
 
   function openInput(id) {
+    if (X) return openInputX(id);
     var m = S.matches.filter(function (x) { return x.id === id; })[0]; if (!m || isBye(m)) return;
     if (!m.p1 || !m.p2) { toast('まだ組み合わせが決まっていません'); return; }
     var inputGen = S.fb.gen[id] || 0;
@@ -2912,6 +3277,273 @@ window.UZFB_OWN = true;
       act('addSeason', { event: ev, rows: rows, setPrio: $('mSetPrio').checked }, '保存しました');
     };
   }
+
+  /* ====================== 渦ノ道・渦ノ極 ====================== */
+  var KN = FB.kind === 'michi' ? '渦ノ道' : '渦ノ極';
+  function eById(id) { return S.entries.filter(function (e) { return e.id === id; })[0] || {}; }
+  function selTag(e) { return e.cancel ? '<span class="tag bad">取消</span>' : e.sel === '出場' ? '<span class="tag ok">出場</span>' : e.sel === '落選' ? '<span class="tag">落選</span>' : '<span class="tag wait">選考中</span>'; }
+  function srcTag(e) { return e.src === '渦ノ道' ? '<span class="tag">渦ノ道</span>' : e.src === '補欠' ? '<span class="tag wait">繰り上げ</span>' : ''; }
+  function planText(n) {
+    var p = UZX.groupPlan(n, FB.kind);
+    if (FB.kind === 'kiwami') return n + '人 → ' + p.groups + '組の総当たり → 決勝トーナメント8人';
+    if (!p.groups) return n + '人 → 試合なしで全員通過';
+    return n + '人 → ' + (p.groups === 1 ? '全員で総当たり、上位' + p.pass + '人' : p.groups + '組の総当たり、各組上位' + p.pass + '人') + 'が通過';
+  }
+  // ---- 参加者：申込（渦ノ道）
+  var xd = { name: '', pref: '', msg: '' };
+  function xEntry() {
+    var ph = entryPhase(), c = S.counts, mine = myEntry(), h = '';
+    if (mine) h += '<div class="hero ' + (mine.sel === '出場' ? 'ok' : 'wait') + '"><div class="k">あなたの申込</div><div class="v">' + esc(mine.name) + '</div><div>' + selTag(mine) + '</div>' + (mine.sel === '申込' ? '<p class="small muted" style="margin:6px 0 0">出場者は、運営がお気持ちを読んで決めます（申込が' + c.cap + '人を超えたとき）。</p>' : '') + '</div>';
+    var big = ph.k === 'open' || ph.k === 'prio' ? '受付中' : ph.k === 'before' ? 'まだ受付前' : '受付は終わりました';
+    h += '<div class="hero ' + (ph.k === 'open' || ph.k === 'prio' ? '' : 'off') + '"><div class="k">渦ノ道 エントリー</div><div class="v">' + big + '</div>'
+      + (ph.k === 'before' ? '<p class="small muted" style="margin:4px 0 0">受付 ' + fmtDT(jst(S.settings['エントリー開始']), 1) + '〜</p>' : '')
+      + ((ph.k === 'open' || ph.k === 'prio') && ph.close ? '<p class="small muted" style="margin:4px 0 0">締切 ' + fmtDT(ph.close, 1) + '</p>' : '') + '</div>';
+    h += '<div class="stats"><div class="stat"><b>' + c.apply + '</b><span>申込</span></div><div class="stat"><b>' + c.sel + '<small style="font-size:13px">/' + c.cap + '</small></b><span>出場</span></div><div class="stat"><b>6</b><span>渦ノ極への枠</span></div></div>';
+    if (ph.k === 'open' || ph.k === 'prio') {
+      h += '<div class="card"><h3 style="margin-top:0">申し込む</h3><p class="small muted" style="margin:0 0 10px">申し込めるのは、今年の渦潮に出た人で、渦ノ極に決まっていない人です。</p><form id="xF" autocomplete="off">'
+        + '<label class="f">モルックネーム <small>渦潮に出たときの名前</small><input type="text" id="xN" maxlength="20" value="' + esc(xd.name) + '"></label>'
+        + '<div class="f" style="font-weight:700;margin:0 0 12px">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-xp="' + p + '" aria-pressed="' + (p === xd.pref) + '">' + p + '</button>'; }).join('') + '</div></div>'
+        + '<label class="f">お気持ち <small>運営だけが読みます（500文字まで）</small><textarea id="xM" maxlength="500" rows="5" placeholder="渦ノ極への思いを自由に（例：渦ノ極に出たい理由、初代極渦王になったら）">' + esc(xd.msg) + '</textarea></label>'
+        + '<input type="text" id="xH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">'
+        + '<p class="errmsg" id="xE"></p><button class="btn wide" type="submit" id="xS">' + ic('send') + '申し込む</button></form></div>';
+    }
+    after(function (p) {
+      var f = $('xF'); if (!f) return;
+      Array.prototype.forEach.call(f.querySelectorAll('[data-xp]'), function (b) { b.onclick = function () { xd.pref = b.dataset.xp; Array.prototype.forEach.call(f.querySelectorAll('[data-xp]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
+      $('xN').oninput = function () { xd.name = this.value; }; $('xM').oninput = function () { xd.msg = this.value; };
+      f.onsubmit = function (ev) {
+        ev.preventDefault(); var e = $('xE'); e.textContent = '';
+        if (!xd.name.trim()) { e.textContent = 'モルックネームを入れてください'; return; }
+        if (!xd.pref) { e.textContent = '居住地を選んでください'; return; }
+        if (!xd.msg.trim()) { e.textContent = 'お気持ちを書いてください'; return; }
+        var b = $('xS'); b.disabled = true; b.textContent = '送信しています…'; busy++;
+        call('entry', { name: xd.name.trim(), pref: xd.pref, msg: xd.msg, oc: '-', hp: $('xH').value }).then(function (r) {
+          busy--; ls(KEY + 'me', r.entry.id); xd = { name: '', pref: '', msg: '' };
+          openSheet('<div class="sent ok"><div class="bigt">✓ 受け付けました</div><p style="margin:6px 0 0;font-size:20px;font-weight:900">' + esc(r.entry.name) + '</p></div><p>出場者は、申込が' + S.counts.cap + '人を超えたときに、運営がお気持ちを読んで決めます。決まったら、この画面の「申込者」に出ます。</p><div class="btns"><button class="btn" data-close>閉じる</button></div>');
+          load();
+        }, function (er) { busy--; var bb = $('xS'); if (bb) { bb.disabled = false; bb.innerHTML = ic('send') + '申し込む'; } var ee = $('xE'); if (ee) ee.textContent = er.net ? '届きませんでした。電波の良い場所で、もう一度押してください（申込は入っていません）' : er.message; });
+      };
+    });
+    return h;
+  }
+  function xList() {
+    var es = S.entries.filter(function (e) { return !e.cancel && e.sel !== '落選'; }).sort(function (a, b) { return (a.sel === '出場' ? 0 : 1) - (b.sel === '出場' ? 0 : 1) || a.name.localeCompare(b.name, 'ja'); }), mine = myId();
+    return '<h2>' + (FB.kind === 'michi' ? '申込者' : '出場者') + ' <span class="muted small">' + es.length + '名</span></h2><div class="list">'
+      + (es.map(function (e) { return '<div class="row' + (e.id === mine ? ' me' : '') + '"><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span>' + (FB.kind === 'michi' ? selTag(e) : srcTag(e)) + '</div>'; }).join('') || '<div class="row muted">まだいません</div>') + '</div>';
+  }
+  // ---- 順位（予選の組・通過・決勝T）
+  function xRank() {
+    var id = myId(), h = '<h2>順位</h2>', pass = {}, sub = {};
+    (S.pass || []).forEach(function (x) { pass[x] = 1; }); (S.subs || []).forEach(function (x, i) { sub[x] = i + 1; });
+    if (S.champion) h += '<div class="hero ok"><div class="k">極渦王</div><div class="v">' + esc(eById(S.champion).name) + '</div></div>';
+    if (FB.kind === 'michi' && S.phase === '終了') h += '<div class="hero ok"><div class="k">渦ノ極へ</div><div class="v" style="font-size:20px">' + S.pass.map(function (x) { return esc(eById(x).name); }).join('・') + '</div>' + (S.subs.length ? '<p class="small" style="margin:6px 0 0">補欠：' + S.subs.map(function (x, i) { return (i + 1) + '. ' + esc(eById(x).name); }).join('　') + '</p>' : '') + '</div>';
+    var ko = S.matches.filter(function (m) { return m.stage !== '予選'; });
+    if (ko.length) { h += '<h3>決勝トーナメント</h3>'; ['決勝', '3位決定戦', '準決勝', '準々決勝'].forEach(function (sn) { var ms = ko.filter(function (m) { return m.stage === sn; }); if (ms.length) h += '<p class="small muted" style="margin:8px 0 4px">' + sn + '（' + (sn === '決勝' ? '3' : '2') + 'セット先取）</p><div class="list">' + ms.map(mrow).join('') + '</div>'; }); }
+    var gk = Object.keys(S.groups || {});
+    if (!gk.length) return h + (S.phase === 'エントリー' ? '<div class="card muted">組分けのあとに出ます。</div>' : '');
+    h += '<p class="small muted" style="margin:6px 0">勝ったセット数 ＞ 総得点。並んだらモルックアウト。</p>';
+    gk.forEach(function (g) {
+      h += '<div class="list tw"><table><tr><th class="l">' + esc(g) + '組</th><th>勝セット</th><th>得点</th><th class="l"></th></tr>' + S.groups[g].rows.map(function (r) {
+        var t = pass[r.id] ? '<span class="tag ok">' + (FB.kind === 'michi' ? '通過' : '決勝T') + '</span>' : sub[r.id] ? '<span class="tag wait">補欠' + sub[r.id] + '</span>' : '';
+        return '<tr' + (r.id === id ? ' class="me"' : '') + '><td class="l">' + esc(r.name) + (r.tie ? ' <span class="tag wait">同点</span>' : '') + '</td><td>' + r.setW + '</td><td>' + r.pts + '</td><td class="l">' + t + '</td></tr>';
+      }).join('') + '</table></div>';
+    });
+    return h;
+  }
+  // ---- 結果の入力（13点・50点、失格のセット）
+  function openInputX(id) {
+    var m = S.matches.filter(function (x) { return x.id === id; })[0]; if (!m) return;
+    if (!m.p1 || !m.p2) { toast('まだ組み合わせが決まっていません'); return; }
+    if (!admin && queued(id)) { var q = queued(id); openSheet('<div class="sent wait"><div class="bigt">まだ届いていません</div><p>' + esc(vsName(id)) + '<br><b>' + esc(setsTxt(q.sets)) + '</b></p><p class="small">電波のある場所でこのページを開いていると、自動で送ります。</p></div><div class="btns"><button class="btn ghost" data-close>閉じる</button><button class="btn" id="qNow2">' + ic('send') + '今すぐ送る</button></div>'); $('qNow2').onclick = function () { closeSheet(); flushQueue(true); }; return; }
+    if (!admin && m.sets) { toast('この試合は入力済みです。まちがいは本部（運営）へ'); return; }
+    var inputGen = (S.fb && S.fb.gen[id]) || 0, F = m.fmt, t = F.target, old = setsOf(m), n = F.n, p1 = nameOf(m.p1), p2 = nameOf(m.p2);
+    var h = '<h3>' + esc(stageName(m)) + ' の結果</h3><p class="small muted" style="margin:0">' + t + '点ゲーム・' + (F.mode === 'both' ? '表・裏の2セットとも入れます。' : F.win + 'セット先取。勝負がついたら残りは空欄。') + '失格で終わったセットは「失格」で負けた人を選びます。</p>'
+      + '<div class="setgrid"><span></span><span class="h">' + esc(p1) + '</span><span class="h">' + esc(p2) + '</span>';
+    for (var i = 0; i < n; i++) {
+      var v = old[i] || ['', '', 0];
+      h += '<span class="lb">' + (F.mode === 'both' ? (i ? '裏' : '表') : (i + 1) + 'セット') + '</span>' + [0, 1].map(function (s) { return '<span class="sc2"><input type="number" inputmode="numeric" min="0" max="' + t + '" data-set="' + i + '" data-side="' + s + '" value="' + esc(v[s]) + '"><button type="button" data-top="' + i + '_' + s + '">' + t + '</button></span>'; }).join('')
+        + '<span></span><span class="small"><label class="ck" style="margin:0;font-weight:400"><input type="checkbox" data-f="' + i + '_1"' + (+v[2] === 1 ? ' checked' : '') + '>失格</label></span><span class="small"><label class="ck" style="margin:0;font-weight:400"><input type="checkbox" data-f="' + i + '_2"' + (+v[2] === 2 ? ' checked' : '') + '>失格</label></span>';
+    }
+    h += '</div><label class="f" style="margin-top:10px">入力した人 <small>（任意）</small><input type="text" id="iBy" maxlength="20" value="' + esc(admin ? '運営' : ls('uzBy')) + '"></label>'
+      + '<p class="errmsg" id="iErr"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="iSave">' + ic('send') + (m.sets ? '修正する' : '送信する') + '</button></div>'
+      + (admin && m.sets ? '<div class="btns"><button class="btn danger sm" id="iClear">この結果を消す（2回押し）</button></div>' : '');
+    openSheet(h);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-top]'), function (b) { b.onclick = function () { var q = b.dataset.top.split('_'); document.querySelector('[data-set="' + q[0] + '"][data-side="' + q[1] + '"]').value = t; }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-f]'), function (c) { c.onchange = function () { if (!c.checked) return; var q = c.dataset.f.split('_'), o = document.querySelector('[data-f="' + q[0] + '_' + (q[1] === '1' ? 2 : 1) + '"]'); if (o) o.checked = false; }; });
+    $('iSave').onclick = function () {
+      var out = [];
+      for (var i = 0; i < n; i++) {
+        var a = document.querySelector('[data-set="' + i + '"][data-side="0"]').value, b = document.querySelector('[data-set="' + i + '"][data-side="1"]').value;
+        var f = document.querySelector('[data-f="' + i + '_1"]').checked ? 1 : document.querySelector('[data-f="' + i + '_2"]').checked ? 2 : 0;
+        if (a === '' && b === '' && !f) continue;
+        if (a === '' || b === '') { $('iErr').textContent = (i + 1) + 'セット目の片方が空欄です'; return; }
+        out.push([+a, +b, f]);
+      }
+      if (!out.length) { $('iErr').textContent = '得点を入れてください'; return; }
+      var by = $('iBy').value.trim(); if (!admin && by) ls('uzBy', by);
+      var p = { matchId: m.id, g: inputGen, sets: JSON.stringify(out), by: by, p1: m.p1, p2: m.p2 };
+      if (admin) { $('iSave').disabled = true; act('adminResult', p, '保存しました').then(closeSheet, function (e) { var b = $('iSave'); if (b) { b.disabled = false; b.textContent = '保存する'; $('iErr').textContent = e.message; } }); return; }
+      sendPlayer(m, p);
+    };
+    armed($('iClear'), function () { act('clearResult', { matchId: m.id }, '消しました').then(closeSheet, function (e) { $('iErr').textContent = e.message; }); });
+  }
+  // ---- 運営：進行
+  function xProg() {
+    var st = S.settings, n = S.counts.checkin, pre = S.matches.filter(function (m) { return m.stage === '予選'; }), ko = S.matches.filter(function (m) { return m.stage !== '予選'; });
+    var preDone = S.drawn && !S.waiting, cur = !S.drawn ? 0 : !preDone ? 1 : FB.kind === 'michi' ? 3 : !ko.length ? 2 : !S.champion ? 2 : 3;
+    var names = FB.kind === 'michi' ? ['受付', '予選', '', '通過者'] : ['受付', '予選', '決勝T', '極渦王'];
+    var h = '<div class="steps">' + names.map(function (x, i) { return x ? '<span class="' + (i < cur ? 'past' : i === cur ? 'now' : '') + '">' + x + '</span>' : ''; }).join('') + '</div>';
+    var lefts = function (f) { return S.matches.filter(function (m) { return f(m) && !m.sets && m.p1 && m.p2; }); };
+    var wait = function (ms) { return ms.length ? '<div class="list">' + ms.slice(0, 6).map(mrow).join('') + '</div>' + (ms.length > 6 ? '<p class="small muted">ほか ' + (ms.length - 6) + '試合</p>' : '') : ''; };
+    if (cur === 0) h += '<div class="hero"><div class="k">いま</div><div class="v">受付 ' + n + '名</div><p class="small muted" style="margin:2px 0 8px">' + (n ? planText(n) : '受付すると、ここに人数と組分けの形が出ます。') + '</p><button class="btn wide big-act" id="xDraw"' + (n < 2 ? ' disabled' : '') + '>組分けをする（抽選）<small>受付済みの人で組を決めます</small></button></div>';
+    else if (cur === 1) { var lp = lefts(function (m) { return m.stage === '予選'; }); h += '<div class="hero"><div class="k">いま</div><div class="v">予選 のこり ' + lp.length + '試合</div>' + (!pre.some(function (m) { return m.sets; }) ? '<div class="btns"><button class="btn ghost sm" id="xUnDraw">組分けを消す（2回押し）</button></div>' : '') + '</div>' + wait(lp); }
+    else if (FB.kind === 'kiwami' && cur === 2) {
+      if (!ko.length) h += '<div class="hero"><div class="k">いま</div><div class="v">予選 終了</div>' + (S.ties.length ? '<p style="color:var(--bad);font-weight:700">同点で決まらないところがあります（' + esc(S.ties.join('・')) + '）。下でモルックアウトの順番を入れてください。</p>' : '') + '<button class="btn wide big-act" id="xKO"' + (S.ties.length ? ' disabled' : '') + '>決勝トーナメントを作る<small>8人。準々決勝で同じ組どうしは当たりません</small></button></div>';
+      else { var lk = lefts(function (m) { return m.stage !== '予選'; }); h += '<div class="hero"><div class="k">いま</div><div class="v">決勝トーナメント のこり ' + lk.length + '試合</div><div class="btns"><button class="btn ghost sm" id="xUnKO">決勝トーナメントを取り消す（2回押し）</button></div></div>' + wait(lk); }
+      h += '<div class="card"><div class="stepper"><span>3位決定戦</span><span class="seg" style="margin:0;flex:none"><button type="button" data-t3="する" aria-pressed="' + !!st['3位決定戦'] + '">する</button><button type="button" data-t3="" aria-pressed="' + !st['3位決定戦'] + '">しない</button></span></div></div>';
+    } else {
+      if (FB.kind === 'michi') h += '<div class="hero ok"><div class="k">おわり</div><div class="v">渦ノ極へ ' + S.pass.length + '名</div><p style="margin:4px 0 0">' + S.pass.map(function (x) { return esc(eById(x).name); }).join('・') + '</p>' + (S.subs.length ? '<p class="small" style="margin:6px 0 0">補欠：' + S.subs.slice(0, 4).map(function (x, i) { return (i + 1) + '. ' + esc(eById(x).name); }).join('　') + '</p>' : '') + (S.ties.length ? '<p style="color:var(--bad);font-weight:700">通過の境目で同点があります（' + esc(S.ties.join('・')) + '組）。モルックアウトの順番を入れてください。</p>' : '') + '</div>';
+      else h += '<div class="hero ok"><div class="k">極渦王</div><div class="v">' + esc(eById(S.champion).name) + '</div></div>';
+    }
+    // 同点の順番
+    var tieRows = []; Object.keys(S.groups || {}).forEach(function (g) { S.groups[g].rows.forEach(function (r) { if (r.tie) tieRows.push(r); }); });
+    if (tieRows.length && !S.waiting) h += '<h3>同点の順番</h3><div class="card"><p class="small muted">モルックアウトで勝った人ほど小さい数字を入れます。</p>' + tieRows.map(function (r) { return '<label class="f" style="display:flex;gap:10px;align-items:center"><span style="flex:1">' + esc(r.group) + '組 ' + r.rank + '位 ' + esc(r.name) + '</span><input type="number" style="width:90px;margin:0" data-tb="' + r.id + '" value="' + (r.tb === 999 ? '' : r.tb) + '"></label>'; }).join('') + '<button class="btn sm" id="xTb">同点の順番を保存</button></div>';
+    var minKey = FB.kind === 'michi' ? '1試合（分）' : '予選1試合（分）';
+    h += '<h3>コートと時間</h3><div class="card"><div class="list" style="margin:0 0 8px">'
+      + (FB.kind === 'michi' ? '<div class="row small"><span class="nm" style="white-space:normal">予選<small>13点ゲーム・表裏の2セット（超えたら0点、2回連続ミス・13点超え2回で負け）</small></span></div>'
+        : '<div class="row small"><span class="nm" style="white-space:normal">予選<small>50点・表裏の2セット</small></span></div><div class="row small"><span class="nm" style="white-space:normal">準々決勝・準決勝<small>50点・2セット先取</small></span></div><div class="row small"><span class="nm" style="white-space:normal">決勝<small>50点・3セット先取</small></span></div>')
+      + '</div>' + stepRow('コート数', String(+st['コート数'] || 8), '面', 'court') + stepRow('予選1試合<br><small class="muted">表裏2セット</small>', st[minKey] || '15', '分', minKey)
+      + (FB.kind === 'kiwami' ? stepRow('決勝T1試合<br><small class="muted">2セット先取</small>', st['決勝T1試合（分）'] || '40', '分', '決勝T1試合（分）') + stepRow('決勝<br><small class="muted">3セット先取</small>', st['決勝（分）'] || '55', '分', '決勝（分）') : '')
+      + stepRow('入れ替え', st['入れ替え（分）'] || '3', '分', '入れ替え（分）') + '<p class="small muted" style="margin:8px 0 0">' + xEstimate() + '</p></div>';
+    after(function (p) {
+      var on = function (i, f) { var b = $(i); if (b) b.onclick = f; };
+      on('xDraw', function () { act('draw', {}, '組分けをしました'); });
+      armed($('xUnDraw'), function () { act('clearDraw', {}, '組分けを消しました'); });
+      on('xKO', function () { act('makeKO', {}, '決勝トーナメントを作りました'); });
+      armed($('xUnKO'), function () { act('undoKO', {}, '取り消しました'); });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-t3]'), function (b) { b.onclick = function () { act('setSettings', { values: { '3位決定戦': b.dataset.t3 } }, b.dataset.t3 ? '3位決定戦をします' : '3位決定戦をしません'); }; });
+      on('xTb', function () { var ins = p.querySelectorAll('[data-tb]'), i = 0; busy++; var nx = function () { if (i >= ins.length) { busy--; toast('保存しました'); return load(); } var x = ins[i++]; return call('setTb', { id: x.dataset.tb, tb: x.value }).then(nx); }; nx().catch(function (e) { busy--; toast(e.message); render(); }); });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-sk]'), function (b) { b.onclick = function () {
+        var k = b.dataset.sk, d = +b.dataset.d, v = {};
+        if (k === 'court') v['コート数'] = String(Math.max(1, Math.min(60, (+st['コート数'] || 8) + d)));
+        else v[k] = String(Math.max(k === '入れ替え（分）' ? 0 : 5, (+st[k] || 0) + d * (k === '入れ替え（分）' ? 1 : 5)));
+        act('setSettings', { values: v });
+      }; });
+      bindRows(p);
+    });
+    return h;
+  }
+  function xEstimate() {
+    var st = S.settings, C = Math.max(1, +st['コート数'] || 8), chg = +st['入れ替え（分）'] || 0, n = S.counts.checkin || S.counts.sel;
+    var plan = UZX.groupPlan(n, FB.kind); if (!n || !plan.groups) return '';
+    var sizes = []; for (var g = 0; g < plan.groups; g++) sizes.push(Math.floor(n / plan.groups) + (g < n % plan.groups ? 1 : 0));
+    var size = sizes[0], rounds = size % 2 ? size : size - 1, per = sizes.reduce(function (s, x) { return s + Math.floor(x / 2); }, 0), waves = Math.ceil(per / C);
+    var pm = +(st[FB.kind === 'michi' ? '1試合（分）' : '予選1試合（分）']) || 15, tot = rounds * waves * (pm + chg);
+    if (FB.kind === 'kiwami') tot += Math.ceil(4 / C) * ((+st['決勝T1試合（分）'] || 40) + chg) + ((+st['決勝T1試合（分）'] || 40) + chg) + (+st['決勝（分）'] || 55);
+    var s0 = parseHM(st['試合開始'], 540);
+    return '予選は' + rounds + '回（1回' + per + '試合' + (waves > 1 ? '・' + waves + '回に分けて' : '') + '）。目安：' + hm(s0) + '開始 → ' + hm(s0 + tot) + 'ごろ終わり' + (FB.kind === 'kiwami' ? '（決勝トーナメントまで）' : '');
+  }
+  // ---- 運営：申込・出場者
+  var xf = 'all';
+  function xRecv() {
+    var c = S.counts, M = FB.kind === 'michi', day = S.drawn;
+    var es = S.entries.filter(function (e) { return xf === 'all' ? !e.cancel : xf === 'sel' ? !e.cancel && e.sel === '出場' : xf === 'apply' ? !e.cancel && e.sel === '申込' : xf === 'no' ? !e.cancel && e.sel === '落選' : xf === 'not' ? !e.cancel && (!M || e.sel === '出場') && !e.checkin : e.cancel; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
+    var h = '<div class="stats">' + (M ? '<div class="stat"><b>' + c.apply + '</b><span>申込</span></div><div class="stat"><b>' + c.sel + '<small style="font-size:13px">/' + c.cap + '</small></b><span>出場</span></div>' : '<div class="stat"><b>' + c.sel + '</b><span>出場者</span></div><div class="stat"><b>' + S.entries.filter(function (e) { return !e.cancel && e.src !== '直接'; }).length + '</b><span>渦ノ道から</span></div>') + '<div class="stat"><b>' + c.checkin + '</b><span>受付済み</span></div></div>';
+    h += '<div class="chips">' + (M ? [['all', 'すべて'], ['apply', '選考中'], ['sel', '出場'], ['no', '落選'], ['not', 'まだ来ていない'], ['cancel', '取消']] : [['all', 'すべて'], ['not', 'まだ来ていない'], ['cancel', '取消']]).map(function (f) { return '<button type="button" data-xf="' + f[0] + '" aria-pressed="' + (xf === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div><div class="list">';
+    h += (es.map(function (e) {
+      var sel = M && !day && !e.cancel ? '<button class="btn sm ' + (e.sel === '出場' ? '' : 'ghost') + '" data-sel="' + e.id + '" data-v="' + (e.sel === '出場' ? '申込' : '出場') + '">' + (e.sel === '出場' ? '✓ 出場' : '出場') + '</button>' : '';
+      var ck = !e.cancel && (!M || e.sel === '出場') ? '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-ck="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ 受付' : '受付') + '</button>' : '';
+      return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e)) + sel + ck + '</div>';
+    }).join('') || '<div class="row muted">いません</div>') + '</div>';
+    if (M) h += '<p class="small muted">名前を押すと、お気持ちを読めます。</p>';
+    h += '<div class="btns">' + (!M ? '<button class="btn ghost sm" id="xImpU">渦潮の年間記録から取り込む</button><button class="btn ghost sm" id="xImpM">渦ノ道の通過者を取り込む</button><button class="btn ghost sm" id="xSubs">補欠から繰り上げ</button>' : '') + '<button class="btn ghost sm" id="xAdd">' + ic('plus') + '追加</button></div><p class="errmsg" id="xRE"></p>';
+    after(function (p) {
+      Array.prototype.forEach.call(p.querySelectorAll('[data-xf]'), function (b) { b.onclick = function () { xf = b.dataset.xf; render(); }; });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-sel]'), function (b) { b.onclick = function () { b.disabled = true; act('entryFlag', { id: b.dataset.sel, field: 'sel', value: b.dataset.v }); }; });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-ck]'), function (b) { b.onclick = function () { b.disabled = true; act('entryFlag', { id: b.dataset.ck, field: 'checkin', value: b.dataset.on !== '1' }); }; });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-ed]'), function (b) { b.onclick = function () { xEdit(b.dataset.ed); }; });
+      $('xAdd').onclick = xAddSheet;
+      var er = function (e) { $('xRE').textContent = e.message; };
+      var on = function (i, f) { var b = $(i); if (b) b.onclick = f; };
+      on('xImpU', function () { toast('読み込んでいます…'); FB.peek(S.settings['渦潮の置き場所'] || 'test').then(function (u) { var rows = kiwamiRights(u.season || []); if (!rows.length) throw new Error('渦潮の年間記録に渦ノ極の出場者がいません'); return act('importEntries', { rows: rows }, rows.length + '人を確かめて取り込みました'); }).catch(er); });
+      on('xImpM', function () { toast('読み込んでいます…'); FB.peek(S.settings['渦ノ道の置き場所'] || 'michi-test').then(function (m) { if (!m.pass || !m.pass.length) throw new Error('渦ノ道の通過者がまだ決まっていません'); var byId = {}; m.entries.forEach(function (e) { byId[e.id] = e; }); return act('importEntries', { rows: m.pass.map(function (x) { return { name: byId[x].name, pref: byId[x].pref, src: '渦ノ道', rights: 0 }; }) }, m.pass.length + '人を取り込みました'); }).catch(er); });
+      on('xSubs', function () { FB.peek(S.settings['渦ノ道の置き場所'] || 'michi-test').then(function (m) {
+        var byId = {}; m.entries.forEach(function (e) { byId[e.id] = e; }); var have = {}; S.entries.forEach(function (e) { if (!e.cancel) have[UZX.norm(e.name)] = 1; });
+        var subs = (m.subs || []).map(function (x) { return byId[x]; }).filter(function (e) { return e && !have[UZX.norm(e.name)]; });
+        openSheet('<h3>渦ノ道の補欠</h3><p class="small muted">上から順に繰り上げます。</p><div class="list">' + (subs.map(function (e, i) { return '<div class="row"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span><button class="btn sm" data-up="' + i + '">繰り上げ</button></div>'; }).join('') || '<div class="row muted">補欠はいません</div>') + '</div><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
+        Array.prototype.forEach.call(document.querySelectorAll('[data-up]'), function (b) { b.onclick = function () { var e = subs[+b.dataset.up]; act('addEntry', { name: e.name, pref: e.pref, src: '補欠', checkin: true }, e.name + ' さんを繰り上げました').then(closeSheet); }; });
+      }).catch(er); });
+    });
+    return h;
+  }
+  // 渦潮の年間記録 → 渦ノ極の出場者（辞退を除く。同じ人は出場権の数を数える）
+  function kiwamiRights(season) {
+    var m = {}, out = [];
+    season.filter(function (r) { return r.kind === '渦ノ極' && r.status !== '辞退'; }).forEach(function (r) { var k = UZX.norm(r.name); if (!m[k]) { m[k] = { name: r.name, pref: S.prefs.indexOf(r.pref) >= 0 ? r.pref : '', src: '直接', rights: 0 }; out.push(m[k]); } m[k].rights++; });
+    return out;
+  }
+  function xEdit(id) {
+    var e = eById(id), M = FB.kind === 'michi';
+    openSheet('<h3>' + esc(e.name) + '</h3><p class="small">' + (M ? selTag(e) : srcTag(e) + ' 出場権 ' + (e.rights || 0) + '回') + '<br>申込 ' + esc(String(e.ts || '').replace('T', ' ').slice(0, 16)) + '</p>'
+      + (M ? '<div class="card" style="white-space:pre-wrap">' + (e.msg ? esc(e.msg) : '<span class="muted">（お気持ちなし）</span>') + '</div>' : '')
+      + '<label class="f">名前<input type="text" id="eN" maxlength="20" value="' + esc(e.name) + '"></label>'
+      + (!M ? '<label class="f">出場権の数 <small>組分けで、多い人どうしを分けます</small><input type="number" id="eR" value="' + esc(e.rights || 0) + '"></label>' : '')
+      + '<p class="errmsg" id="eE"></p><div class="btns"><button class="btn ghost" data-close>閉じる</button><button class="btn" id="eS">直す</button></div><div class="btns">'
+      + (M && !S.drawn && !e.cancel ? '<button class="btn ghost sm" id="eSel">' + (e.sel === '出場' ? '選考中に戻す' : '出場にする') + '</button><button class="btn ghost sm" id="eNo">' + (e.sel === '落選' ? '選考中に戻す' : '落選にする') + '</button>' : '')
+      + (e.cancel ? '<button class="btn ghost sm" id="eUn">取消を戻す</button>' : '<button class="btn danger sm" id="eX">取消にする（2回押し）</button>') + '</div>');
+    var d = function (p) { return p.then(closeSheet, function (er) { var x = $('eE'); if (x) x.textContent = er.message; }); };
+    $('eS').onclick = function () { d(act('rename', { id: id, name: $('eN').value.trim() !== e.name ? $('eN').value : '', rights: $('eR') ? $('eR').value : '' }, '直しました')); };
+    if ($('eSel')) $('eSel').onclick = function () { d(act('entryFlag', { id: id, field: 'sel', value: e.sel === '出場' ? '申込' : '出場' }, '変えました')); };
+    if ($('eNo')) $('eNo').onclick = function () { d(act('entryFlag', { id: id, field: 'sel', value: e.sel === '落選' ? '申込' : '落選' }, '変えました')); };
+    armed($('eX'), function () { d(act('entryFlag', { id: id, field: 'cancel', value: true }, '取消にしました')); });
+    if ($('eUn')) $('eUn').onclick = function () { d(act('entryFlag', { id: id, field: 'cancel', value: false }, '戻しました')); };
+  }
+  function xAddSheet() {
+    var M = FB.kind === 'michi';
+    openSheet('<h3>追加</h3><label class="f">名前<input type="text" id="aN" maxlength="20"></label><div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-ap="' + p + '" aria-pressed="false">' + p + '</button>'; }).join('') + '</div></div>'
+      + (!M ? '<label class="f">出場権の数<input type="number" id="aR" value="1"></label>' : '<p class="small muted">運営が追加した人は「出場」で入ります。</p>')
+      + '<label class="ck"><input type="checkbox" id="aC">受付も済ませる</label><p class="errmsg" id="aE"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="aS">追加</button></div>');
+    var pref = '';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ap]'), function (b) { b.onclick = function () { pref = b.dataset.ap; Array.prototype.forEach.call(document.querySelectorAll('[data-ap]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
+    $('aS').onclick = function () { act('addEntry', { name: $('aN').value, pref: pref, rights: $('aR') ? $('aR').value : 0, src: M ? '渦ノ道' : '運営', checkin: $('aC').checked }, '追加しました').then(closeSheet, function (e) { $('aE').textContent = e.message; }); };
+  }
+  // ---- 運営：設定
+  function xSet() {
+    var st = S.settings, M = FB.kind === 'michi', h = '<h2>設定</h2>';
+    var urls = [['参加者の画面', FB.url('')], ['運営の画面（運営だけ）', FB.url('admin')]];
+    h += '<h3>共有</h3><div class="list">' + urls.map(function (x, i) { return '<div class="row"><span class="nm" style="white-space:normal">' + x[0] + '<br><span class="url">' + esc(x[1]) + '</span></span><button class="btn ghost sm" data-qr="' + i + '">QR</button><button class="btn ghost sm" data-cp="' + i + '">コピー</button></div>'; }).join('') + '</div>';
+    var keys = ['回', '開催日', '会場', 'お知らせ', '試合開始'].concat(M ? ['エントリー開始', 'エントリー締切', '定員', '出場できる人', '渦潮の置き場所'] : ['渦潮の置き場所', '渦ノ道の置き場所']);
+    var HN = { '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', '渦潮の置き場所': '年間記録を読む渦潮のシステム（いまは test）', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道のシステム', '試合開始': '例 9:00' };
+    h += '<form id="sF"><div class="card">' + keys.map(function (k) {
+      var v = st[k] == null ? '' : st[k], hint = HN[k] ? ' <small>' + HN[k] + '</small>' : '';
+      if (k === 'お知らせ' || k === '出場できる人') return '<label class="f">' + k + hint + '<textarea data-k="' + k + '" rows="' + (k === 'お知らせ' ? 3 : 5) + '">' + esc(v) + '</textarea></label>' + (k === '出場できる人' ? '<button class="btn ghost sm" type="button" id="sElig">渦潮の年間記録から作る</button><p class="small muted" id="sEligM" style="margin:6px 0 12px">' + list2(v).length + '人</p>' : '');
+      if (k === 'エントリー開始' || k === 'エントリー締切') return '<label class="f">' + k + '<input type="datetime-local" data-k="' + k + '" data-dt="1" value="' + esc(String(v).replace(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2}).*$/, function (_, y, mo, d, hh, mi) { return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2) + 'T' + ('0' + hh).slice(-2) + ':' + mi; })) + '"></label>';
+      if (k === '開催日') return '<label class="f">' + k + '<input type="date" data-k="' + k + '" value="' + esc(v) + '"></label>';
+      return '<label class="f">' + k + hint + '<input type="text" data-k="' + k + '" value="' + esc(v) + '"></label>';
+    }).join('') + '</div><button class="btn wide" type="submit">設定を保存</button></form>';
+    h += '<h3>大会の終わりに</h3><div class="card"><p class="small muted">申込と試合を空にします。設定は残ります。</p><label class="f">確認のため「リセット」と入力<input type="text" id="rsT"></label><button class="btn danger" id="rsB">リセット（2回押し）</button></div>';
+    h += '<div id="sysBox"></div><div class="btns"><button class="btn ghost" id="outB">ログアウト</button></div>';
+    after(function (p) {
+      $('sF').onsubmit = function (ev) { ev.preventDefault(); var v = {}; Array.prototype.forEach.call(p.querySelectorAll('[data-k]'), function (i) { v[i.dataset.k] = i.dataset.dt ? i.value.replace('T', ' ') : i.value; }); act('setSettings', { values: v }, '設定を保存しました'); };
+      var el = $('sElig'); if (el) el.onclick = function () {
+        $('sEligM').textContent = '読み込んでいます…';
+        FB.peek((p.querySelector('[data-k="渦潮の置き場所"]') || {}).value || 'test').then(function (u) {
+          var ki = {}; (u.season || []).forEach(function (r) { if (r.kind === '渦ノ極' && r.status !== '辞退') ki[UZX.norm(r.name)] = 1; });
+          var seen = {}, out = []; (u.season || []).forEach(function (r) { var k = UZX.norm(r.name); if (r.kind === '参加' && !ki[k] && !seen[k]) { seen[k] = 1; out.push(r.name); } });
+          p.querySelector('[data-k="出場できる人"]').value = out.join('\n');
+          $('sEligM').textContent = out.length + '人（渦潮の参加者から、渦ノ極に決まっている人を除きました）。よければ「設定を保存」を押してください';
+        }, function (e) { $('sEligM').textContent = e.message; });
+      };
+      Array.prototype.forEach.call(p.querySelectorAll('[data-cp]'), function (b) { b.onclick = function () { var u = urls[+b.dataset.cp][1]; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('コピーしました'); }, function () { window.prompt('コピーしてください', u); }); }; });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-qr]'), function (b) { b.onclick = function () { var u = urls[+b.dataset.qr][1]; openSheet('<div class="qr">' + qrSvg(u) + '</div><p class="url" style="text-align:center">' + esc(u) + '</p><div class="btns"><button class="btn" data-close>閉じる</button></div>'); }; });
+      armed($('rsB'), function () { act('reset', { confirm: $('rsT').value }, 'リセットしました'); });
+      FB.sysCard($('sysBox'));
+      $('outB').onclick = function () { FB.signOut(); };
+    });
+    return h;
+  }
+  function list2(s) { return String(s || '').split(/[,、，\n]/).map(function (x) { return x.trim(); }).filter(Boolean); }
 
   /* ---------- 起動 ---------- */
   FB.init().then(function () { var t = new URLSearchParams(location.search).get('tab'); if (t) tab = t === 'match' ? 'match' : t; return load(); }).then(function () { if (queue().length) flushQueue(); });
