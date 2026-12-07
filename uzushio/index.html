@@ -1602,8 +1602,8 @@ var UZX = (function () {
     var capOf = function () { return Math.min(24, +st['定員'] || 24); };
     var selCount = function () { return S.entries.filter(function (x) { return !x.cancel && x.sel === '出場'; }).length; };
     // ほかの端末で結果が変わっていたら止める（開いた時点の結果 prev と、いまの結果を比べる）
-    // 開いた時点の結果の版（得点・届いた時刻・対戦者）。時刻は入れ直すたびに変わるので、消して同じ点を入れ直した結果とも区別できる
-    var verOf = function (m) { return JSON.stringify([m.sets || null, m.ts || '', m.p1 || '', m.p2 || '']); };
+    // 開いた時点の結果の版（得点・書き換えた回数・対戦者）。回数は入れ直すたびに増えるので、消して同じ点を入れ直した結果とも区別できる
+    var verOf = function (m) { return JSON.stringify([m.sets || null, +m.rv || 0, m.p1 || '', m.p2 || '']); };
     var sameBase = function (m, p) { if (p.prev === undefined) return true; return verOf(m) === String(p.prev); };
     // 渦ノ極の日程調整：直接の出場者が、日程案ごとに ○（出られる）か ×（出られない）を答える。同じ人がもう一度答えたら入れ替え
     function pollAnswer(p) {
@@ -1658,7 +1658,7 @@ var UZX = (function () {
           var nw = wins({ sets: sets, stage: m.stage }, kind), nwin = nw[0] > nw[1] ? m.p1 : m.p2;
           if (m.winner && nwin !== m.winner && nx.some(function (x) { return x.sets; })) throw err('次の試合の結果が入っているので、勝ち負けは変えられません。先に次の試合の結果を消してください');
         }
-        m.sets = sets; m.ts = iso(now); m.by = String(p.by || '').slice(0, 20); save();
+        m.sets = sets; m.ts = iso(now); m.rv = (+m.rv || 0) + 1; m.by = String(p.by || '').slice(0, 20); save();
         return { ok: true, ts: m.ts };
       }
       case 'clearResult': {
@@ -1666,7 +1666,7 @@ var UZX = (function () {
         if (m2.stage === '予選' && hasKO()) throw err('決勝トーナメントを作ったあとは、予選の結果を消せません。先に決勝トーナメントを取り消してください');
         if (!sameBase(m2, p)) throw err('ほかの端末でこの試合の結果が変わりました。開き直して、いまの結果を確かめてください');
         if (S.matches.some(function (x) { return ((x.src1 || '').slice(2) === m2.id || (x.src2 || '').slice(2) === m2.id) && x.sets; })) throw err('次の試合の結果が入っているので消せません。先に次の試合の結果を消してください');
-        m2.sets = null; m2.ts = ''; m2.by = ''; save(); return { ok: true };
+        m2.sets = null; m2.ts = ''; m2.rv = (+m2.rv || 0) + 1; m2.by = ''; save(); return { ok: true };
       }
       case 'addEntry': {
         need(); var nm = String(p.name || '').trim().slice(0, 20); if (!nm) throw err('名前を入れてください');
@@ -1787,7 +1787,7 @@ var UZX = (function () {
     };
   }
   function memoryStore(init) { return UZ.memoryStore(init); }
-  function verOf(m) { return JSON.stringify([m.sets || null, m.ts || '', m.p1 || '', m.p2 || '']); }
+  function verOf(m) { return JSON.stringify([m.sets || null, +m.rv || 0, m.p1 || '', m.p2 || '']); }
   return { verOf: verOf, api: api, allDefaults: allDefaults, withDefaults: withDefaults, memoryStore: memoryStore, groupPlan: groupPlan, fmtOf: fmtOf, setWinner: setWinner, norm: norm, NAME: NAME };
 })();
 
@@ -1802,7 +1802,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-9', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-10', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   var CONFIG = {
