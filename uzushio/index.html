@@ -1824,7 +1824,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-21', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-22', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   var CONFIG = {
@@ -2938,7 +2938,7 @@ window.UZFB_OWN = true;
     rows.forEach(function (r) {
       var k = UZX.norm(r.name); if (!k) return;
       if (!P[k]) { P[k] = { name: r.name, pref: r.pref, ev: {}, champ: 0, kiwami: 0, michi: 0, best: 99 }; order.push(k); }
-      var x = P[k]; if (r.pref && r.pref !== '世界') x.pref = r.pref;
+      var x = P[k]; (x.rows = x.rows || []).push(r); if (r.pref && r.pref !== '世界') x.pref = r.pref;
       // 同じ回は大会名の書き方が違っても1回と数える（かっこの中を除いた名前でまとめる）
       var ek = ev(r.event).trim(), e = x.ev[ek] = x.ev[ek] || { event: ek, parts: [] };
       if (r.kind === '優勝') { x.champ++; e.parts.unshift('優勝（渦者）'); }
@@ -2966,10 +2966,26 @@ window.UZFB_OWN = true;
         openSheet('<h3>' + esc(x.name) + ' <span class="muted small">' + esc(x.pref) + '</span></h3>'
           + '<div class="stats"><div class="stat"><b>' + x.n + '</b><span>出場</span></div><div class="stat"><b>' + x.champ + '</b><span>渦者</span></div><div class="stat"><b>' + (x.best < 99 ? x.best + '位' : '—') + '</b><span>最高順位</span></div></div>'
           + '<div class="list">' + evs.map(function (k) { var e = x.ev[k]; return '<div class="row"><span class="nm">' + esc(ev(k)) + '</span><span class="small">' + (e.parts.length ? esc(e.parts.filter(function (v, i, A) { return A.indexOf(v) === i; }).join('・')) : '出場') + '</span></div>'; }).join('') + '</div>'
+          + kiwamiCtl(x)
           + '<div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
+        bindKiwamiCtl(x);
       }; });
     });
     return h;
+  }
+  // 選手の記録から、その人の渦ノ極の出場権を見る・出場／辞退を切り替える・足す
+  function kiwamiCtl(x) {
+    var ks = x.rows.filter(function (r) { return r.kind === '渦ノ極'; }), evs = [];
+    (S.season || []).forEach(function (r) { if (evs.indexOf(r.event) < 0) evs.push(r.event); }); evs.sort();
+    var mine = x.rows.map(function (r) { return r.event; }).sort(), def = mine[mine.length - 1] || evs[evs.length - 1] || S.settings['回'] || '';
+    if (evs.indexOf(def) < 0) evs.push(def);
+    return '<h3>渦ノ極の出場権</h3><div class="list">' + (ks.map(function (r) { return '<div class="row"><span class="nm" style="white-space:normal">' + esc(String(r.event).replace(/（.*）/, '')) + '<small>' + esc(r.detail || '') + '</small></span><button class="btn sm ' + (r.status === '辞退' ? '' : 'ghost') + '" data-ksea="' + r.id + '" data-on="' + (r.status === '辞退' ? 1 : 0) + '">' + (r.status === '辞退' ? '辞退' : '出場') + '</button></div>'; }).join('') || '<div class="row muted">まだありません</div>') + '</div>'
+      + '<div class="card"><label class="f">どの回の権利として足すか<select id="kcEv" style="width:100%;font-size:16px;padding:10px;border-radius:10px;margin-top:6px">' + evs.map(function (e) { return '<option' + (e === def ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('') + '</select></label>'
+      + '<label class="f">理由<input type="text" id="kcD" maxlength="30" value="出場権（運営）"></label><p class="errmsg" id="kcE2"></p><button class="btn sm" id="kcB">' + ic('plus') + '渦ノ極の出場権を足す</button></div>';
+  }
+  function bindKiwamiCtl(x) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ksea]'), function (b) { b.onclick = function () { b.disabled = true; act('seasonFlag', { id: b.dataset.ksea, value: b.dataset.on !== '1' }, '変えました').then(closeSheet, function () { b.disabled = false; }); }; });
+    var b = $('kcB'); if (b) b.onclick = function () { b.disabled = true; addKiwami($('kcEv').value, x.name, x.pref, $('kcD').value.trim()).then(closeSheet, function (er) { b.disabled = false; $('kcE2').textContent = er.message; }); };
   }
   // 参加者の画面：参加の記録だけ（どの回に出たか）。歴代の結果・実績は運営画面の「記録」
   function vRec() {
@@ -3448,6 +3464,15 @@ window.UZFB_OWN = true;
     return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges" role="img" aria-label="QRコード"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + d + '" fill="#111"/></svg>';
   }
   // 年間記録：辞退・手入力（紙で進めた回の結果、運営が与えた出場権など）
+  // 渦ノ極の出場権を1人足す（同じ回の手入力の渦ノ極は保存のたびに入れ替わるので、いまある分もいっしょに送る）
+  function addKiwami(ev, nm, pref, det) {
+    var keep = (S.season || []).filter(function (r) { return r.event === ev && r.kind === '渦ノ極' && r.src === '手入力'; });
+    if (keep.some(function (r) { return UZX.norm(r.name) === UZX.norm(nm); })) return Promise.reject(new Error('この回には、もう ' + nm + ' さんが入っています'));
+    var mx = keep.reduce(function (m, r) { return Math.max(m, +r.num || 0); }, 0);
+    var rows = keep.map(function (r) { return { kind: '渦ノ極', name: r.name, pref: r.pref, num: r.num, detail: r.detail, status: r.status }; });
+    rows.push({ kind: '渦ノ極', name: nm, pref: pref, num: mx + 1, detail: det || '出場権（運営）' });
+    return act('addSeason', { event: ev, rows: rows }, nm + ' さんを渦ノ極に追加しました');
+  }
   function seasonAdmin() {
     var rows = (S.season || []).slice().sort(function (a, b) { return a.event < b.event ? -1 : a.event > b.event ? 1 : (+a.num || 0) - (+b.num || 0); });
     var h = (FB.box !== 'live' ? '' : '<h3>テスト版から引き継ぐ</h3><div class="card"><p class="small muted" style="margin:0 0 8px">テスト用の置き場所（test）に入れた年間記録（優勝・渦ノ極・渦ノ道・参加など）と、次回の優先権者・指定枠（空ならこちらも空に）を、この本番に写します。もう一度押しても重なりません（同じ回の手入力分は入れ替わります）。</p><p class="errmsg" id="tkE"></p><button class="btn" type="button" id="tkB">テスト版の年間記録を引き継ぐ</button></div>')
@@ -3501,13 +3526,7 @@ window.UZFB_OWN = true;
       e.textContent = '';
       if (!ev) { e.textContent = '大会（回）を入れてください'; return; }
       if (!nm) { e.textContent = '名前を入れてください'; return; }
-      // 同じ回の手入力の渦ノ極は保存のたびに入れ替わるので、いまある分もいっしょに送る
-      var keep = (S.season || []).filter(function (r) { return r.event === ev && r.kind === '渦ノ極' && r.src === '手入力'; });
-      if (keep.some(function (r) { return r.name === nm; })) { e.textContent = 'この回には、もう ' + nm + ' さんが入っています'; return; }
-      var mx = keep.reduce(function (m, r) { return Math.max(m, +r.num || 0); }, 0);
-      var rows = keep.map(function (r) { return { kind: '渦ノ極', name: r.name, pref: r.pref, num: r.num, detail: r.detail, status: r.status }; });
-      rows.push({ kind: '渦ノ極', name: nm, pref: kap, num: mx + 1, detail: det || '出場権（運営）' });
-      act('addSeason', { event: ev, rows: rows }, nm + ' さんを渦ノ極に追加しました');
+      addKiwami(ev, nm, kap, det).catch(function (er) { e.textContent = er.message; });
     };
     Array.prototype.forEach.call(p.querySelectorAll('[data-sea]'), function (b) { b.onclick = function () { act('seasonFlag', { id: b.dataset.sea, value: b.dataset.on !== '1' }, '変えました'); }; });
     if ($('dedupB')) $('dedupB').onclick = function () { this.disabled = true; act('dedupSeason', {}, 'まとめました'); };
