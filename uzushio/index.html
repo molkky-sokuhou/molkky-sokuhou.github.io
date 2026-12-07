@@ -1777,7 +1777,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-5', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-6', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 4;
   var CONFIG = {
@@ -1789,8 +1789,11 @@ window.UZFB_OWN = true;
     appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
   };
   var Q = new URLSearchParams(location.search);
-  var BOX = /^[a-z0-9-]{1,20}$/.test(Q.get('box') || '') ? Q.get('box') : 'test';
   var FAKE = Q.get('fake') === '1';
+  // 置き場所：本番の渦潮は live（URLに box なし）、渦ノ道は michi、渦ノ極は kiwami。テストは test・michi-test・kiwami-test。練習（fake）の既定は test
+  var DEF_BOX = FAKE ? 'test' : 'live';
+  var BOX = /^[a-z0-9-]{1,20}$/.test(Q.get('box') || '') ? Q.get('box') : DEF_BOX;
+  var IS_TEST = FAKE || /test/.test(BOX);
   var PASS = 'fb-staff';
   // 置き場所の名前で大会の種類を決める：michi… は渦ノ道、kiwami… は渦ノ極、それ以外は渦潮
   var KIND = /^michi/.test(BOX) ? 'michi' : /^kiwami/.test(BOX) ? 'kiwami' : 'uzu';
@@ -1804,7 +1807,7 @@ window.UZFB_OWN = true;
   var U = window.UZFB = {};
   U.view = Q.get('page') === 'admin' ? 'admin' : 'public';
   U.tab = Q.get('tab') || '';
-  U.kind = KIND; U.box = BOX; U.fake = FAKE; U.version = VER; U.ownChrome = !!window.UZFB_OWN;
+  U.kind = KIND; U.box = BOX; U.isTest = IS_TEST; U.fake = FAKE; U.version = VER; U.ownChrome = !!window.UZFB_OWN;
   U.hideKeys = ['入力パスコード', 'OBIの大会URL', '連携キー'];
 
   var P = { main: 'uz/' + BOX, raw: 'uz/' + BOX + '/pub/raw', oc: 'uz/' + BOX + '/pub/oc', req: 'uz/' + BOX + '/req', reqp: 'uz/' + BOX + '/reqp', res: 'uz/' + BOX + '/res' };
@@ -1890,18 +1893,30 @@ window.UZFB_OWN = true;
     return m;
   }
   function initBase() {
-    var now = Date.now(), d0 = jstDay(now), d7 = jstDay(now + 7 * 864e5);
+    var now = Date.now(), d0 = jstDay(now), d7 = jstDay(now + 7 * 864e5), FAR = '2100-01-01 00:00';
     var s = E.allDefaults();
+    s['運営パスコード'] = PASS;
     if (KIND !== 'uzu') {
-      s['運営パスコード'] = PASS; s['開催日'] = d7; s['お知らせ'] = 'テスト用の大会です。架空の名前で試してください。';
-      if (KIND === 'michi') { s['エントリー開始'] = d0 + ' 00:00'; s['優先受付開始'] = d0 + ' 00:00'; s['エントリー締切'] = d7 + ' 08:30'; }
+      if (IS_TEST) {
+        s['開催日'] = d7; s['お知らせ'] = 'テスト用の大会です。架空の名前で試してください。';
+        if (KIND === 'michi') { s['エントリー開始'] = d0 + ' 00:00'; s['優先受付開始'] = d0 + ' 00:00'; s['エントリー締切'] = d7 + ' 08:30'; }
+      } else {
+        // 本番：受付は運営が日時を入れるまで開かない。読みに行く先も本番の置き場所
+        if (KIND === 'michi') { s['エントリー開始'] = FAR; s['エントリー締切'] = FAR; }
+        s['渦潮の置き場所'] = 'live'; if (KIND === 'kiwami') s['渦ノ道の置き場所'] = 'michi';
+      }
       return { settings: s, entries: [], matches: [], _gen: {}, _seen: {} };
     }
-    s['回'] = '渦潮 テスト大会'; s['開催日'] = d7; s['指定枠'] = ''; s['優先権者'] = '';
-    s['優先受付開始'] = d0 + ' 00:00'; s['エントリー開始'] = d0 + ' 00:00'; s['四国外枠開放日'] = jstDay(now + 3 * 864e5) + ' 00:00'; s['エントリー締切'] = d7 + ' 08:30';
-    s['OBI連携'] = ''; s['運営パスコード'] = PASS; s['オープンチャットURL'] = ''; s['お知らせ'] = 'テスト用の大会です。架空の名前で試してください。';
+    if (IS_TEST) {
+      s['回'] = '渦潮 テスト大会'; s['開催日'] = d7; s['指定枠'] = ''; s['優先権者'] = '';
+      s['優先受付開始'] = d0 + ' 00:00'; s['エントリー開始'] = d0 + ' 00:00'; s['四国外枠開放日'] = jstDay(now + 3 * 864e5) + ' 00:00'; s['エントリー締切'] = d7 + ' 08:30';
+      s['OBI連携'] = ''; s['オープンチャットURL'] = ''; s['お知らせ'] = 'テスト用の大会です。架空の名前で試してください。';
+    } else {
+      s['回'] = '渦潮'; s['優先受付開始'] = FAR; s['エントリー開始'] = FAR; s['四国外枠開放日'] = FAR; s['エントリー締切'] = FAR; s['OBI連携'] = ''; s['お知らせ'] = '';
+    }
     return { settings: s, entries: [], matches: [], history: [], season: [], _gen: {}, _seen: {} };
   }
+
 
   /* ---------- 保存先（本物の Firestore と、練習用の模擬サーバー） ---------- */
   var D = null;            // 保存先
@@ -2549,7 +2564,7 @@ window.UZFB_OWN = true;
   U.url = function (page, tab) {
     var q = [];
     if (page === 'admin') q.push('page=admin');
-    if (BOX !== 'test') q.push('box=' + BOX);
+    if (BOX !== DEF_BOX) q.push('box=' + BOX);
     if (FAKE) q.push('fake=1');
     if (tab) q.push('tab=' + tab);
     return location.origin + location.pathname + (q.length ? '?' + q.join('&') : '');
@@ -2583,7 +2598,7 @@ window.UZFB_OWN = true;
     var f = document.querySelector('footer');
     if (f) {
       var v = document.createElement('div'); v.className = 'fbver';
-      v.innerHTML = '版 ' + esc(VER) + (BOX !== 'test' ? '' : ' ・ テスト用') + ' <button type="button" class="fbnew">最新にする</button>';
+      v.innerHTML = '版 ' + esc(VER) + (IS_TEST ? ' ・ テスト用' : '') + ' <button type="button" class="fbnew">最新にする</button>';
       f.appendChild(v); v.querySelector('button').onclick = function () { checkVersion(true); };
     }
     fakeBar();
@@ -3297,7 +3312,8 @@ window.UZFB_OWN = true;
   // 年間記録：辞退・手入力（紙で進めた回の結果、運営が与えた出場権など）
   function seasonAdmin() {
     var rows = (S.season || []).slice().sort(function (a, b) { return a.event < b.event ? -1 : a.event > b.event ? 1 : (+a.num || 0) - (+b.num || 0); });
-    var h = '<h3>渦ノ極の出場権を追加</h3><div class="card"><p class="small muted" style="margin:0 0 8px">紙で進めた回の結果や、運営が出場権を与えた人を1人ずつ足します。年間記録と渦ノ極の出場者一覧に入ります。</p>'
+    var h = (FB.box === 'test' ? '' : '<h3>テスト版から引き継ぐ</h3><div class="card"><p class="small muted" style="margin:0 0 8px">テスト用の置き場所（test）に入れた年間記録（優勝・渦ノ極・渦ノ道・参加など）と、次回の優先権者を、この本番に写します。もう一度押しても重なりません（同じ回の手入力分は入れ替わります）。</p><p class="errmsg" id="tkE"></p><button class="btn" type="button" id="tkB">テスト版の年間記録を引き継ぐ</button></div>')
+      + '<h3>渦ノ極の出場権を追加</h3><div class="card"><p class="small muted" style="margin:0 0 8px">紙で進めた回の結果や、運営が出場権を与えた人を1人ずつ足します。年間記録と渦ノ極の出場者一覧に入ります。</p>'
       + '<label class="f">大会（回）<input type="text" id="kaEv" value="' + esc(S.settings['回'] || '') + '"></label>'
       + '<label class="f">名前<input type="text" id="kaN" maxlength="20"></label>'
       + '<div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-kap="' + p + '" aria-pressed="false">' + p + '</button>'; }).join('') + '</div></div>'
@@ -3320,6 +3336,25 @@ window.UZFB_OWN = true;
   }
   function bindSeason(p) {
     var kap = '';
+    if ($('tkB')) $('tkB').onclick = function () {
+      var b = $('tkB'), e = $('tkE'); b.disabled = true; e.textContent = ''; toast('テスト版を読み込んでいます…');
+      FB.peek('test').then(function (t) {
+        var rows = t.season || []; if (!rows.length) throw new Error('テスト版に年間記録がありません');
+        var evs = [], by = {};
+        rows.forEach(function (r) { if (!by[r.event]) { by[r.event] = []; evs.push(r.event); } by[r.event].push({ kind: r.kind, name: r.name, pref: r.pref, num: r.num, detail: r.detail, status: r.status }); });
+        evs.sort();
+        var i = 0, nx = function () {
+          if (i >= evs.length) return null;
+          var ev = evs[i++], hasPrio = by[ev].some(function (r) { return r.kind === '次回優先権'; });
+          return call('addSeason', { event: ev, rows: by[ev], setPrio: hasPrio && i === evs.length }).then(nx);
+        };
+        busy++;
+        return Promise.resolve(nx()).then(function () {
+          var ts = t.settings || {}, v = {}; ['優先権者', '指定枠'].forEach(function (k) { if (ts[k]) v[k] = ts[k]; });
+          return Object.keys(v).length ? call('setSettings', { values: v }) : null;
+        }).then(function () { busy--; toast(rows.length + '件を引き継ぎました'); load(); }, function (er) { busy--; throw er; });
+      }).catch(function (er) { b.disabled = false; e.textContent = er.message; });
+    };
     Array.prototype.forEach.call(p.querySelectorAll('[data-kap]'), function (b) { b.onclick = function () { kap = b.dataset.kap; Array.prototype.forEach.call(p.querySelectorAll('[data-kap]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
     $('kaB').onclick = function () {
       var ev = $('kaEv').value.trim(), nm = $('kaN').value.trim(), det = $('kaD').value.trim(), e = $('kaE');
