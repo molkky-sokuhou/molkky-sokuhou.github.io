@@ -1824,7 +1824,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-19', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-20', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   var CONFIG = {
@@ -2950,7 +2950,7 @@ window.UZFB_OWN = true;
       else if (r.kind === '成績') { if (r.detail) e.parts.push(String(r.detail).replace(/^渦ノ(道|極) /, '')); }
     });
     var list = order.map(function (k) { var x = P[k]; x.n = Object.keys(x.ev).length; return x; })
-      .sort(function (a, b) { return ((b.goku || 0) - (a.goku || 0)) || (b.champ - a.champ) || (a.best - b.best) || (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); });
+      .sort(function (a, b) { return ((b.kiwami > 0) - (a.kiwami > 0)) || (b.kiwami - a.kiwami) || ((b.goku || 0) - (a.goku || 0)) || (b.champ - a.champ) || (a.best - b.best) || (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); });
     var q = UZX.norm(plQ), shown = list.filter(function (x) { return !q || UZX.norm(x.name).indexOf(q) >= 0; });
     var h = '<h2>選手の記録 <span class="muted small">' + list.length + '名</span></h2><p class="small muted" style="margin:0 0 8px">今シーズンの渦潮の出場と実績。名前を押すと回ごとに見られます。</p>'
       + '<input type="search" id="plQ" placeholder="名前でさがす" value="' + esc(plQ) + '" style="width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;margin:0 0 10px">'
