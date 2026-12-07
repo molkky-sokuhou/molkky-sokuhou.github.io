@@ -1337,8 +1337,8 @@ var UZ = (function () {
     var cnt = {}, names = [];
     season.filter(function (r) { return r.kind === '渦ノ極' && r.status !== '辞退'; }).forEach(function (r) { var k = norm(r.name); if (!cnt[k]) { cnt[k] = 0; names.push(r.name); } cnt[k]++; });
     var dup = 0, dupNames = []; names.forEach(function (n) { var c = cnt[norm(n)]; if (c > 1) { dup += c - 1; dupNames.push(n + '（' + c + '回）'); } });
-    // 渦ノ極は18人。直接決まった人（同じ人は1人と数える。辞退を除く）の残りが、渦ノ道から進む人数
-    return { unique: names.length, dup: dup, dupNames: dupNames, michi: Math.max(0, 18 - names.length) };
+    // 渦ノ極＝直接決まった人（同じ人は1人と数える。辞退を除く）＋渦ノ道から6人（2026-12-07 丸岡さんの決定：直接が増えたら渦ノ極の人数を増やす）
+    return { unique: names.length, dup: dup, dupNames: dupNames, michi: 6, total: names.length + 6 };
   }
   function resetEntry(store, now) {
     var st = settingsOf(store, 'entry'), entries = store.get('entries'), hist = store.get('history'), ts = isoNow(now);
@@ -1443,7 +1443,8 @@ var UZX = (function () {
 
   /* ---------- 組分け ---------- */
   function groupPlan(n, kind) {
-    if (kind === 'kiwami') return { groups: n >= 12 ? 3 : n >= 7 ? 2 : 1, pass: null };
+    // 渦ノ極：1組6人まで（時間に収めるため）。組の数は人数で決める（9〜12人→2組、13〜18人→3組、19〜24人→4組、25〜30人→5組）
+    if (kind === 'kiwami') return { groups: n <= 8 ? 1 : Math.max(2, Math.ceil(n / 6)), pass: null };
     if (n <= 6) return { groups: 0, pass: n };
     if (n <= 8) return { groups: 1, pass: 6 };
     if (n <= 16) return { groups: 2, pass: 3 };
@@ -1688,7 +1689,6 @@ var UZX = (function () {
         if (S.entries.some(function (e) { return !e.cancel && norm(e.name) === norm(nm); })) throw err('この名前は、もう入っています');
         if (started()) throw err('組分けのあとは追加できません。先に組分けを消してください');
         if (kind === 'michi' && selCount() >= capOf()) throw err('出場はもう' + capOf() + '人です');
-        if (kind === 'kiwami' && S.entries.filter(function (x) { return !x.cancel; }).length >= 18) throw err('出場者はもう18人です。欠席の人を取消にしてから足してください');
         S.entries.push({ id: uid('E'), ts: iso(now), name: nm, pref: PREFS.indexOf(p.pref) >= 0 ? p.pref : '', msg: String(p.msg || '').slice(0, 500), sel: '出場', checkin: !!p.checkin, cancel: false, src: p.src || (kind === 'michi' ? '渦ノ道' : '運営'), rights: +p.rights || 0, tb: '' });
         save(); return { ok: true };
       }
@@ -1696,8 +1696,8 @@ var UZX = (function () {
         need(); var n = 0;
         if (started()) throw err('組分けのあとは取り込めません');
         var newN = 0, seenN = {}; (p.rows || []).forEach(function (r) { var k = norm(r.name); if (!k || seenN[k]) return; seenN[k] = 1; if (!S.entries.some(function (e) { return norm(e.name) === k; })) newN++; });
-        var limit = kind === 'kiwami' ? 18 - S.entries.filter(function (x) { return !x.cancel; }).length : capOf() - selCount();
-        if (newN > limit) throw err('取り込むと' + (kind === 'kiwami' ? '18人' : '定員') + 'を超えます（新しく' + newN + '人、あと' + Math.max(0, limit) + '人まで）');
+        var limit = kind === 'kiwami' ? 36 - S.entries.filter(function (x) { return !x.cancel; }).length : capOf() - selCount();
+        if (newN > limit) throw err('取り込むと' + (kind === 'kiwami' ? '36人' : '定員') + 'を超えます（新しく' + newN + '人、あと' + Math.max(0, limit) + '人まで）');
         (p.rows || []).forEach(function (r) {
           var nm2 = String(r.name || '').trim().slice(0, 20); if (!nm2) return;
           var ex = S.entries.filter(function (e) { return norm(e.name) === norm(nm2); })[0];
@@ -1715,7 +1715,7 @@ var UZX = (function () {
         }
         if ((p.field === 'checkin' || p.field === 'cancel') && started()) throw err('組分けのあとは受付・取消を変えられません。変えるときは先に組分けを消してください');
         if (p.field === 'checkin') { if (e2.cancel) throw err('取消の人は受付できません'); if (kind === 'michi' && e2.sel !== '出場') throw err('出場が決まっていない人は受付できません'); e2.checkin = !!p.value; }
-        else if (p.field === 'cancel') { if (p.value && S.matches.some(function (m) { return m.p1 === e2.id || m.p2 === e2.id; })) throw err('試合が組まれている人は取消にできません'); if (!p.value && e2.cancel) { if (kind === 'michi' && e2.sel === '出場' && selCount() >= capOf()) throw err('出場はもう' + capOf() + '人です'); if (kind === 'kiwami' && S.entries.filter(function (x) { return !x.cancel; }).length >= 18) throw err('出場者はもう18人です'); }
+        else if (p.field === 'cancel') { if (p.value && S.matches.some(function (m) { return m.p1 === e2.id || m.p2 === e2.id; })) throw err('試合が組まれている人は取消にできません'); if (!p.value && e2.cancel) { if (kind === 'michi' && e2.sel === '出場' && selCount() >= capOf()) throw err('出場はもう' + capOf() + '人です'); }
           e2.cancel = !!p.value; if (e2.cancel) e2.checkin = false; }
         else if (p.field === 'sel') {
           if (['申込', '出場', '落選'].indexOf(p.value) < 0) throw err('選び方がおかしいです');
@@ -1748,7 +1748,7 @@ var UZX = (function () {
         need(); if (S.matches.length) throw err('もう組分けしています');
         var ps = players(S, kind);
         if (kind === 'michi' && ps.length > capOf()) throw err('出場は' + capOf() + '人までです（いま受付済み ' + ps.length + '人）');
-        if (kind === 'kiwami' && ps.length !== 18) throw err('渦ノ極は18人で抽選します（いま受付済み ' + ps.length + '人）。欠席は補欠から繰り上げてください');
+        if (kind === 'kiwami' && ps.length < 9) throw err('渦ノ極は9人以上で抽選します（いま受付済み ' + ps.length + '人）');
         if (!ps.length) throw err('受付済みの人がいません');
         var plan = groupPlan(ps.length, kind), C = Math.max(1, +st['コート数'] || 8), gs;
         var cur2 = store.settings(); cur2['_drawn'] = '1'; cur2['_roster'] = ps.map(function (e) { return e.id; }).join(','); store.setSettings(cur2); S.drawn = true; S.roster = list(cur2['_roster']);
@@ -1824,7 +1824,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-22', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-23', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   var CONFIG = {
@@ -3019,7 +3019,7 @@ window.UZFB_OWN = true;
     h += '<h2>年間記録</h2>';
     if (goku.length) h += '<h3>歴代の渦王 <span class="muted small">渦ノ極の優勝</span></h3><div class="list">' + goku.map(function (r) { return '<div class="row"><span class="tag gold">' + esc(ev(r.event)) + '</span><span class="nm">' + esc(r.name) + '<small>' + esc(r.pref) + '</small></span></div>'; }).join('') + '</div>';
     h += '<h3>歴代の渦者 <span class="muted small">渦潮の優勝</span></h3><div class="list">' + (champ.map(function (r) { return '<div class="row"><span class="tag gold">' + esc(ev(r.event)) + '</span><span class="nm">' + esc(r.name) + '<small>' + esc(r.pref) + '</small></span></div>'; }).join('') || '<div class="row muted">まだいません</div>') + '</div>';
-    h += '<h3>渦ノ極 出場者 <span class="muted small">' + sl.unique + '名</span></h3>' + '<p class="small muted">渦ノ極は18人。のこり <b>' + sl.michi + '人</b>は渦ノ道から進みます' + (sl.dup ? '（2回以上進んだ人がいるため、のべ' + (sl.unique + sl.dup) + '回のうち' + sl.unique + '人）' : '') + '。</p>' + '<div class="list">' + (k.map(li).join('') || '<div class="row muted">まだいません</div>') + '</div>';
+    h += '<h3>渦ノ極 出場者 <span class="muted small">' + sl.unique + '名</span></h3>' + '<p class="small muted">渦ノ極は直接 ' + sl.unique + '人＋渦ノ道から <b>' + sl.michi + '人</b>＝<b>' + (sl.unique + sl.michi) + '人</b>' + (sl.dup ? '（2回以上進んだ人がいるため、のべ' + (sl.unique + sl.dup) + '回で' + sl.unique + '人）' : '') + '。</p>' + '<div class="list">' + (k.map(li).join('') || '<div class="row muted">まだいません</div>') + '</div>';
     if (m.length) h += '<h3>渦ノ道</h3><div class="list">' + m.map(li).join('') + '</div>';
     if (kan.length) h += '<h3>渦ノ関門</h3><div class="list">' + kan.map(function (r) { return '<div class="row"><span class="tag">' + esc(ev(r.event)) + '</span><span class="nm small" style="font-weight:400;white-space:normal">' + esc(r.detail) + '</span></div>'; }).join('') + '</div>';
     h += seasonAdmin();
@@ -3473,6 +3473,30 @@ window.UZFB_OWN = true;
     rows.push({ kind: '渦ノ極', name: nm, pref: pref, num: mx + 1, detail: det || '出場権（運営）' });
     return act('addSeason', { event: ev, rows: rows }, nm + ' さんを渦ノ極に追加しました');
   }
+  // フル参加：今シーズンの渦潮の回（渦ノ道・渦ノ極の記録は除く）すべてに名前がある人
+  function fullSheet() {
+    var rows = S.season || [], strip = function (e) { return String(e).replace(/（.*）/, '').trim(); };
+    var evs = {}, full = {};
+    rows.forEach(function (r) { if (/^渦ノ/.test(r.event)) return; var k = strip(r.event); if (!evs[k] || String(r.event).length > evs[k].length) evs[k] = String(r.event); });
+    var keys = Object.keys(evs).sort(); if (!keys.length) { toast('渦潮の記録がありません'); return; }
+    var last = evs[keys[keys.length - 1]], P = {};
+    rows.forEach(function (r) { if (/^渦ノ/.test(r.event)) return; var n = UZX.norm(r.name); if (!n) return; var x = P[n] = P[n] || { name: r.name, pref: '', ev: {}, kw: 0, full: false }; if (r.pref && r.pref !== '世界') x.pref = r.pref; x.ev[strip(r.event)] = 1; if (r.kind === '渦ノ極' && r.status !== '辞退') { x.kw++; if (r.detail === 'フル参加') x.full = true; } });
+    var cand = Object.keys(P).map(function (k) { return P[k]; }).filter(function (x) { return keys.every(function (k) { return x.ev[k]; }) && !x.full; });
+    openSheet('<h3>フル参加の人 <span class="muted small">' + keys.length + '回すべてに出た人</span></h3>'
+      + (cand.length ? '<p class="small muted">印を付けた人に、' + esc(strip(last)) + 'の権利として「フル参加」の出場権を与えます。すでに渦ノ極の権利がある人は、最初は印を外しています。</p><div class="list">' + cand.map(function (x, i) { return '<label class="row" style="cursor:pointer"><input type="checkbox" data-fc="' + i + '"' + (x.kw ? '' : ' checked') + ' style="width:22px;height:22px;margin:0 10px 0 0"><span class="nm">' + esc(x.name) + '<small>' + esc(x.pref) + '</small></span>' + (x.kw ? '<span class="tag ok">権利あり</span>' : '') + '</label>'; }).join('') + '</div><p class="errmsg" id="fcE"></p><div class="btns"><button class="btn ghost" data-close>閉じる</button><button class="btn" id="fcB">出場権を与える</button></div>'
+        : '<p>新しく与える人はいません（フル参加の人は、もう与えてあります）。</p><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>'));
+    var b = $('fcB'); if (!b) return;
+    b.onclick = function () {
+      var pick = cand.filter(function (x, i) { return document.querySelector('[data-fc="' + i + '"]').checked; });
+      if (!pick.length) { $('fcE').textContent = '1人も選ばれていません'; return; }
+      // 同じ回の手入力の渦ノ極は入れ替わるので、いまある分もいっしょに送る
+      var keep = rows.filter(function (r) { return r.event === last && r.kind === '渦ノ極' && r.src === '手入力'; }), mx = keep.reduce(function (m, r) { return Math.max(m, +r.num || 0); }, 0);
+      var out = keep.map(function (r) { return { kind: '渦ノ極', name: r.name, pref: r.pref, num: r.num, detail: r.detail, status: r.status }; });
+      pick.forEach(function (x, i) { out.push({ kind: '渦ノ極', name: x.name, pref: x.pref, num: mx + 1 + i, detail: 'フル参加' }); });
+      b.disabled = true;
+      act('addSeason', { event: last, rows: out }, pick.length + '人に渦ノ極の出場権を与えました').then(closeSheet, function (er) { b.disabled = false; $('fcE').textContent = er.message; });
+    };
+  }
   function seasonAdmin() {
     var rows = (S.season || []).slice().sort(function (a, b) { return a.event < b.event ? -1 : a.event > b.event ? 1 : (+a.num || 0) - (+b.num || 0); });
     var h = (FB.box !== 'live' ? '' : '<h3>テスト版から引き継ぐ</h3><div class="card"><p class="small muted" style="margin:0 0 8px">テスト用の置き場所（test）に入れた年間記録（優勝・渦ノ極・渦ノ道・参加など）と、次回の優先権者・指定枠（空ならこちらも空に）を、この本番に写します。もう一度押しても重なりません（同じ回の手入力分は入れ替わります）。</p><p class="errmsg" id="tkE"></p><button class="btn" type="button" id="tkB">テスト版の年間記録を引き継ぐ</button></div>')
@@ -3521,6 +3545,7 @@ window.UZFB_OWN = true;
       }).catch(function (er) { b.disabled = false; e.textContent = er.message; });
     };
     Array.prototype.forEach.call(p.querySelectorAll('[data-kap]'), function (b) { b.onclick = function () { kap = b.dataset.kap; Array.prototype.forEach.call(p.querySelectorAll('[data-kap]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
+    if ($('fullB')) $('fullB').onclick = fullSheet;
     $('kaB').onclick = function () {
       var ev = $('kaEv').value.trim(), nm = $('kaN').value.trim(), det = $('kaD').value.trim(), e = $('kaE');
       e.textContent = '';
@@ -3550,7 +3575,10 @@ window.UZFB_OWN = true;
   function srcTag(e) { return e.src === '渦ノ道' ? '<span class="tag">渦ノ道</span>' : e.src === '補欠' ? '<span class="tag wait">繰り上げ</span>' : ''; }
   function planText(n) {
     var p = UZX.groupPlan(n, FB.kind);
-    if (FB.kind === 'kiwami') return n + '人 → ' + p.groups + '組の総当たり → 決勝トーナメント8人';
+    if (FB.kind === 'kiwami') {
+      var per = Math.floor(8 / p.groups), ex = 8 - per * p.groups, sz = Math.floor(n / p.groups), big = n % p.groups;
+      return n + '人 → ' + p.groups + '組（' + (big ? sz + 1 + '人×' + big + '・' : '') + sz + '人×' + (p.groups - big) + '）の総当たり → 決勝トーナメント8人（各組' + per + '位まで' + (ex ? '＋' + (per + 1) + '位の上位' + ex + '人' : '') + '）';
+    }
     if (!p.groups) return n + '人 → 試合なしで全員通過';
     return n + '人 → ' + (p.groups === 1 ? '全員で総当たり、上位' + p.pass + '人' : p.groups + '組の総当たり、各組上位' + p.pass + '人') + 'が通過';
   }
@@ -3719,7 +3747,7 @@ window.UZFB_OWN = true;
     var h = '<div class="steps">' + names.map(function (x, i) { return x ? '<span class="' + (i < cur ? 'past' : i === cur ? 'now' : '') + '">' + x + '</span>' : ''; }).join('') + '</div>';
     var lefts = function (f) { return S.matches.filter(function (m) { return f(m) && !m.sets && m.p1 && m.p2; }); };
     var wait = function (ms) { return ms.length ? '<div class="list">' + ms.slice(0, 6).map(mrow).join('') + '</div>' + (ms.length > 6 ? '<p class="small muted">ほか ' + (ms.length - 6) + '試合</p>' : '') : ''; };
-    if (cur === 0) h += '<div class="hero"><div class="k">いま</div><div class="v">受付 ' + n + '名</div><p class="small muted" style="margin:2px 0 8px">' + (n ? planText(n) : '受付すると、ここに人数と組分けの形が出ます。') + (FB.kind === 'kiwami' && n && n !== 18 ? '（18人そろうと抽選できます）' : '') + '</p><button class="btn wide big-act" id="xDraw"' + ((FB.kind === 'kiwami' ? n !== 18 : n < 1) ? ' disabled' : '') + '>組分けをする（抽選）<small>受付済みの人で組を決めます</small></button></div>';
+    if (cur === 0) h += '<div class="hero"><div class="k">いま</div><div class="v">受付 ' + n + '名</div><p class="small muted" style="margin:2px 0 8px">' + (n ? planText(n) : '受付すると、ここに人数と組分けの形が出ます。') + (FB.kind === 'kiwami' && n && n < 9 ? '（9人以上で抽選できます）' : '') + '</p><button class="btn wide big-act" id="xDraw"' + ((FB.kind === 'kiwami' ? n < 9 : n < 1) ? ' disabled' : '') + '>組分けをする（抽選）<small>受付済みの人で組を決めます</small></button></div>';
     else if (cur === 1) { var lp = lefts(function (m) { return m.stage === '予選'; }); h += '<div class="hero"><div class="k">いま</div><div class="v">予選 のこり ' + lp.length + '試合</div>' + (!pre.some(function (m) { return m.sets; }) ? '<div class="btns"><button class="btn ghost sm" id="xUnDraw">組分けを消す（2回押し）</button></div>' : '') + '</div>' + wait(lp); }
     else if (FB.kind === 'kiwami' && cur === 2) {
       if (!ko.length) h += '<div class="hero"><div class="k">いま</div><div class="v">予選 終了</div>' + (S.ties.length ? '<p style="color:var(--bad);font-weight:700">同点で決まらないところがあります（' + esc(S.ties.join('・')) + '）。下でモルックアウトの順番を入れてください。</p>' : '') + '<button class="btn wide big-act" id="xKO"' + (S.ties.length ? ' disabled' : '') + '>決勝トーナメントを作る<small>8人。準々決勝で同じ組どうしは当たりません</small></button></div>';
@@ -3845,8 +3873,9 @@ window.UZFB_OWN = true;
       on('xSubs', function () { FB.peek(S.settings['渦ノ道の置き場所'] || 'michi-test').then(function (m) {
         var byId = {}; m.entries.forEach(function (e) { byId[e.id] = e; }); var have = {}; S.entries.forEach(function (e) { if (!e.cancel) have[UZX.norm(e.name)] = 1; });
         var subs = (m.subs || []).map(function (x) { return byId[x]; }).filter(function (e) { return e && !have[UZX.norm(e.name)]; });
-        var act18 = S.entries.filter(function (e) { return !e.cancel; }).length, gap = 18 - act18;
-        openSheet('<h3>渦ノ道の補欠</h3><p class="small muted">' + (gap > 0 ? '欠員 ' + gap + '人。上から順に繰り上げます。' : '欠員はいません（出場者18人）。欠席の人を取消にすると、繰り上げられます。') + '</p><div class="list">' + (subs.map(function (e, i) { return '<div class="row"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span>' + (i === 0 && gap > 0 && !S.drawn ? '<button class="btn sm" data-up="' + i + '">繰り上げ</button>' : '') + '</div>'; }).join('') || '<div class="row muted">補欠はいません</div>') + '</div><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
+        // 欠員＝取消にした人の数 − すでに繰り上げた人の数
+        var gap = S.entries.filter(function (e) { return e.cancel; }).length - S.entries.filter(function (e) { return !e.cancel && e.src === '補欠'; }).length;
+        openSheet('<h3>渦ノ道の補欠</h3><p class="small muted">' + (gap > 0 ? '欠員 ' + gap + '人。上から順に繰り上げます。' : '欠員はいません。欠席の人を取消にすると、繰り上げられます。') + '</p><div class="list">' + (subs.map(function (e, i) { return '<div class="row"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span>' + (i === 0 && gap > 0 && !S.drawn ? '<button class="btn sm" data-up="' + i + '">繰り上げ</button>' : '') + '</div>'; }).join('') || '<div class="row muted">補欠はいません</div>') + '</div><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
         Array.prototype.forEach.call(document.querySelectorAll('[data-up]'), function (b) { b.onclick = function () { var e = subs[+b.dataset.up]; b.disabled = true; FB.peek(S.settings['渦ノ道の置き場所'] || 'michi-test').then(function (m2) {
           var by2 = {}; m2.entries.forEach(function (x) { by2[x.id] = x; }); var have2 = {}; S.entries.forEach(function (x) { if (!x.cancel) have2[UZX.norm(x.name)] = 1; });
           var first = (m2.subs || []).map(function (x) { return by2[x]; }).filter(function (x) { return x && !have2[UZX.norm(x.name)]; })[0];
