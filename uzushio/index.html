@@ -28,7 +28,7 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .top .ev{font-size:13px;color:var(--sub);line-height:1.35;flex:1}
 .top .ev b{color:var(--ink);font-weight:700}
 .ib{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
-.adm-badge{font-size:12px;font-weight:700;background:var(--pri);color:var(--on);padding:2px 8px;border-radius:999px}
+.adm-badge{border:0;cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;background:var(--pri);color:var(--on);padding:2px 8px;border-radius:999px}
 main{max-width:40rem;margin:0 auto;padding:12px 12px 24px}
 h2{font-size:20px;margin:6px 0 10px}
 h3{font-size:16px;margin:18px 0 8px}
@@ -165,9 +165,9 @@ footer .lnk{background:none;border:0;text-decoration:underline;cursor:pointer;pa
 </head>
 <body>
 <header class="top"><div class="in">
-  <h1>渦潮</h1>
+  <h1 id="brand">渦潮</h1>
   <div class="ev" id="evLine"></div>
-  <span class="adm-badge" id="admBadge" hidden>運営</span>
+  <button type="button" class="adm-badge" id="admBadge" hidden aria-label="渦潮・渦ノ道・渦ノ極の切り替え">運営 ▾</button>
   <button class="ib" id="thBtn" type="button" aria-label="明るい画面・暗い画面の切り替え"></button>
 </div></header>
 <main id="main"><p class="muted">読み込んでいます…</p></main>
@@ -1777,7 +1777,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-7', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-8', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 4;
   var CONFIG = {
@@ -2752,7 +2752,8 @@ window.UZFB_OWN = true;
     if (!S) return;
     var st = S.settings;
     $('evLine').innerHTML = '<b>' + esc(st['回'] || '') + '</b><br>' + esc(st['開催日'] ? fmtDT(jst(st['開催日'])) : '') + (FB.fake ? ' ・ 練習' : FB.box !== 'live' ? ' ・ ' + esc(FB.box) : '');
-    $('admBadge').hidden = !ADMIN;
+    $('admBadge').hidden = !ADMIN; $('brand').textContent = FB.kind === 'michi' ? '渦ノ道' : FB.kind === 'kiwami' ? '渦ノ極' : '渦潮';
+    $('admBadge').onclick = switchSheet;
     var T = tabsFor();
     if (!T.some(function (t) { return t[0] === tab; })) tab = T.length ? T[0][0] : '';
     var qn = queue().length;
@@ -3658,6 +3659,13 @@ window.UZFB_OWN = true;
   function vSys() {
     after(function () { FB.sysCard($('sysBox')); $('outB').onclick = function () { FB.signOut(); }; });
     return '<div id="sysBox"></div><div class="btns"><button class="btn ghost" id="outB">ログアウト</button></div>';
+  }
+  // 運営：渦潮・渦ノ道・渦ノ極を切り替える（本番どうし・テストどうし）
+  function switchSheet() {
+    var t = FB.isTest, L = [['uzu', '渦潮', t ? 'test' : 'live'], ['michi', '渦ノ道', t ? 'michi-test' : 'michi'], ['kiwami', '渦ノ極', t ? 'kiwami-test' : 'kiwami']];
+    var go = function (box) { var q = ['page=admin']; if (box !== (FB.fake ? 'test' : 'live')) q.push('box=' + box); if (FB.fake) q.push('fake=1'); return location.pathname + '?' + q.join('&'); };
+    openSheet('<h3>どの大会の運営画面を開きますか</h3><div class="list">' + L.map(function (x) { return '<a class="row" style="text-decoration:none;color:inherit" href="' + go(x[2]) + '"><span class="nm">' + x[1] + '<small>' + (t ? 'テスト用' : '本番') + '</small></span>' + (FB.kind === x[0] ? '<span class="tag ok">いまここ</span>' : '') + '</a>'; }).join('') + '</div>'
+      + '<p class="small muted">' + (t ? '本番に移るときは、URLの box=… を消して開いてください。' : 'テスト用は、URLに ?box=test（渦ノ道は michi-test、渦ノ極は kiwami-test）を付けて開きます。') + '</p><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
   }
   /* ---------- 起動 ---------- */
   FB.init().then(function () { var t = new URLSearchParams(location.search).get('tab'); if (t) tab = t === 'match' ? 'match' : t; return load(); }).then(function () { if (queue().length) flushQueue(); });
