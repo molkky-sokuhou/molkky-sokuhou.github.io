@@ -1824,7 +1824,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-18', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-19', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   var CONFIG = {
@@ -2939,7 +2939,8 @@ window.UZFB_OWN = true;
       var k = UZX.norm(r.name); if (!k) return;
       if (!P[k]) { P[k] = { name: r.name, pref: r.pref, ev: {}, champ: 0, kiwami: 0, michi: 0, best: 99 }; order.push(k); }
       var x = P[k]; if (r.pref && r.pref !== '世界') x.pref = r.pref;
-      var e = x.ev[r.event] = x.ev[r.event] || { event: r.event, parts: [] };
+      // 同じ回は大会名の書き方が違っても1回と数える（かっこの中を除いた名前でまとめる）
+      var ek = ev(r.event).trim(), e = x.ev[ek] = x.ev[ek] || { event: ek, parts: [] };
       if (r.kind === '優勝') { x.champ++; e.parts.unshift('優勝（渦者）'); }
       else if (r.kind === '渦ノ極') { if (r.status !== '辞退') x.kiwami++; if (+r.num >= 1 && +r.num <= 4) x.best = Math.min(x.best, +r.num); if (r.detail && r.detail !== '優勝' && r.detail !== '渦王') e.parts.push(r.detail); e.parts.push('渦ノ極' + (r.status === '辞退' ? '（辞退）' : '')); }
       else if (r.kind === '渦ノ道') { x.michi++; e.parts.push('渦ノ道'); }
@@ -2964,7 +2965,7 @@ window.UZFB_OWN = true;
         var x = P[r.dataset.pl], evs = Object.keys(x.ev).sort();
         openSheet('<h3>' + esc(x.name) + ' <span class="muted small">' + esc(x.pref) + '</span></h3>'
           + '<div class="stats"><div class="stat"><b>' + x.n + '</b><span>出場</span></div><div class="stat"><b>' + x.champ + '</b><span>渦者</span></div><div class="stat"><b>' + (x.best < 99 ? x.best + '位' : '—') + '</b><span>最高順位</span></div></div>'
-          + '<div class="list">' + evs.map(function (k) { var e = x.ev[k]; return '<div class="row"><span class="nm">' + esc(ev(k)) + '</span><span class="small">' + (e.parts.length ? esc(e.parts.join('・')) : '出場') + '</span></div>'; }).join('') + '</div>'
+          + '<div class="list">' + evs.map(function (k) { var e = x.ev[k]; return '<div class="row"><span class="nm">' + esc(ev(k)) + '</span><span class="small">' + (e.parts.length ? esc(e.parts.filter(function (v, i, A) { return A.indexOf(v) === i; }).join('・')) : '出場') + '</span></div>'; }).join('') + '</div>'
           + '<div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
       }; });
     });
@@ -2978,7 +2979,7 @@ window.UZFB_OWN = true;
       if (r.kind === '次回優先権' || r.kind === '渦ノ関門') return;
       var k = UZX.norm(r.name); if (!k) return;
       if (!P[k]) { P[k] = { name: r.name, pref: r.pref, ev: {} }; order.push(k); }
-      if (r.pref && r.pref !== '世界') P[k].pref = r.pref; P[k].ev[r.event] = 1;
+      if (r.pref && r.pref !== '世界') P[k].pref = r.pref; P[k].ev[ev(r.event).trim()] = 1;
     });
     var list = order.map(function (k) { var x = P[k]; x.n = Object.keys(x.ev).length; return x; }).sort(function (a, b) { return (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); });
     var h = '<h2>参加の記録 <span class="muted small">' + list.length + '名</span></h2><p class="small muted" style="margin:0 0 8px">今シーズンの渦潮シリーズに出た回数。名前を押すと、出た回が見られます。</p>'
