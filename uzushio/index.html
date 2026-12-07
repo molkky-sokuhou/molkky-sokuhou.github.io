@@ -1385,7 +1385,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.06-1', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-1', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 2;
   var CONFIG = {
@@ -1691,11 +1691,15 @@ window.UZFB_OWN = true;
       A = m[0]; S = m[1]; app = A.initializeApp(CONFIG, 'uzushio'); db = S.initializeFirestore(app, {}, DBID);
     });
     ready.catch(function () { U.failed = true; if (U.onChange) U.onChange(); });
+    if (U.view === 'admin') setTimeout(function () { loadAuth().catch(function () {}); }, 0);
     var authReady = null;
     function loadAuth() {
-      if (!authReady) authReady = ready.then(function () { return import(base + 'firebase-auth.js'); }).then(function (m) {
-        Au = m; auth = Au.getAuth(app);
-        Au.getRedirectResult(auth).catch(function () {});
+      // ログインの部品は、データベースの部品と同時に読み込む（運営の画面だけ）
+      if (!authReady) authReady = Promise.all([ready, import(base + 'firebase-auth.js')]).then(function (a) {
+        var m = a[1]; Au = m; auth = Au.getAuth(app);
+        // リダイレクトでログインして戻ってきたときだけ、その結果を受け取る（毎回は確かめない）
+        var redir = false; try { redir = sessionStorage.getItem('uz_redirect') === '1'; sessionStorage.removeItem('uz_redirect'); } catch (e) {}
+        if (redir) Au.getRedirectResult(auth).catch(function () {});
         Au.onAuthStateChanged(auth, function (u) { authCbs.forEach(function (cb) { cb(u); }); });
       });
       return authReady;
@@ -1759,7 +1763,7 @@ window.UZFB_OWN = true;
           return loadAuth().then(function () {
             var pv = new Au.GoogleAuthProvider(); pv.setCustomParameters({ prompt: 'select_account' });
             return Au.signInWithPopup(auth, pv).catch(function (e) {
-              if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].indexOf(e.code) >= 0) return Au.signInWithRedirect(auth, pv);
+              if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].indexOf(e.code) >= 0) { try { sessionStorage.setItem('uz_redirect', '1'); } catch (x) {} return Au.signInWithRedirect(auth, pv); }
               throw e;
             });
           });
@@ -1769,7 +1773,9 @@ window.UZFB_OWN = true;
       },
       rulesOk: function () {
         return ready.then(function () { return S.getDocFromServer(ref('rulesVer/' + RULES_NO)); }).then(function () {
-          return S.getDocFromServer(ref('rulesVer/' + (RULES_NO + 1))).then(function () { return 'newer'; }, function () { return 'ok'; });
+          // 次の版のルールがもう公開されていないか（この画面が古い）は、待たずに裏で確かめる
+          S.getDocFromServer(ref('rulesVer/' + (RULES_NO + 1))).then(function () { U.rulesNewer = true; if (U.onChange) U.onChange(); }, function () {});
+          return 'ok';
         }, function (e) { var c = e && e.code; return c === 'permission-denied' ? 'denied' : c === 'not-found' ? 'nodb' : c === 'unavailable' ? 'offline' : 'err:' + (c || e.message); });
       },
       projectId: CONFIG.projectId,
@@ -1807,7 +1813,7 @@ window.UZFB_OWN = true;
   function watchAll() {
     unsubs.forEach(function (f) { f(); }); unsubs = [];
     C.gotBase = C.gotReq = C.gotRes = false;
-    var arrived = function () { if (C.gotBase && C.gotReq && C.gotRes) { U.cachedAt = 0; saveCache(); scheduleSync(); if (firstData) { firstData(); firstData = null; } if (U.onChange) U.onChange(); } };
+    var arrived = function () { if (C.gotBase && C.gotReq && C.gotRes) { U.cachedAt = 0; U.watchErr = ''; saveCache(); scheduleSync(); if (firstData) { firstData(); firstData = null; } if (U.onChange) U.onChange(); } };
     if (staffOn) {
       unsubs.push(D.watch(P.main, false, function (d) { C.main = d.exists ? d.data : null; C.gotBase = true; arrived(); }, watchErr));
       unsubs.push(D.watch(P.reqp, true, function (a) { C.reqp = {}; a.forEach(function (x) { C.reqp[x.id] = x.data; }); if (U.onChange && C.gotBase) U.onChange(); }, watchErr));
@@ -1828,7 +1834,10 @@ window.UZFB_OWN = true;
     try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); if (!c || !c.raw) return false; C.raw = c.raw; C.req = c.req || []; C.res = c.res || []; C.oc = c.oc || null; U.cachedAt = c.at; return true; } catch (e) { return false; }
   }
   var lastErr = '';
-  function watchErr(e) { lastErr = (e && e.code) || 'error'; if (U.onChange) U.onChange(); }
+  function watchErr(e) { lastErr = (e && e.code) || 'error'; U.watchErr = lastErr; if (U.onChange) U.onChange(); }
+  // 画面に出す受信の状態：データがそろったか（前回の情報で代わりに出しているか）
+  U.loaded = function () { return (C.gotBase && C.gotReq && C.gotRes) || !!U.cachedAt; };
+  U.retry = function () { U.watchErr = ''; lastErr = ''; watchAll(); if (U.onChange) U.onChange(); };
   function baseNow() {
     if (staffOn) return C.main ? JSON.parse(C.main.data) : initBase();
     return C.raw ? JSON.parse(C.raw.data) : null;
@@ -1848,9 +1857,9 @@ window.UZFB_OWN = true;
   U.call = function (action, payload) {
     payload = clone(payload || {});
     delete payload.admin;
+    if (action === 'state') return Promise.resolve({ ok: true, data: stateOf(current()) });
     var p = firstReady;
     return p.then(function () {
-      if (action === 'state') return { ok: true, data: stateOf(current()) };
       if (action === 'adminCheck') return staffOn ? { ok: true, data: { ok: true } } : { ok: false, error: '運営のアカウントでログインしてください' };
       if (action === 'entry') return doEntry(payload);
       if (action === 'result') return doResult(payload);
@@ -2003,10 +2012,11 @@ window.UZFB_OWN = true;
       if (user !== u) return false;
       rulesState = s;
       if (s === 'ok' || s === 'newer') {
-        staffOn = true; firstReady = new Promise(function (r) { firstData = r; }); watchAll();
-        return firstReady.then(function () {
-          if (!C.main) return staffCall('__init', {});
-        }).then(function () { if (loginOk) { var f = loginOk; loginOk = null; f(); } return true; });
+        staffOn = true; C.main = null; firstReady = new Promise(function (r) { firstData = r; }); watchAll();
+        // 運営だと分かったらすぐ運営の画面を出す（データは受信中と表示）。中身がまだない新しい大会だけ、受信がそろってから最初の保存をする
+        firstReady.then(function () { if (staffOn && !C.main) staffCall('__init', {}).catch(function () {}); });
+        if (loginOk) { var f = loginOk; loginOk = null; f(); }
+        return true;
       }
       staffOn = false; renderLoginBox(); return false;
     });
@@ -2016,6 +2026,7 @@ window.UZFB_OWN = true;
     var u = user, h = '<h2>運営の画面</h2>';
     if (FAKE) h += '<div class="note">練習です。データはこのブラウザの中だけに保存されます。</div>';
     if (U.failed) h += '<div class="pend ng"><b>Firebaseにつながりませんでした。</b><p>電波の良い場所で、ページを開き直してください。</p></div>';
+    if (!u && !U.authKnown && !FAKE) { h += '<div class="card"><p style="margin:0">ログインの状態を確かめています…</p></div>'; p.innerHTML = h; return; }
     if (!u) {
       h += '<p class="lead">申込の確認・当日の受付と進行・結果の修正・設定を行う画面です。運営のGoogleアカウントでログインしてください。</p><div class="card"><button class="btn wide" id="fbIn">' + (FAKE ? '練習の運営としてログイン' : 'Googleでログイン') + '</button><p class="errmsg" id="fbMsg">' + esc(loginMsg) + '</p></div>';
     } else {
@@ -2048,7 +2059,7 @@ window.UZFB_OWN = true;
   function setMsg(t) { loginMsg = t; var e = document.getElementById('fbMsg'); if (e) e.textContent = t; var e2 = document.getElementById('sysMsg'); if (e2) e2.textContent = t; }
   function loadGsi() { if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve(); return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
   var CID = '', GSI = false;
-  function prep() { if (FAKE) return; D.deployClientId().then(function (c) { CID = c || ''; }); loadGsi().then(function () { GSI = true; }, function () {}); }
+  function prep() { if (FAKE) return; D.deployClientId().then(function (c) { CID = c || ''; }, function () {}); loadGsi().then(function () { GSI = true; }, function () {}); }
   function publishRules() {
     if (FAKE) { setMsg('練習では公開しません'); return; }
     if (!user || user.email !== OWNER) return setMsg('ルールの公開は、マルックさんのアカウントだけができます');
@@ -2168,20 +2179,16 @@ window.UZFB_OWN = true;
     D = FAKE ? fakeDriver() : fireDriver();
     chrome(); checkVersion(false);
     firstReady = new Promise(function (r) { firstData = r; });
-    watchAll();
-    // 30秒たってもデータが来ないとき（電波なし・データベースがない）は、空のまま開く
-    var timeout = new Promise(function (r) { setTimeout(r, FAKE ? 50 : (U.view !== 'admin' && loadCache()) ? 0 : 8000); });
-    var pubReady = Promise.race([firstReady, timeout]);
-    firstReady = pubReady;
-    if (U.view !== 'admin') return pubReady;
-    prep();
-    return new Promise(function (res) {
-      var first = true;
-      D.auth.onChange(function (u) {
-        if (!u) { staffOn = false; user = null; if (first) { first = false; res(); } renderLoginBox(); return; }
-        checkStaff(u).then(function () { if (first) { first = false; res(); } });
-      });
+    // 画面はすぐに出す（データを待たない）。データがそろうまでは、画面の側で「受信中」と出す
+    if (U.view !== 'admin') { loadCache(); watchAll(); return Promise.resolve(); }
+    // 運営の画面：公開用は読まず、ログインの状態が分かってから運営用を受信する
+    prep(); U.authKnown = false;
+    D.auth.onChange(function (u) {
+      U.authKnown = true;
+      if (!u) { staffOn = false; user = null; renderLoginBox(); if (U.onChange) U.onChange(); return; }
+      checkStaff(u);
     });
+    return Promise.resolve();
   };
 })();
 
@@ -2283,7 +2290,7 @@ window.UZFB_OWN = true;
 
   /* ---------- 状態 ---------- */
   function isDay() { return !!S && S.phase && S.phase !== 'エントリー'; }
-  function setState(d) { S = d; admin = !!d.admin; render(); }
+  function setState(d) { S = d; admin = !!d.admin || (ADMIN && FB.isStaff()); render(); }
   function load() { return FB.call('state').then(function (r) { if (r.ok) setState(r.data); }); }
   FB.onState = function (d) { S = d; admin = !!d.admin; render(); };
   FB.onChange = function () { if (busy) return; if (sheetOpen && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; load(); };
@@ -2310,6 +2317,11 @@ window.UZFB_OWN = true;
     var V = { entry: vEntry, list: vList, rec: vRec, me: vMe, match: vMatch, rank: vRank, prog: vProg, recv: vRecv, set: vSet };
     var news = st['お知らせ'] ? '<div class="news">' + esc(st['お知らせ']) + '</div>' : '';
     if (ADMIN && !admin) { m.innerHTML = ''; FB.renderLogin(m, function () { load(); }); }
+    else if (!FB.loaded()) {
+      m.innerHTML = '<div class="hero off"><div class="k">' + (ADMIN ? '運営の画面' : '渦潮') + '</div><div class="v">' + (FB.watchErr ? '受信できませんでした' : FB.failed ? 'つながりませんでした' : '大会の情報を受信中…') + '</div>'
+        + (FB.watchErr || FB.failed ? '<p class="small" style="margin:4px 0 8px">' + (FB.watchErr ? '（' + esc(FB.watchErr) + '）' : '') + '電波の良い場所で、もう一度お試しください。</p><button class="btn" id="reB">もう一度受信する</button>' : '<p class="small muted" style="margin:4px 0 0">はじめて開いたときは少しかかります。次からはすぐ出ます。</p>') + '</div>';
+      var rb = $('reB'); if (rb) rb.onclick = function () { if (FB.failed) location.reload(); else FB.retry(); };
+    }
     else { m.innerHTML = news + (V[tab] ? V[tab]() : ''); if (V[tab] && V[tab].bind) V[tab].bind(m); bindAll(m); }
     jaWrap(m);
     foot(); netShow();
