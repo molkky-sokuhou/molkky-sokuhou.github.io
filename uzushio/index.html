@@ -1326,9 +1326,10 @@ var UZ = (function () {
   // 渦ノ極：同じ人が2回以上進んだら、その分を渦ノ道からの進出枠に回す
   function kiwamiSlots(season) {
     var cnt = {}, names = [];
-    season.filter(function (r) { return r.kind === '渦ノ極'; }).forEach(function (r) { var k = norm(r.name); if (!cnt[k]) { cnt[k] = 0; names.push(r.name); } cnt[k]++; });
+    season.filter(function (r) { return r.kind === '渦ノ極' && r.status !== '辞退'; }).forEach(function (r) { var k = norm(r.name); if (!cnt[k]) { cnt[k] = 0; names.push(r.name); } cnt[k]++; });
     var dup = 0, dupNames = []; names.forEach(function (n) { var c = cnt[norm(n)]; if (c > 1) { dup += c - 1; dupNames.push(n + '（' + c + '回）'); } });
-    return { unique: names.length, dup: dup, dupNames: dupNames, michi: 4 + dup };
+    // 渦ノ極は18人。直接決まった人（同じ人は1人と数える。辞退を除く）の残りが、渦ノ道から進む人数
+    return { unique: names.length, dup: dup, dupNames: dupNames, michi: Math.max(0, 18 - names.length) };
   }
   function resetEntry(store, now) {
     var st = settingsOf(store, 'entry'), entries = store.get('entries'), hist = store.get('history'), ts = isoNow(now);
@@ -1776,7 +1777,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-4', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-5', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 4;
   var CONFIG = {
@@ -2846,7 +2847,7 @@ window.UZFB_OWN = true;
     var champ = by('優勝'), k = by('渦ノ極'), m = by('渦ノ道'), kan = by('渦ノ関門');
     var h = '<h2>年間記録</h2>';
     h += '<h3>歴代の渦王</h3><div class="list">' + (champ.map(function (r) { return '<div class="row"><span class="tag gold">' + esc(ev(r.event)) + '</span><span class="nm">' + esc(r.name) + '<small>' + esc(r.pref) + '</small></span></div>'; }).join('') || '<div class="row muted">まだいません</div>') + '</div>';
-    h += '<h3>渦ノ極 出場者 <span class="muted small">' + sl.unique + '名</span></h3>' + (sl.dup ? '<p class="small muted">同じ人が2回以上進んだ分の ' + sl.dup + '枠は、渦ノ道から進めます（渦ノ道から ' + sl.michi + '名）。</p>' : '') + '<div class="list">' + (k.map(li).join('') || '<div class="row muted">まだいません</div>') + '</div>';
+    h += '<h3>渦ノ極 出場者 <span class="muted small">' + sl.unique + '名</span></h3>' + '<p class="small muted">渦ノ極は18人。のこり <b>' + sl.michi + '人</b>は渦ノ道から進みます' + (sl.dup ? '（2回以上進んだ人がいるため、のべ' + (sl.unique + sl.dup) + '回のうち' + sl.unique + '人）' : '') + '。</p>' + '<div class="list">' + (k.map(li).join('') || '<div class="row muted">まだいません</div>') + '</div>';
     if (m.length) h += '<h3>渦ノ道</h3><div class="list">' + m.map(li).join('') + '</div>';
     if (kan.length) h += '<h3>渦ノ関門</h3><div class="list">' + kan.map(function (r) { return '<div class="row"><span class="tag">' + esc(ev(r.event)) + '</span><span class="nm small" style="font-weight:400;white-space:normal">' + esc(r.detail) + '</span></div>'; }).join('') + '</div>';
     return h;
