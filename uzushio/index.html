@@ -1815,7 +1815,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.07-14', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.07-15', FB_VER = '13.2.0', DBID = 'uzushio', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   var CONFIG = {
@@ -2809,7 +2809,7 @@ window.UZFB_OWN = true;
       if (isDay()) return [['me', '自分', 'me'], ['match', '試合', 'grid'], ['rank', '順位', 'bars']];
       return FB.kind === 'michi' ? [['entry', '申込', 'pen'], ['list', '申込者', 'users']] : [['entry', '日程', 'pen'], ['list', '出場者', 'users']];
     }
-    if (ADMIN) return admin ? [['prog', '進行', 'flag'], ['recv', '受付', 'check'], ['match', '試合', 'grid'], ['set', '設定', 'gear'], ['sys', 'システム', 'shield']] : [];
+    if (ADMIN) return admin ? [['prog', '進行', 'flag'], ['recv', '受付', 'check'], ['match', '試合', 'grid'], ['rec', '記録', 'trophy'], ['set', '設定', 'gear'], ['sys', 'システム', 'shield']] : [];
     return isDay() ? [['me', '自分', 'me'], ['match', '試合', 'grid'], ['rank', '順位', 'bars'], ['rec', '記録', 'trophy']]
       : [['entry', '申込', 'pen'], ['list', '参加者', 'users'], ['rec', '記録', 'trophy']];
   }
@@ -2961,7 +2961,28 @@ window.UZFB_OWN = true;
     });
     return h;
   }
+  // 参加者の画面：参加の記録だけ（どの回に出たか）。歴代の結果・実績は運営画面の「記録」
   function vRec() {
+    if (admin) return vRecAdmin();
+    var rows = S.season || [], ev = function (e) { return String(e).replace(/（.*）/, ''); }, P = {}, order = [];
+    rows.forEach(function (r) {
+      if (r.kind === '次回優先権' || r.kind === '渦ノ関門') return;
+      var k = UZX.norm(r.name); if (!k) return;
+      if (!P[k]) { P[k] = { name: r.name, pref: r.pref, ev: {} }; order.push(k); }
+      if (r.pref && r.pref !== '世界') P[k].pref = r.pref; P[k].ev[r.event] = 1;
+    });
+    var list = order.map(function (k) { var x = P[k]; x.n = Object.keys(x.ev).length; return x; }).sort(function (a, b) { return (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); });
+    var h = '<h2>参加の記録 <span class="muted small">' + list.length + '名</span></h2><p class="small muted" style="margin:0 0 8px">今シーズンの渦潮シリーズに出た回数。名前を押すと、出た回が見られます。</p>'
+      + '<input type="search" id="plQ" placeholder="名前でさがす" style="width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;margin:0 0 10px">'
+      + '<div class="list">' + (list.map(function (x) { return '<div class="row" data-pl="' + esc(UZX.norm(x.name)) + '" style="cursor:pointer"><span class="nm">' + esc(x.name) + '<small>' + esc(x.pref) + '</small></span><b>' + x.n + '回</b></div>'; }).join('') || '<div class="row muted">まだ記録がありません</div>') + '</div>';
+    after(function (p) {
+      var s = $('plQ'); if (s) s.oninput = function () { var q2 = UZX.norm(this.value); Array.prototype.forEach.call(p.querySelectorAll('[data-pl]'), function (r) { r.hidden = !!q2 && r.dataset.pl.indexOf(q2) < 0; }); };
+      Array.prototype.forEach.call(p.querySelectorAll('[data-pl]'), function (r) { r.onclick = function () { var x = P[r.dataset.pl]; openSheet('<h3>' + esc(x.name) + ' <span class="muted small">' + esc(x.pref) + '</span></h3><p>出場 <b>' + x.n + '回</b></p><div class="list">' + Object.keys(x.ev).sort().map(function (e) { return '<div class="row"><span class="nm">' + esc(ev(e)) + '</span></div>'; }).join('') + '</div><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>'); }; });
+    });
+    return h;
+  }
+  // 運営の画面：歴代の結果・選手の実績・年間記録の手入力
+  function vRecAdmin() {
     var rows = S.season || [], sl = S.slots || { unique: 0, dup: 0, michi: 4 }, ev = function (e) { return String(e).replace(/（.*）/, ''); };
     var by = function (k) { return rows.filter(function (r) { return r.kind === k; }).sort(function (a, b) { return a.event < b.event ? -1 : a.event > b.event ? 1 : (+a.num || 0) - (+b.num || 0); }); };
     var li = function (r) { var dec = r.status === '辞退'; return '<div class="row"><span class="nm">' + esc(r.name) + '<small>' + esc(r.pref) + '</small></span><span class="small muted">' + esc(ev(r.event)) + (r.detail ? '・' + esc(r.detail) : '') + '</span>' + (dec ? '<span class="tag bad">辞退</span>' : '') + '</div>'; };
@@ -2975,6 +2996,8 @@ window.UZFB_OWN = true;
     h += '<h3>渦ノ極 出場者 <span class="muted small">' + sl.unique + '名</span></h3>' + '<p class="small muted">渦ノ極は18人。のこり <b>' + sl.michi + '人</b>は渦ノ道から進みます' + (sl.dup ? '（2回以上進んだ人がいるため、のべ' + (sl.unique + sl.dup) + '回のうち' + sl.unique + '人）' : '') + '。</p>' + '<div class="list">' + (k.map(li).join('') || '<div class="row muted">まだいません</div>') + '</div>';
     if (m.length) h += '<h3>渦ノ道</h3><div class="list">' + m.map(li).join('') + '</div>';
     if (kan.length) h += '<h3>渦ノ関門</h3><div class="list">' + kan.map(function (r) { return '<div class="row"><span class="tag">' + esc(ev(r.event)) + '</span><span class="nm small" style="font-weight:400;white-space:normal">' + esc(r.detail) + '</span></div>'; }).join('') + '</div>';
+    h += seasonAdmin();
+    after(function (p) { bindSeason(p); });
     return h;
   }
 
@@ -3397,7 +3420,6 @@ window.UZFB_OWN = true;
         return '<label class="f">' + k + hint + '<input type="text" data-k="' + k + '" value="' + esc(v) + '"' + (/定員|枠$|（日）|上限/.test(k) && !/指定枠/.test(k) ? ' inputmode="numeric"' : '') + '></label>';
       }).join('') + '</div>';
     }).join('') + '<button class="btn wide" type="submit">設定を保存</button></form>';
-    h += seasonAdmin();
     h += '<h3>大会の終わりに（次の回の準備）</h3><div class="card"><p class="small muted">結果とエントリーの一覧を履歴に残してから、エントリーと試合を空にします。年間記録と設定は残ります。</p>' + ((S.resetWarn || []).length ? '<div class="pend ng small">' + S.resetWarn.map(esc).join('<br>') + '</div>' : '') + '<label class="f">確認のため「リセット」と入力<input type="text" id="rsT"></label><button class="btn danger" id="rsB">' + ((S.resetWarn || []).length ? 'それでもリセット（2回押し）' : 'リセット') + '</button></div>';
     after(function (p) {
       $('setF').onsubmit = function (ev) { ev.preventDefault(); var v = {}; Array.prototype.forEach.call(p.querySelectorAll('[data-k]'), function (i) { if (i.dataset.secret && !i.value) return; v[i.dataset.k] = i.dataset.dt ? i.value.replace('T', ' ') : i.value; }); act('setSettings', { values: v }, '設定を保存しました'); };
@@ -3406,7 +3428,6 @@ window.UZFB_OWN = true;
       Array.prototype.forEach.call(p.querySelectorAll('[data-qr]'), function (b) { b.onclick = function () { openSheet('<div class="qr">' + qrSvg(urls[+b.dataset.qr]) + '</div><p class="url" style="text-align:center">' + esc(urls[+b.dataset.qr]) + '</p><div class="btns"><button class="btn" data-close>閉じる</button></div>'); }; });
       var rs = function () { act('reset', { confirm: $('rsT').value, force: (S.resetWarn || []).length > 0 }, 'リセットしました'); };
       if ((S.resetWarn || []).length) armed($('rsB'), rs); else $('rsB').onclick = rs;
-      bindSeason(p);
     });
     return h;
   }
