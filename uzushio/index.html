@@ -1827,7 +1827,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-2', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.08-3', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した。
@@ -1909,7 +1909,8 @@ window.UZFB_OWN = true;
     });
     store.put('entries', entries);
     reqs.slice().sort(function (a, b2) { return (a.at - b2.at) || (a.id < b2.id ? -1 : 1); }).forEach(function (r) {
-      if (have[r.id] || seen[r.id] || (staff && !reqps[r.id])) return;
+      if (have[r.id] || seen[r.id]) return;
+      if (staff && !reqps[r.id]) { if (info.pendAt == null || r.at < info.pendAt) info.pendAt = r.at; return; }
       info.newReq.push(r.id);
       var oc = staff ? ((reqps[r.id] || {}).oc || '') : '';
       var msg = staff ? ((reqps[r.id] || {}).msg || '') : '';
@@ -2118,8 +2119,8 @@ window.UZFB_OWN = true;
     return {
       TS: TS,
       ts: function (ms) { return ms; },
-      watch: function (path, coll, cb, err) {
-        var f = function (d) { if (privatePath(path) && !isStaff()) { if (err) err(deny()); return; } if (coll) cb(docs(d, path)); else cb(d[path] ? { exists: true, data: d[path] } : { exists: false }); };
+      watch: function (path, coll, cb, err, since) {
+        var f = function (d) { if (privatePath(path) && !isStaff()) { if (err) err(deny()); return; } if (coll) cb(docs(d, path).filter(function (x) { return since == null || x.data.at >= since; })); else cb(d[path] ? { exists: true, data: d[path] } : { exists: false }); };
         ws.push(f); setTimeout(function () { f(dbGet()); }, 0);
         return function () { ws = ws.filter(function (x) { return x !== f; }); };
       },
@@ -2204,11 +2205,12 @@ window.UZFB_OWN = true;
     var out = {
       TS: null,
       ts: function (ms) { return S.Timestamp.fromMillis(ms); },
-      watch: function (path, coll, cb, err) {
+      // since：受付・到着の時刻がこれ以降の文書だけ（公開用にたたみ込み済みの申込・結果は読まない）
+      watch: function (path, coll, cb, err, since) {
         var stop = null, dead = false;
         ready.then(function () {
           if (dead) return;
-          stop = coll ? S.onSnapshot(col(path), { includeMetadataChanges: true }, function (q) { if (q.metadata.hasPendingWrites) return; cb(q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; })); }, err || function () {})
+          stop = coll ? S.onSnapshot(since == null ? col(path) : S.query(col(path), S.where('at', '>=', S.Timestamp.fromMillis(since))), { includeMetadataChanges: true }, function (q) { if (q.metadata.hasPendingWrites) return; cb(q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; })); }, err || function () {})
             : S.onSnapshot(ref(path), function (d) { cb(d.exists() ? { exists: true, data: conv(d.data()) } : { exists: false }); }, err || function () {});
         }).catch(function () {});
         return function () { dead = true; if (stop) stop(); };
@@ -2307,11 +2309,20 @@ window.UZFB_OWN = true;
       unsubs.push(D.watch(P.main, false, function (d) { C.main = d.exists ? d.data : null; C.gotBase = true; arrived(); }, watchErr));
       unsubs.push(D.watch(P.reqp, true, function (a) { C.reqp = {}; a.forEach(function (x) { C.reqp[x.id] = x.data; }); if (U.onChange && C.gotBase) U.onChange(); }, watchErr));
     } else {
-      unsubs.push(D.watch(P.raw, false, function (d) { C.raw = d.exists ? d.data : null; C.gotBase = true; arrived(); }, watchErr));
+      // 参加者：公開用の1件を受け取ってから、そこにまだ入っていない申込・結果だけを購読する（月いちと同じく、読む数を少なく保つ）
+      var lists = false;
+      unsubs.push(D.watch(P.raw, false, function (d) {
+        C.raw = d.exists ? d.data : null; C.gotBase = true;
+        if (!lists) { lists = true; watchLists(d.exists && typeof d.data.upto === 'number' ? d.data.upto : null); }
+        arrived();
+      }, watchErr));
     }
     unsubs.push(D.watch(P.oc, false, function (d) { C.oc = d.exists ? d.data : null; }, function () {}));
-    unsubs.push(D.watch(P.req, true, function (a) { C.req = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotReq = true; arrived(); }, watchErr));
-    unsubs.push(D.watch(P.res, true, function (a) { C.res = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotRes = true; arrived(); }, watchErr));
+    if (staffOn) watchLists(null);
+    function watchLists(since) {
+      unsubs.push(D.watch(P.req, true, function (a) { C.req = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotReq = true; arrived(); }, watchErr, since));
+      unsubs.push(D.watch(P.res, true, function (a) { C.res = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotRes = true; arrived(); }, watchErr, since));
+    }
   }
   // 開いた直後に速く出すため、参加者の画面は最後に受け取った公開データをこの端末に覚えておく（個人の情報は入っていない）
   var CK = 'uz2c_' + BOX + (FAKE ? '_fake' : ''), saveT = 0;
@@ -2413,6 +2424,13 @@ window.UZFB_OWN = true;
         var full = clone(store.dump()); full._gen = gen; full._seen = seen; full._accepted = b.info.accepted;
         full.settings['運営パスコード'] = PASS; full.settings['OBI連携'] = '';
         var pub = sanitize(full), rev = (curDoc && curDoc.rev || 0) + 1;
+        // 公開用に、どこまでの申込・結果をたたみ込んだか。参加者はこれ以降に届いた文書だけを読む（読み取りの数を大会の大きさに比例させない）。
+        // 読んだ一覧に入っていない文書は、一覧を読んだあとに届いたので、時刻は一覧の最大以上。たたみ込めなかった申込があればその時刻まで戻す
+        var upto = 0;
+        if (action !== '__replace') {
+          reqs.concat(ress).forEach(function (r) { if (typeof r.at === 'number' && r.at > upto) upto = r.at; });
+          if (b.info.pendAt != null && b.info.pendAt < upto) upto = b.info.pendAt;
+        }
         var st = full.settings;
         return {
           guards: before.filter(function (m) {
@@ -2423,7 +2441,7 @@ window.UZFB_OWN = true;
           result: { data: data, full: full, rev: rev },
           writes: [
             { path: Pb.main, data: { data: JSON.stringify(full), rev: rev, at: D.TS } },
-            { path: Pb.raw, data: { data: JSON.stringify(pub), rev: rev, at: D.TS, m: matchMap(full, Eb), gate: (function (g) { g.open = D.ts(g.open); g.prio = D.ts(g.prio); g.close = D.ts(g.close); return g; })(gateOf(full, Eb)) } },
+            { path: Pb.raw, data: { data: JSON.stringify(pub), rev: rev, at: D.TS, upto: D.ts(upto), m: matchMap(full, Eb), gate: (function (g) { g.open = D.ts(g.open); g.prio = D.ts(g.prio); g.close = D.ts(g.close); return g; })(gateOf(full, Eb)) } },
             { path: Pb.oc, data: { url: st['オープンチャットURL'] || '', name: st['オープンチャット名'] || '' } }
           ]
         };
