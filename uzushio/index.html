@@ -1840,7 +1840,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-7', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.08-8', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 6;
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -2283,12 +2283,13 @@ window.UZFB_OWN = true;
       },
       projectId: CONFIG.projectId,
       deployClientId: function () {
-        // 公開ボタンのクライアントIDは、トリケラスリーの運営画面で設定したもの（(default) の t3/live/conf/deploy）を使う
+        // 公開ボタンのクライアントID：この保存先の uzadmin/deploy（一度公開すると入る）→ なければトリケラスリーの運営画面で設定したもの
+        // （トリケラスリーのプロジェクト torikera3-afec3 の t3/live/conf/deploy。誰でも読める文書なので、ログインなしで読む）
         return ready.then(function () {
-          var def = S.getFirestore(app);
           return S.getDoc(ref('uzadmin/deploy')).then(function (d) { return d.exists() && d.data().clientId; }, function () { return ''; }).then(function (c) {
             if (c) return c;
-            return S.getDoc(S.doc(def, 't3', 'live', 'conf', 'deploy')).then(function (d) { return (d.exists() && d.data().clientId) || ''; }, function () { return ''; });
+            return fetch('https://firestore.googleapis.com/v1/projects/torikera3-afec3/databases/(default)/documents/t3/live/conf/deploy?key=AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw')
+              .then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { return (j.fields && j.fields.clientId && j.fields.clientId.stringValue) || ''; }, function () { return ''; });
           });
         });
       }
