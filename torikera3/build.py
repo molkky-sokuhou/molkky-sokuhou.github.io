@@ -70,3 +70,16 @@ DC = r('engine.js') + '\n' + r('daycommon.js')
 (DAY / 'index.html').write_text(page('トリケラスリー2歩目 大会ページ', r('day.html'), r('day.js'), DC, r('dstyle.css')), encoding='utf8')
 (DAY / 'admin' / 'index.html').write_text(page('トリケラスリー2歩目 当日の運営', r('dadmin.html'), r('dadmin.js'), DC + '\n' + r('xlsx.js'), r('dstyle.css')), encoding='utf8')
 print('built day', VER)
+
+# エミュレーター用：ルールの全文（持ち主は試験用の owner@example.com）を emu/firestore.rules に書き出す
+import re
+_core = r('core.js'); _day = r('dayrules.js')
+_rules = re.search(r"const RULES = `(.*?)`;", _core, re.S).group(1)
+_dayr = re.search(r"const DAY_RULES = `(.*?)`;", _day, re.S).group(1)
+_no = re.search(r"const RULES_NO = (\d+)", _core).group(1)
+_gm = re.search(r"const GENERAL_MS_IN_RULES = (\d+)", _core).group(1)
+_rules = _rules.replace('${DAY_RULES}', _dayr).replace('${RULES_NO}', _no).replace('${GENERAL_MS_IN_RULES}', _gm).replace('__OWNER__', 'owner@example.com')
+assert '${' not in _rules, 'ルールに埋め込みが残っています'
+(H / 'emu').mkdir(exist_ok=True)
+(H / 'emu' / 'firestore.rules').write_text(_rules, encoding='utf8')
+print('built emu rules', _no)

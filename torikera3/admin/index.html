@@ -167,7 +167,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.08-7</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.09-1</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -244,7 +244,7 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.12.08-7</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.12.09-1</span></p></footer>
 
 <script type="module">
 /* ===== 大会当日のデータを守るルール（エントリーのルール RULES の中に入る。公開はエントリーの運営画面の「システム」）=====
@@ -362,7 +362,7 @@ function fakeDayCanRead(path, docs) {
 }
 
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.08-7';
+const VER = '2026.12.09-1';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -400,6 +400,9 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const qs = new URLSearchParams(location.search);
 const BOX = qs.get('box') === 'test' ? 'test' : 'live';
 const FAKE = qs.get('fake') === '1' || !!window.__FAKE;
+/* ?emu=1：Google公式のエミュレーター（Firebase Emulator Suite）につなぐ。自分のパソコン（localhost）で開いたときだけ効く。
+   運営のログインもエミュレーターの偽アカウントでできるので、本物の運営名簿をゆるめずに通しの試験ができる（emu/README.md） */
+const EMU = qs.get('emu') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ROOT = 't3/' + BOX;
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 /* 日本時間で表示する（端末の時刻の設定に左右されない） */
@@ -623,12 +626,14 @@ async function fireBackend(opts) {
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
   const app = A.initializeApp(firebaseConfig);
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
+  if (EMU) F.connectFirestoreEmulator(db, location.hostname, 8080);
   let U = null, auth = null, authP = null, authInit = false;
   const authSubs = new Set();
   function loadAuth() {
     if (!authP) {
       authP = import(FB_BASE + 'firebase-auth.js').then((m) => {
         U = m; auth = U.getAuth(app); auth.languageCode = 'ja';
+        if (EMU) U.connectAuthEmulator(auth, 'http://' + location.hostname + ':9099', { disableWarnings: true });
         U.onAuthStateChanged(auth, () => { authInit = true; const u = api.user(); authSubs.forEach((f) => { try { f(u); } catch (e) {} }); });
         return auth;
       });

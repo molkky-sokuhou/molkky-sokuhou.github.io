@@ -39,5 +39,6 @@
 - 参加者の結果の守りはルール（DAY_RULES）だけ：大会中・まだ結果がない・入力止めでない・今の対戦と同じ・PIN（dproof と dsec の照合）・得点の形。サーバーの処理（Cloud Functions）は使わない
 - 運営画面が開いている間、勝ち上がりと試合一覧のまとめを自動で書く（トランザクション）
 - ルールの版8（大会当日を足した）。公開はエントリーの運営画面の「システム」で
+- 本物のルールでの試験と、運営にも入る通しの試験は、Google公式のエミュレーターで行う（`emu/README.md`。`?emu=1` は localhost のときだけ効く）。本物の Firebase や運営名簿をテスト用にゆるめない
 - 試験：`node test/engine_test.js`（計算）・`node test/rules_test.js`（ルールの模擬）・`python3 test/day.py`（通し）・`python3 test/day_big.py`（60・25チーム）。画面の写しは test/shots/（git に入れない）
 - チャッピーのレビュー：html-studio の 057〜062

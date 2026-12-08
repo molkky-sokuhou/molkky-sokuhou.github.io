@@ -317,7 +317,7 @@ body.lock{overflow:hidden}
 </head>
 <body>
 <a class="skip" href="#main">本文へ</a>
-<div class="top"><span class="ver">版 2026.12.08-7</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><span class="ver">版 2026.12.09-1</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>練習用の大会です（本番の結果ではありません）</div>
 <div id="notice" class="notice" hidden role="status"><span class="nl">本部より</span><div class="nw"><p id="noticeT"></p></div></div>
 <header class="hd small"><p class="org">徳島モルックの会</p><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">大会ページ</p></header>
@@ -460,7 +460,7 @@ function fakeDayCanRead(path, docs) {
 }
 
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.08-7';
+const VER = '2026.12.09-1';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -498,6 +498,9 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const qs = new URLSearchParams(location.search);
 const BOX = qs.get('box') === 'test' ? 'test' : 'live';
 const FAKE = qs.get('fake') === '1' || !!window.__FAKE;
+/* ?emu=1：Google公式のエミュレーター（Firebase Emulator Suite）につなぐ。自分のパソコン（localhost）で開いたときだけ効く。
+   運営のログインもエミュレーターの偽アカウントでできるので、本物の運営名簿をゆるめずに通しの試験ができる（emu/README.md） */
+const EMU = qs.get('emu') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ROOT = 't3/' + BOX;
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 /* 日本時間で表示する（端末の時刻の設定に左右されない） */
@@ -721,12 +724,14 @@ async function fireBackend(opts) {
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
   const app = A.initializeApp(firebaseConfig);
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
+  if (EMU) F.connectFirestoreEmulator(db, location.hostname, 8080);
   let U = null, auth = null, authP = null, authInit = false;
   const authSubs = new Set();
   function loadAuth() {
     if (!authP) {
       authP = import(FB_BASE + 'firebase-auth.js').then((m) => {
         U = m; auth = U.getAuth(app); auth.languageCode = 'ja';
+        if (EMU) U.connectAuthEmulator(auth, 'http://' + location.hostname + ':9099', { disableWarnings: true });
         U.onAuthStateChanged(auth, () => { authInit = true; const u = api.user(); authSubs.forEach((f) => { try { f(u); } catch (e) {} }); });
         return auth;
       });
