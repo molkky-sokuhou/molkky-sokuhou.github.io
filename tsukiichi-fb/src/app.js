@@ -3123,9 +3123,7 @@ window.__tk = { S, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople,
   function fit() {
     raf = 0; var n = nav(); if (!n) return;
     var k = typing() && TOUCH; root.classList.toggle('kbopen', k);
-    var d = 0;
-    if (vv && !typing() && !(vv.scale > 1.01)) { d = Math.round(vv.offsetTop + vv.height - window.innerHeight); if (Math.abs(d) < 2 || Math.abs(d) > 300) d = 0; }
-    n.style.transform = d ? 'translateY(' + d + 'px)' : '';
+    n.style.transform = '';
   }
   function soon() { if (!raf) raf = requestAnimationFrame(fit); }
   function settle() {   // キーボードが閉じたあと：位置を計算し直させる

@@ -162,3 +162,5 @@ html, body { max-width: 100%; overflow-x: clip; }
 
 /* 文字を入れている間（キーボードが出ている間）は下のメニューを隠す。閉じたら戻る */
 html.kbopen .bnav { display: none; }
+/* 画面の端で引っぱったときに、ページ全体が伸び縮みしてメニューや上の帯が動くのを止める */
+html, body { overscroll-behavior-y: none; }

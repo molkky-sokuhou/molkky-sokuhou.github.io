@@ -484,6 +484,7 @@ tr.cut td{border-bottom:3px double var(--red)}
 .empty{padding:20px 0;color:var(--sub)}
 
 html.kbopen #tabs{display:none}
+html,body{overscroll-behavior-y:none}
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--paper);
   border-top:2.5px solid var(--ink);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{min-height:62px;border:0;background:transparent;font-size:15px;font-weight:700;line-height:1.3;padding:6px 2px}
@@ -901,9 +902,7 @@ function mk_haohStatus(rows, haoh, roster) {
     function fit() {
       raf = 0; var n = nav(); if (!n) return;
       var k = typing() && TOUCH; root.classList.toggle('kbopen', k);
-      var d = 0;
-      if (vv && !typing() && !(vv.scale > 1.01)) { d = Math.round(vv.offsetTop + vv.height - window.innerHeight); if (Math.abs(d) < 2 || Math.abs(d) > 300) d = 0; }
-      n.style.transform = d ? 'translateY(' + d + 'px)' : '';
+    n.style.transform = '';
     }
     function soon() { if (!raf) raf = requestAnimationFrame(fit); }
     function settle() {   // キーボードが閉じたあと：位置を計算し直させる
