@@ -1840,7 +1840,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-9', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.08-10', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 6;
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -2339,6 +2339,9 @@ window.UZFB_OWN = true;
         });
         fresh = true;
         arrived();
+        /* 初めて開いた端末（覚えた内容がない）は、公開用が届いた時点で先に画面を出す（公開用だけでも中身はそろっている。
+           まだたたみ込まれていない申込・結果は、届きしだい足す）。覚えておくのは、全部そろってから */
+        if (!(C.gotReq && C.gotRes) && !U.cachedAt && U.onChange) U.onChange();
       }, watchErr));
     }
     unsubs.push(D.watch(P.oc, false, function (d) { C.oc = d.exists ? d.data : null; }, function () {}));
@@ -2738,11 +2741,17 @@ window.UZFB_OWN = true;
 
   /* ---------- 新しい版への切り替え（開いたとき・画面に戻ったとき・5分ごと・「最新にする」） ---------- */
   function busyNow() { var m = document.getElementById('modal'); return (m && !m.hidden) || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
+  /* 画面に戻るたびの確認は、前の確認から1分以内なら省く（すぐに戻ったときに通信を重ねない）。「最新にする」は、いつでもその場で確かめる */
+  var verAt = 0;
   function checkVersion(force) {
     if (location.protocol === 'file:') return Promise.resolve();
-    return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j || !j.v || j.v === VER) { if (force) toastLite('最新の版です（' + VER + '）'); return; }
-      if (!force && busyNow()) return;
+    if (!force && Date.now() - verAt < 60e3) return Promise.resolve();
+    return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('ver'); return r.json(); }).then(function (j) {
+      /* 有効な版（2026.12.08-1 の形）だけを使う。そうでなければ「確かめられなかった」扱い */
+      if (!j || typeof j.v !== 'string' || !/^\d{4}\./.test(j.v)) throw new Error('ver');
+      if (j.v === VER) { verAt = Date.now(); if (force) toastLite('最新の版です（' + VER + '）'); return; }
+      if (!force && busyNow()) return; // 入力中は見送る（1分の省略も始めない。次に戻ったときにまた確かめる）
+      verAt = Date.now();
       var k = 'uzv_' + j.v; try { if (!force && sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) {}
       var u = new URL(location.href); u.searchParams.set('v', j.v); location.replace(u.toString());
     }).catch(function () { if (force) toastLite('版を確かめられませんでした'); });
@@ -2846,7 +2855,7 @@ window.UZFB_OWN = true;
   // 運営の操作：押したら保存中を出し、終わったらお知らせ
   function act(a, p, okMsg) {
     busy++; toast('保存しています…');
-    return call(a, p).then(function (d) { if (okMsg) toast(okMsg); return d; }).catch(function (e) { toast(e.message); throw e; }).then(function (d) { busy--; render(); return d; }, function (e) { busy--; render(); throw e; });
+    return call(a, p).then(function (d) { if (okMsg) toast(okMsg); return d; }).catch(function (e) { toast(e.message); throw e; }).then(function (d) { busy--; redraw(); return d; }, function (e) { busy--; redraw(); throw e; });
   }
   // 2回押しで動くボタン（消す・取り消すなど）
   function armed(b, fn) {
@@ -2892,7 +2901,9 @@ window.UZFB_OWN = true;
 
   /* ---------- シート（下から出る画面） ---------- */
   function openSheet(html) { $('sheet').innerHTML = html; jaWrap($('sheet')); $('ov').hidden = false; sheetOpen = true; Array.prototype.forEach.call($('sheet').querySelectorAll('[data-close]'), function (b) { b.onclick = closeSheet; }); }
-  function closeSheet() { $('ov').hidden = true; sheetOpen = false; $('sheet').innerHTML = ''; render(); }
+  var missed = false; // 描き直せずに見送った知らせがある
+  function redraw() { if (missed && !busy && !sheetOpen) { missed = false; load(); } else render(); }
+  function closeSheet() { $('ov').hidden = true; sheetOpen = false; $('sheet').innerHTML = ''; redraw(); }
   $('ov').addEventListener('click', function (e) { if (e.target === this && !sendingAny()) closeSheet(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetOpen && !sendingAny()) closeSheet(); });
 
@@ -2901,7 +2912,14 @@ window.UZFB_OWN = true;
   function setState(d) { S = d; admin = !!d.admin || (ADMIN && FB.isStaff()); render(); }
   function load() { return FB.call('state').then(function (r) { if (r.ok) setState(r.data); }); }
   FB.onState = function (d) { S = d; admin = !!d.admin; render(); };
-  FB.onChange = function () { if (busy) return; if (sheetOpen && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; load(); };
+  /* 届いた知らせは、次の描画のときに1回にまとめて画面を作り直す（申込と結果が続けて届いても、作り直しは1回） */
+  var changeT = 0;
+  FB.onChange = function () {
+    if (changeT) return;
+    /* 送信中・シートで入力中は描き直さない（入力やエラーの表示を消さない）。そのときの知らせは覚えておき、操作が終わったとき・シートを閉じたときに一度読み直す */
+    var run = function () { changeT = 0; if (busy || (sheetOpen && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { missed = true; return; } missed = false; load(); };
+    changeT = window.requestAnimationFrame && !document.hidden ? requestAnimationFrame(run) : setTimeout(run, 16);
+  };
 
   function tabsFor() {
     if (X) {

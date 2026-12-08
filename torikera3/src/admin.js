@@ -88,14 +88,21 @@ function schedulePubSum(meta) {
   if (!(meta && !meta.cache && !meta.pending && A.entsLoaded)) return;
   sumSrc = A.ents.slice();
   if (!A.staff) return;
+  /* 変化が落ち着いてから10秒後に書く。申込が続いても、最初の変化から60秒たったら書く（先送りし続けない） */
+  const wait = window.__SUM_WAIT || 10000, most = window.__SUM_MAX || 60000;
+  if (!sumFirst) sumFirst = Date.now();
   clearTimeout(sumT);
-  sumT = setTimeout(writePubSum, window.__SUM_WAIT || 10000);
+  sumT = setTimeout(writePubSum, Math.max(0, Math.min(wait, sumFirst + most - Date.now())));
 }
+let sumFirst = 0;
 async function writePubSum() {
+  sumFirst = 0;
   if (!sumSrc || !A.staff) return;
+  /* 印は、公開一覧が変わった時刻だけで決める（非公開の項目だけの変更では進めない）。
+     pubAt は取り消し・繰り上げ・チーム名の変更で付ける。それより前の版で付けた変更は一覧に入っているので、印が小さめになるだけ */
   let upto = 0;
   const rows = sumSrc.map((e) => {
-    ['at', 'upAt', 'cancelAt', 'editAt'].forEach((k) => { if (typeof e[k] === 'number' && e[k] > upto) upto = e[k]; });
+    ['at', 'upAt', 'cancelAt', 'pubAt'].forEach((k) => { if (typeof e[k] === 'number' && e[k] > upto) upto = e[k]; });
     return { id: e.id, no: e.no, div: e.div, kind: e.kind, status: e.status, wno: e.wno, name: e.kind === 'team' ? e.name : '', at: e.at };
   }).sort((a, b) => (a.at - b.at) || (a.id < b.id ? -1 : 1));
   const cur = A.pubsum;
@@ -178,7 +185,7 @@ async function cancelEnt(key) {
     const p = await t.get(ROOT + '/pools/' + e.pool);
     const mi = await t.get(ROOT + '/mail/' + e.mail), ni = e.kind === 'team' ? await t.get(ROOT + '/name/' + e.div + '_' + e.nameKey) : null;
     t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1, q: (p.q || []).filter((k) => k !== key) });
-    t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email });
+    t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS });
     t.update(ROOT + '/pub/' + key, { status: 'cancel', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
     if (mi && mi.key === key) t.delete(ROOT + '/mail/' + e.mail);
@@ -197,7 +204,7 @@ async function upEnt(key) {
     if (p.conf >= p.cap) throw new Error('空きがありません');
     if (!Array.isArray(p.q) || p.q[0] !== key) throw new Error('この人は待ちの先頭ではありません。画面を開き直して、先頭の人から繰り上げてください');
     t.update(ROOT + '/pools/' + e.pool, { conf: p.conf + 1, wait: p.wait - 1, q: p.q.slice(1) });
-    t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false });
+    t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false, pubAt: TS });
     t.update(ROOT + '/pub/' + key, { status: 'ok', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'up', no: e.no });
   });
@@ -226,6 +233,7 @@ async function saveEdit(x) {
         up.nameKey = nk;
       }
       t.update(ROOT + '/pub/' + x.key, { name: up.name, u: TS });
+      up.pubAt = TS; // 公開一覧が変わった時刻（まとめの印に使う）
     }
     t.update(ROOT + '/ent/' + x.key, Object.assign({ editAt: TS, editBy: A.me.email }, up));
   });
@@ -480,5 +488,5 @@ async function start() {
   B.onAuth((u) => { A.authSeen = true; A.authSeq = (A.authSeq || 0) + 1; if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
-window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules };
+window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules, cancelEnt, saveEdit };
 start();

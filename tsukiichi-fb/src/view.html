@@ -1318,8 +1318,11 @@ function mk_boardOrder(group, teamNos, courts) {
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
   var PAGE_VER = '@@VER@@', verBusy = false;
+  /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
+  var verAt = 0;
   function checkVersion(force) {
     if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
+    if (!force && Date.now() - verAt < 60000) return;
     verBusy = true;
     /* 版は小さなファイル（version.json）で確かめる。ページ全体を取り直さない */
     fetch(window.__VER_URL ? window.__VER_URL + '?v=' + Date.now() : 'version.json?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -1327,6 +1330,7 @@ function mk_boardOrder(group, teamNos, courts) {
       if (!t) { if (force) toast('新しい版を確かめられませんでした', true); return; }
       var jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
       var m = jv ? [jv, jv] : t.match(/var PAGE_VER = '([^']+)'/), tried = '';
+      if (m && /^\d{4}\./.test(m[1])) verAt = Date.now(); // 1分の省略は、有効な版を受け取れたときから
       try { tried = sessionStorage.getItem('tkv_ver') || ''; } catch (e) {}
       if (m && m[1] !== PAGE_VER && /^\d{4}\./.test(m[1]) && (force || m[1] !== tried)) {
         try { sessionStorage.setItem('tkv_ver', m[1]); } catch (e) {}

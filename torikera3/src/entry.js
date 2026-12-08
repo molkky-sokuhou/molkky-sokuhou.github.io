@@ -381,6 +381,7 @@ function saveCache() {
   clearTimeout(cacheT);
   cacheT = setTimeout(() => {
     /* 枠・一覧・受付設定の最新がそろってから保存する（一部だけ届いたときに、古いものを新しい時刻で残さない） */
+    /* 一覧を見ていない（購読を止めている）間は覚え直さない（前に覚えた内容と時刻をそのまま残す） */
     if (!(E.fresh.conf && E.fresh.pub && POOLS.every((p) => E.fresh.pools[p]))) return;
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait', 'localCap']); });
     const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['id', 'no', 'div', 'kind', 'status', 'wno', 'name', 'at'])), upto: E.pubUpto };
@@ -390,7 +391,7 @@ function saveCache() {
 /* 覚えておいた情報を出している間は「○時○分の情報」と出す。受付設定・4つの枠・一覧の最新がそろったら消す */
 function renderFresh() {
   const el = $('fresh'); if (!el) return;
-  const f = E.fresh, all = f.conf && f.pub && POOLS.every((p) => f.pools[p]);
+  const f = E.fresh, all = f.conf && (f.pub || !PS.watching) && POOLS.every((p) => f.pools[p]); // 一覧を見ていない間は、一覧の新しさを待たない
   if (E.loadErr && !all) { el.hidden = false; el.className = 'fresh bad'; el.innerHTML = `${E.cacheAt ? esc(fmtDT(E.cacheAt)) + 'の情報です。<wbr>' : ''}最新の情報を<wbr>読み込めませんでした。<wbr>電波を確かめて、<wbr>開き直してください。`; return; }
   el.className = 'fresh';
   el.hidden = all || !E.cacheAt;
@@ -428,14 +429,52 @@ function pubSub(since) {
   PS.stops.push(B.subSince(ROOT + '/pub', 'at', since, (rows) => { if (PS.since !== since) return; PS.at = rows.filter(Boolean); pubMerge(); }, fall));
   PS.stops.push(B.subSince(ROOT + '/pub', 'u', since, (rows) => { if (PS.since !== since) return; PS.u = rows.filter(Boolean); pubMerge(); }, fall));
 }
+/* 購読し直すのは、最初に届いたまとめの印が今の購読と違うとき（覚えた印が古い・新しい）と、印が今の購読より前に戻った・なくなったときだけ。
+   印が先へ進んだだけなら、今の購読（それより前からの分も入っている）をそのまま使い、まとめの行だけ入れ替える（見ている人の読み取りを増やさない） */
 function watchPubs() {
+  if (PS.watching) return;
+  PS.watching = true; PS.fresh = false; renderFresh(); // 見始めたら、そろうまで「読み込んでいます」
   if (typeof E.cacheUpto === 'number') { PS.base = E.pubs.slice(); pubSub(E.cacheUpto); }
-  B.subDoc(ROOT + '/conf/pubsum', (s) => {
+  PS.sumStop = B.subDoc(ROOT + '/conf/pubsum', (s) => {
     const up = s && Array.isArray(s.rows) && typeof s.upto === 'number' ? s.upto : null;
+    const first = !PS.fresh; PS.fresh = true;
     if (up === null) { if (PS.since !== null) pubSub(null); return; }
     PS.base = s.rows;
-    if (PS.since !== up) pubSub(up); else pubMerge();
+    /* 購読し直す：まだ購読していない・全部を購読している・最初のまとめと印が違う・印が購読の開始点より前に戻った（その前の分を受け取っていない） */
+    if (PS.since === undefined || PS.since === null || (first && PS.since !== up) || up < PS.since) pubSub(up); else pubMerge();
   }, () => { if (PS.since === undefined) pubSub(null); });
+}
+function unwatchPubs() {
+  if (!PS.watching) return;
+  PS.watching = false; pubStop(); PS.since = undefined;
+  E.fresh.pub = false; renderFresh(); // 止めている間の一覧は最新とは言えない（見始めて、そろったらまた最新に）
+  if (PS.sumStop) { try { PS.sumStop(); } catch (e) {} PS.sumStop = null; }
+  E.cacheUpto = E.pubUpto; // 次に見始めるときは、いま持っている一覧と印から
+}
+/* ===== 見ている間だけ受け取る（受付開始の瞬間に、申込1件ごとの通知を全員に配らない） =====
+   申込の一覧：一覧が画面に入っている・申し込み完了の画面・申し込みの確認を見ている間だけ。画面から外れて30秒で止める。
+   残りの枠：申し込みフォームを開いている間だけ、選んでいる種類（チーム／1人・2人）の2つ。ほかは開いたときに1回だけ読む */
+const SEE = { list: false, timer: 0, pools: '', poolStops: [] };
+function needList() { return SEE.list || !$('doneBox').hidden || !!E.me; }
+function syncWatch() {
+  if (needList()) { clearTimeout(SEE.timer); SEE.timer = 0; watchPubs(); }
+  else if (PS.watching && !SEE.timer) SEE.timer = setTimeout(() => { SEE.timer = 0; if (!needList()) unwatchPubs(); }, window.__UNWATCH_MS || 30000);
+  const want = $('formBox').hidden || document.hidden ? '' : kindNow();
+  if (want !== SEE.pools) {
+    SEE.poolStops.forEach((f) => { try { f(); } catch (e) {} }); SEE.poolStops = []; SEE.pools = want;
+    if (want) ['ex', 'bg'].forEach((d) => { const p = d + '_' + want; SEE.poolStops.push(B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderList(); renderFresh(); saveCache(); })); });
+  }
+}
+function startWatch() {
+  /* 枠は開いたときに1回だけ読む（一覧の「／定員」と、フォームの残りの初めの表示に使う） */
+  POOLS.forEach((p) => B.get(ROOT + '/pools/' + p).then((x) => { if (x && !(SEE.pools && p.endsWith(SEE.pools))) { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderList(); renderFresh(); saveCache(); } }, () => {}));
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((es) => { SEE.list = es.some((e) => e.isIntersecting); syncWatch(); }, { rootMargin: '300px 0px' }).observe($('listBox'));
+  } else SEE.list = true;
+  ['formBox', 'doneBox'].forEach((id) => new MutationObserver(syncWatch).observe($(id), { attributes: true, attributeFilter: ['hidden'] }));
+  document.addEventListener('change', (ev) => { if (ev.target && ev.target.name === 'kind') syncWatch(); });
+  document.addEventListener('visibilitychange', syncWatch);
+  syncWatch();
 }
 
 async function start() {
@@ -457,19 +496,21 @@ async function start() {
   try { E.pend = JSON.parse(localStorage.getItem(LK)); } catch (e) {}
   if (E.pend) { openForm(); send(); }
   else if (localStorage.getItem(LD)) showDone(false);
-  syncClock().then(() => renderState()); // ページを開いたときに、サーバーの時刻とのずれを求める
-  initVersion(() => !E.sending && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)));
+  initVersion(() => !E.sending && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))); // 先に「切り替えてよいとき」を決めてから
+  syncClock().then(() => renderState()); // ページを開いたときに、サーバーの時刻とのずれを求める（版の確認と1回の通信で）
   window.addEventListener('online', () => { if (E.pend && !E.sending) send(); });
   let last = '';
-  setInterval(() => { const ph = phase(serverNow()); if (ph === 'before' || ph !== last) renderState(); last = ph; }, 1000);
+  /* 受付前のカウントダウンは、表示が変わるときだけ描き直す（1日以上前は分まで、それより近いと秒まで） */
+  setInterval(() => { const now = serverNow(), ph = phase(now), left = (E.conf && E.conf.openAt || 0) - now;
+    const key = ph === 'before' ? ph + Math.floor(left / (left >= 86400000 ? 60000 : 1000)) : ph;
+    if (key !== last) renderState(); last = key; }, 1000);
   if (location.hash === '#check') setTimeout(() => $('checkBox').scrollIntoView(), 400);
   try { await bp; } catch (e) { E.loadErr = true; renderFresh(); return; }
   B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; E.fresh.conf = true; renderState(); renderFresh(); saveCache(); });
-  POOLS.forEach((p) => B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderFresh(); saveCache(); }));
-  watchPubs();
+  startWatch();
   /* ログインの印：メールのリンクで確かめた端末だけ、次に開いたときも auth を読み込む（確かめを終えたら消す） */
   B.onAuth((u) => {
-    E.me = u; syncMail();
+    E.me = u; syncMail(); syncWatch();
     try { if (u && u.verified) localStorage.setItem(AK, '1'); else if (B.authLoaded()) localStorage.removeItem(AK); } catch (e) {}
     if (u && u.verified) loadMine(); else { E.loadSeq++; E.myEnt = undefined; renderCheck(); }
   });
@@ -477,5 +518,5 @@ async function start() {
   if (mark) B.loadAuth().catch(() => {});
   await finishLinkIfAny();
 }
-window.__t3 = { get B() { return B; }, E, submitEntry, randKey, ROOT, ready, saveCache };
+window.__t3 = { get B() { return B; }, E, PS, SEE, submitEntry, randKey, ROOT, ready, saveCache };
 start();

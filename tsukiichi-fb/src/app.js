@@ -259,7 +259,6 @@ const now = () => Date.now();
 const pad = (n) => String(n).padStart(2, '0');
 const hms = (t) => { if (!t) return ''; const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
 const hm = (t) => { if (!t) return ''; const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-const sec = (ms) => (ms == null || isNaN(ms)) ? '—' : ms < 1000 ? Math.round(ms) + 'ms' : (ms / 1000).toFixed(1) + '秒';
 const ago = (ms) => (ms == null || !isFinite(ms)) ? '（時刻不明）' : ms < 60000 ? 'いま' : Math.floor(ms / 60000) + '分前';
 /* 名前の比べ方：全角半角・空白・カタカナひらがなの違いをそろえる */
 const norm = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, '').replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase();
@@ -271,7 +270,7 @@ const SESSION = rid('s');
 
 /* ---------- 画面の状態 ---------- */
 const S = {
-  mode: '', cur: '', events: {}, roster: [], checkins: [], devices: [], metrics: [], hist: [],
+  mode: '', cur: '', events: {}, roster: [], checkins: [], devices: [], hist: [],
   sync: { box: null, events: null, roster: null, checkins: null }, // null=まだ / {cache:true|false, at, err}
   sel: {}, selFlags: {}, phase: 'entry', offset: null, rtt: null, firstSnap: true, seen: {}, ops: [], verifying: false,
   lastServer: null, liveServer: false // サーバーで確認できた人数と、その時刻（いつも組で持つ）
@@ -416,7 +415,6 @@ async function fireBackend() {
       return F.onSnapshot(F.collection(db, path), { includeMetadataChanges: true }, (s) => cb(docs(s), s.metadata.fromCache, s.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.id), s.metadata.hasPendingWrites), err);
     },
     subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), { includeMetadataChanges: true }, (d) => cb(d.exists() ? plain(d.data({ serverTimestamps: 'estimate' })) : null, d.metadata.fromCache), err); },
-    subMetrics(cb) { return F.onSnapshot(F.query(F.collection(db, ROOT + '/metrics'), F.orderBy('tapAt', 'desc'), F.limit(300)), (s) => cb(s.docs.map((d) => plain(d.data()))), () => {}); },
     commit(writes) {
       const b = F.writeBatch(db);
       writes.forEach((w) => {
@@ -544,7 +542,6 @@ function fakeBackend() {
     waitUser() { return Promise.resolve(null); }, login() { return Promise.resolve(); }, logout() { return Promise.resolve(); },
     sub(path, cb) { const s = { kind: 'col', path, cb, key: 'k' + (k++) }; subs.push(s); ready.then(emit); return () => { subs.splice(subs.indexOf(s), 1); }; },
     subDoc(path, cb) { const s = { kind: 'doc', path, cb, key: 'k' + (k++) }; subs.push(s); ready.then(emit); return () => { subs.splice(subs.indexOf(s), 1); }; },
-    subMetrics(cb) { return this.sub(ROOT + '/metrics', (l) => cb(l.map((d) => d.data).sort((a, b) => b.tapAt - a.tapAt))); },
     commit(writes) {
       const id = rid('b'); queue.push({ id, writes: JSON.parse(JSON.stringify(writes)) }); save('queue', queue); emit(); tick();
       return new Promise((res, rej) => { waiters[id] = { res, rej }; });
@@ -630,7 +627,6 @@ async function enter(mode) {
   B.subDoc(INFO, (d, fc) => { mark('info', fc); S.info = d; renderInfo(); schedulePublish(); }, onErr('info'));
   B.subDoc(ROOT + '/conf/sysMeta', (d, fc) => { S.sysConf = d; S.sysLoaded = !fc || !!d; renderSys(); }, () => {});
   bkLoad();
-  B.subMetrics((m) => { S.metrics = m; renderMetrics(); });
   clockSync();
   renderRules();
   if (realUid()) refreshLegacy().catch(() => {});
@@ -663,7 +659,7 @@ function switchEvent(cur) {
   const onErr = (err) => { S.sync.checkins = { cache: true, err: (err && err.code) || 'error' }; renderAll(); };
   unsubCur.push(B.sub(ROOT + '/events/' + cur + '/checkins', (list, fc, changed, hasPend) => {
     S.sync.checkins = { cache: fc, at: fc ? (S.sync.checkins && S.sync.checkins.at) : now() };
-    onCheckins(list.map((d) => ({ id: d.id, ...d.data, pending: d.pending })), changed);
+    onCheckins(list.map((d) => ({ id: d.id, ...d.data, pending: d.pending })));
     /* サーバーの人数は、サーバーから届いた最新の姿で、この端末の送信待ちが混ざっていないときだけ更新し、時刻と組で持つ */
     if (B.confirmedCount) refreshConfirmedCount();
     else {
@@ -677,15 +673,14 @@ function switchEvent(cur) {
   heartbeat();
 }
 
+/* サーバーの時刻とのずれ（端末の報告の古さ・抽選の日付・バックアップの時刻に使う） */
 async function clockSync() {
-  if (S.mode !== 'fire') { S.offset = 0; S.rtt = 0; renderMetrics(); return; }
-  $('clockLine').textContent = '時計を合わせています…';
+  if (S.mode !== 'fire') { S.offset = 0; S.rtt = 0; return; }
   try {
     let best = null;
     for (let i = 0; i < 3; i++) { const r = await B.ping(); if (!best || r.rtt < best.rtt) best = r; }
     S.offset = best.offset; S.rtt = best.rtt;
   } catch (e) {}
-  renderMetrics();
 }
 const srvNow = () => now() + (S.offset || 0);
 
@@ -701,29 +696,10 @@ function heartbeat() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { heartbeat(); verifyOps(); refreshConfirmedCount(); } });
 
 /* ===== データが届いたとき ===== */
-function onCheckins(list, changed) {
-  const t = now();
-  if (!S.firstSnap && document.visibilityState === 'visible' && S.phase === 'entry') {
-    const byBatch = {};
-    list.forEach((c) => {
-      if (S.seen[c.id] || c.pending || c.dev === DEV || changed.indexOf(c.id) < 0) return;
-      S.seen[c.id] = 1;
-      if (!c.batch || byBatch[c.batch]) return;
-      byBatch[c.batch] = 1;
-      const seenSrv = S.offset == null ? null : t + S.offset;
-      if (seenSrv != null && c.at && seenSrv - c.at > 120000) return;
-      metric({ id: 'seen_' + DEV + '_' + c.batch, kind: 'seen', from: c.devName || '', n: num(c.n) || 1, tapAt: t,
-        seenFromTap: seenSrv != null && c.tapSrv ? Math.round(seenSrv - c.tapSrv) : null,
-        seenFromSave: seenSrv != null && c.at ? Math.round(seenSrv - c.at) : null });
-    });
-  } else { list.forEach((c) => { S.seen[c.id] = 1; }); }
+function onCheckins(list) {
   if (list.length || !S.sync.checkins.cache) S.firstSnap = false;
   S.checkins = list; applyHide();
   renderAll();
-}
-function metric(m) {
-  m.dev = DEV; m.devName = devName; m.ver = VER;
-  B.commit([{ op: 'set', path: ROOT + '/metrics/' + m.id, data: m }]).catch(() => {});
 }
 
 /* ===== 名簿のまとめ（まとめた人は行き先に読み替える） ===== */
@@ -770,17 +746,14 @@ function needEvent() {
 }
 function doCheckin(items, type) {
   if (needEvent()) return;
-  const t0 = performance.now(), tapAt = now();
+  const tapAt = now();
   const tapSrv = S.offset == null ? null : Math.round(tapAt + S.offset);
-  let ready = null;
-  requestAnimationFrame(() => { ready = performance.now() - t0; });
   /* 人数が多いときは CHUNK 人ずつ別の操作として送る（ルールの参照上限を超えないように。結果も人ごとに残る） */
   chunks(items, CHUNK).forEach((part) => {
     const op = { id: rid('o'), type: 'in', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: part, tapAt };
     part.forEach((it) => { S.seen[it.id] = 1; });
     const p = runOp(op, W.checkin(ROOT, S.cur, part, op.id, tapAt, tapSrv));
-    const fin = (ok, code) => metric({ id: 'tap_' + op.id, kind: type, n: part.length, tapAt, readyMs: ready == null ? null : Math.round(ready), saveMs: now() - tapAt, ok, code: code || '' });
-    p.then(() => fin(true), (e) => fin(false, e && e.code));
+    p.catch(() => {});
   });
 }
 $('qAdd').onclick = () => {
@@ -2683,39 +2656,6 @@ function showPhase(ph) {
 }
 document.querySelectorAll('.nb').forEach((b) => { b.onclick = () => showPhase(b.dataset.ph); });
 
-/* ===== 計測 ===== */
-function stats(arr) {
-  const v = arr.filter((x) => x != null && !isNaN(x)).sort((a, b) => a - b);
-  if (!v.length) return null;
-  return { n: v.length, med: v[Math.floor((v.length - 1) / 2)], max: v[v.length - 1] };
-}
-function renderMetrics() {
-  const ms = S.metrics;
-  $('clockLine').textContent = S.mode !== 'fire' ? '練習モードでは、通信の時間はまねをした値です。'
-    : S.offset == null ? '時計を合わせられていません（電波を確かめて「時計を合わせ直す」）。「もう1台」の時間は合わせてから測れます。'
-    : 'この端末の時計合わせ：誤差 ±' + Math.round(S.rtt / 2) + 'ms 以内';
-  const taps = ms.filter((m) => m.kind === 'tap' || m.kind === 'new'), seens = ms.filter((m) => m.kind === 'seen');
-  const fails = taps.filter((m) => m.ok === false).length;
-  const box = (title, st, note) => '<div class="sum"><b>' + title + '</b>' + (st ? '<span class="v">' + sec(st.med) + '</span><small>ふつう（中央値）・いちばん遅い ' + sec(st.max) + '・' + st.n + '回</small>' : '<span class="v">—</span><small>' + note + '</small>') + '</div>';
-  $('mSum').innerHTML = box('画面が次の入力を受け付けるまで', stats(taps.map((m) => num(m.readyMs))), 'まだ記録がありません') +
-    box('保存確定（届いたもの）', stats(taps.filter((m) => m.ok !== false).map((m) => num(m.saveMs))), 'まだ記録がありません') +
-    box('もう1台に出る', stats(seens.map((m) => num(m.seenFromTap))), 'もう1台で受付タブを開いておくと記録されます') +
-    '<div class="sum"><b>届かなかった受付</b><span class="v">' + fails + '回</span><small>断られた・届かなかった受付の数</small></div>';
-  $('mBody').innerHTML = ms.slice(0, 40).map((m) => '<tr><td>' + esc(m.devName || '') + '・' + (m.kind === 'seen' ? '見えた' : m.kind === 'new' ? 'はじめて' : '受付') + (m.ok === false ? '（届かず）' : '') + '<br><small class="muted">' + hms(num(m.tapAt)) + '</small></td><td>' + esc(num(m.n) || '') + '</td><td>' +
-    (m.kind === 'seen' ? '' : sec(num(m.readyMs))) + '</td><td>' + (m.kind === 'seen' ? '' : sec(num(m.saveMs))) + '</td><td>' + (m.kind === 'seen' ? sec(num(m.seenFromTap)) : '') + '</td></tr>').join('')
-    || '<tr><td colspan="5" class="muted">まだ記録がありません</td></tr>';
-  const head = 'time,device,kind,ok,people,next_ms,save_ms,seen_from_tap_ms,seen_from_save_ms,from,code';
-  $('csv').value = '月いちモルック 計測結果（版 ' + VER + '・' + (S.mode === 'fire' ? 'Firebase' : '練習モード') + '）\n' + head + '\n' +
-    ms.slice().reverse().map((m) => [new Date(num(m.tapAt) || 0).toISOString(), m.devName, m.kind, m.ok === false ? 'NG' : 'OK', num(m.n), num(m.readyMs), num(m.saveMs), num(m.seenFromTap), num(m.seenFromSave), m.from, m.code].map((x) => x == null ? '' : String(x).replace(/[,\n]/g, ' ')).join(',')).join('\n') +
-    '\n\n# この端末の操作の記録\n' + S.ops.map((o) => [new Date(o.tapAt).toISOString(), o.devName, o.type, o.state, o.items.map((i) => i.name).join('/'), o.ename, o.reason || ''].join(',')).join('\n');
-}
-$('syncBtn').onclick = clockSync;
-$('csvCopy').onclick = () => {
-  renderMetrics();
-  const ta = $('csv'), done = () => toast('計測結果をコピーしました');
-  const fb = () => { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} toast(ok ? '計測結果をコピーしました' : '全文を選択しました。コピーしてください', !ok); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, fb); else fb();
-};
 $('devSave').onclick = () => { const v = $('devName').value.trim().slice(0, 12); if (!v) return; devName = v; ls.set('devName', v); hbLast = ''; heartbeat(); toast('この端末を「' + v + '」にしました'); };
 
 /* ===== ルールの確認（本物のサーバーで、断るべき書き込みが断られるかを試す。別の箱 staff/selftest を使う） ===== */
@@ -2867,8 +2807,11 @@ function verIdle() {
   const a = document.activeElement;
   return !unsent().length && $('ov').hidden && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !RS.busy && !(CL && CL.running) && !BK.busy;
 }
+/* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
+let verAt = 0;
 function checkVersion(force) {
   if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
+  if (!force && Date.now() - verAt < 60000) return;
   verBusy = true;
   /* 版は小さなファイル（version.json）で確かめる。ページ全体を取り直さない */
   fetch(window.__VER_URL ? window.__VER_URL + '?v=' + Date.now() : 'version.json?v=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
@@ -2876,6 +2819,7 @@ function checkVersion(force) {
     if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
     let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
     const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
+    if (m && /^\d{4}\./.test(m[1])) verAt = Date.now(); // 1分の省略は、有効な版を受け取れたときから
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) { verNext = m[1]; switchVersion(force); }
     else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
   }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });

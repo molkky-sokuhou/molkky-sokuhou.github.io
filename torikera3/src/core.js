@@ -420,38 +420,49 @@ function serverNow() { return Date.now() + CLOCK_SKEW + (FAKE ? Number(window.__
 function learnSkew(r, t0, t1) {
   try {
     const d = r && r.headers && r.headers.get('Date'), s = d ? Date.parse(d) : NaN;
-    if (!isNaN(s)) CLOCK_SKEW = s + 500 - Math.round((t0 + t1) / 2); // Date は秒で切り捨てなので0.5秒足す。行きと帰りの真ん中の時刻と比べる
+    if (!isNaN(s)) { CLOCK_SKEW = s + 500 - Math.round((t0 + t1) / 2); skewOk = true; } // Date は秒で切り捨てなので0.5秒足す。行きと帰りの真ん中の時刻と比べる
   } catch (e) {}
 }
+let skewOk = false; // サーバーの時刻を一度でも受け取れたか
+/* 開いたときの時刻合わせは、版の確認（version.json）と1回の通信で済ませる。取れなかったときだけ、ページの HEAD で時刻だけ合わせる */
 function syncClock() {
   if (location.protocol === 'file:' && !window.__VER_URL) return Promise.resolve();
-  const t0 = Date.now();
-  return fetch((window.__VER_URL || location.pathname) + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }).then((r) => learnSkew(r, t0, Date.now()), () => {});
+  return checkVersion(false, verIdle).then(() => {
+    if (skewOk) return; // 版の確認で時刻も合わせられた
+    const t0 = Date.now();
+    return fetch((window.__VER_URL || location.pathname) + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }).then((r) => learnSkew(r, t0, Date.now()), () => {});
+  });
 }
 
 /* ===== 新しい版への自動切り替え（開いたとき・画面に戻ったとき・5分ごと・「最新にする」） ===== */
-let verBusy = false;
+let verBusy = false, verAt = 0, verIdle = null;
+/* 返り値：版のファイルを受け取れたら true。画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
 function checkVersion(force, idle) {
-  if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
+  if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return Promise.resolve(false);
+  if (!force && Date.now() - verAt < 60000) return Promise.resolve(true);
   verBusy = true;
   const t0 = Date.now();
   /* 版は小さなファイル（version.json、20バイトほど）で確かめる。ページ全体（100KB）を取り直さない */
-  fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
+  return fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
     verBusy = false;
-    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return false; }
     let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
     const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
+    if (m && /^\d{4}\./.test(m[1])) verAt = Date.now(); // 1分の省略は、有効な版を受け取れたときから
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
       let tried = ''; try { tried = sessionStorage.getItem('t3_ver') || ''; } catch (e) {}
-      if (m[1] === tried && !force) return;
-      const go = () => { try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
+      if (m[1] === tried && !force) return true;
+      /* 切り替えの予告から実際に移るまでの間に申し込みを送り始めたら、移らずに待ち直す（送信中にページを移らない） */
+      const go = () => { toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { if (idle && !idle()) { setTimeout(wait, 5000); return; } try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
       const wait = () => { if (!idle || idle()) go(); else setTimeout(wait, 5000); };
       wait();
     } else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
-  }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
+    return true;
+  }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return false; });
 }
 function initVersion(idle) {
-  setTimeout(() => checkVersion(false, idle), 4000);
+  verIdle = idle;
+  setTimeout(() => checkVersion(false, idle), 4000); // 開いたときにもう確かめていれば（1分以内）省く
   setInterval(() => { if (document.visibilityState === 'visible') checkVersion(false, idle); }, 300000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(false, idle); });
   document.querySelectorAll('[data-vercheck]').forEach((b) => { b.onclick = () => checkVersion(true, idle); });

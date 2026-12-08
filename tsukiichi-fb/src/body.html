@@ -223,24 +223,6 @@
           <button class="btn small ghost" id="clUndo" type="button" hidden>片付けたものを戻す</button>
         </div>
         <div class="box">
-          <div class="sec-h"><h2 class="h">計測</h2><button class="btn small" id="syncBtn" type="button">時計を合わせ直す</button></div>
-          <p class="muted" style="margin-top:0" id="clockLine"></p>
-          <div class="sumgrid" id="mSum"></div>
-          <details style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">測り方</summary>
-            <ol class="steps">
-              <li>2台とも運営モードにして、端末の名前を「1台目」「2台目」などにする</li>
-              <li>1台目で受付する（1人ずつ・何人かまとめて、をそれぞれ10回ほど）。2台目は受付タブを開いておく</li>
-              <li>同じ人を2台で同時に押す。受付済みに1人だけ出ればOK</li>
-              <li>機内モードにして受付→「保存待ち」が出る→機内モードを切る→自動で保存される</li>
-              <li>保存待ちのまま画面を再読み込みする・タブを閉じて開き直す→保存待ちが残って、電波があれば送られる</li>
-            </ol>
-          </details>
-          <div class="mwrap" style="margin-top:12px"><table class="mtable"><thead><tr><th>端末・種類</th><th>人数</th><th>次の人へ</th><th>保存確定</th><th>もう1台</th></tr></thead><tbody id="mBody"></tbody></table></div>
-          <p class="muted" style="margin:10px 0 0">「次の人へ」は押してから次の人を入力できるまで、「保存確定」は押してから共有先に届くまで、「もう1台」は押してから別の端末に出るまで（別の端末の側で記録）。</p>
-          <div class="field" style="margin-top:12px"><label for="csv">計測結果（全部コピーしてClaudeに貼り付けてください）</label><textarea class="copyta" id="csv" readonly></textarea></div>
-          <button class="btn cyan wide" id="csvCopy" type="button">計測結果を全部コピー</button>
-        </div>
-        <div class="box">
           <h2 class="h">ルールの確認</h2>
           <p class="muted" style="margin-top:0">本物のサーバーで、締めた回への受付・まとめた人への受付・ログインなしの読み取りなどが、きちんと断られるかを試します（テスト用の別の場所を使うので、受付には影響しません）。</p>
           <button class="btn cyan" id="selfBtn" type="button">ルールを確かめる</button>

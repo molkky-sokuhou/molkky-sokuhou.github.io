@@ -166,7 +166,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.08-3</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.08-4</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -243,11 +243,11 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.12.08-3</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.12.08-4</span></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.08-3';
+const VER = '2026.12.08-4';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -668,38 +668,49 @@ function serverNow() { return Date.now() + CLOCK_SKEW + (FAKE ? Number(window.__
 function learnSkew(r, t0, t1) {
   try {
     const d = r && r.headers && r.headers.get('Date'), s = d ? Date.parse(d) : NaN;
-    if (!isNaN(s)) CLOCK_SKEW = s + 500 - Math.round((t0 + t1) / 2); // Date は秒で切り捨てなので0.5秒足す。行きと帰りの真ん中の時刻と比べる
+    if (!isNaN(s)) { CLOCK_SKEW = s + 500 - Math.round((t0 + t1) / 2); skewOk = true; } // Date は秒で切り捨てなので0.5秒足す。行きと帰りの真ん中の時刻と比べる
   } catch (e) {}
 }
+let skewOk = false; // サーバーの時刻を一度でも受け取れたか
+/* 開いたときの時刻合わせは、版の確認（version.json）と1回の通信で済ませる。取れなかったときだけ、ページの HEAD で時刻だけ合わせる */
 function syncClock() {
   if (location.protocol === 'file:' && !window.__VER_URL) return Promise.resolve();
-  const t0 = Date.now();
-  return fetch((window.__VER_URL || location.pathname) + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }).then((r) => learnSkew(r, t0, Date.now()), () => {});
+  return checkVersion(false, verIdle).then(() => {
+    if (skewOk) return; // 版の確認で時刻も合わせられた
+    const t0 = Date.now();
+    return fetch((window.__VER_URL || location.pathname) + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }).then((r) => learnSkew(r, t0, Date.now()), () => {});
+  });
 }
 
 /* ===== 新しい版への自動切り替え（開いたとき・画面に戻ったとき・5分ごと・「最新にする」） ===== */
-let verBusy = false;
+let verBusy = false, verAt = 0, verIdle = null;
+/* 返り値：版のファイルを受け取れたら true。画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
 function checkVersion(force, idle) {
-  if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
+  if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return Promise.resolve(false);
+  if (!force && Date.now() - verAt < 60000) return Promise.resolve(true);
   verBusy = true;
   const t0 = Date.now();
   /* 版は小さなファイル（version.json、20バイトほど）で確かめる。ページ全体（100KB）を取り直さない */
-  fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
+  return fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
     verBusy = false;
-    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return false; }
     let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
     const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
+    if (m && /^\d{4}\./.test(m[1])) verAt = Date.now(); // 1分の省略は、有効な版を受け取れたときから
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
       let tried = ''; try { tried = sessionStorage.getItem('t3_ver') || ''; } catch (e) {}
-      if (m[1] === tried && !force) return;
-      const go = () => { try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
+      if (m[1] === tried && !force) return true;
+      /* 切り替えの予告から実際に移るまでの間に申し込みを送り始めたら、移らずに待ち直す（送信中にページを移らない） */
+      const go = () => { toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { if (idle && !idle()) { setTimeout(wait, 5000); return; } try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
       const wait = () => { if (!idle || idle()) go(); else setTimeout(wait, 5000); };
       wait();
     } else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
-  }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
+    return true;
+  }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return false; });
 }
 function initVersion(idle) {
-  setTimeout(() => checkVersion(false, idle), 4000);
+  verIdle = idle;
+  setTimeout(() => checkVersion(false, idle), 4000); // 開いたときにもう確かめていれば（1分以内）省く
   setInterval(() => { if (document.visibilityState === 'visible') checkVersion(false, idle); }, 300000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(false, idle); });
   document.querySelectorAll('[data-vercheck]').forEach((b) => { b.onclick = () => checkVersion(true, idle); });
@@ -1013,14 +1024,21 @@ function schedulePubSum(meta) {
   if (!(meta && !meta.cache && !meta.pending && A.entsLoaded)) return;
   sumSrc = A.ents.slice();
   if (!A.staff) return;
+  /* 変化が落ち着いてから10秒後に書く。申込が続いても、最初の変化から60秒たったら書く（先送りし続けない） */
+  const wait = window.__SUM_WAIT || 10000, most = window.__SUM_MAX || 60000;
+  if (!sumFirst) sumFirst = Date.now();
   clearTimeout(sumT);
-  sumT = setTimeout(writePubSum, window.__SUM_WAIT || 10000);
+  sumT = setTimeout(writePubSum, Math.max(0, Math.min(wait, sumFirst + most - Date.now())));
 }
+let sumFirst = 0;
 async function writePubSum() {
+  sumFirst = 0;
   if (!sumSrc || !A.staff) return;
+  /* 印は、公開一覧が変わった時刻だけで決める（非公開の項目だけの変更では進めない）。
+     pubAt は取り消し・繰り上げ・チーム名の変更で付ける。それより前の版で付けた変更は一覧に入っているので、印が小さめになるだけ */
   let upto = 0;
   const rows = sumSrc.map((e) => {
-    ['at', 'upAt', 'cancelAt', 'editAt'].forEach((k) => { if (typeof e[k] === 'number' && e[k] > upto) upto = e[k]; });
+    ['at', 'upAt', 'cancelAt', 'pubAt'].forEach((k) => { if (typeof e[k] === 'number' && e[k] > upto) upto = e[k]; });
     return { id: e.id, no: e.no, div: e.div, kind: e.kind, status: e.status, wno: e.wno, name: e.kind === 'team' ? e.name : '', at: e.at };
   }).sort((a, b) => (a.at - b.at) || (a.id < b.id ? -1 : 1));
   const cur = A.pubsum;
@@ -1103,7 +1121,7 @@ async function cancelEnt(key) {
     const p = await t.get(ROOT + '/pools/' + e.pool);
     const mi = await t.get(ROOT + '/mail/' + e.mail), ni = e.kind === 'team' ? await t.get(ROOT + '/name/' + e.div + '_' + e.nameKey) : null;
     t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1, q: (p.q || []).filter((k) => k !== key) });
-    t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email });
+    t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS });
     t.update(ROOT + '/pub/' + key, { status: 'cancel', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
     if (mi && mi.key === key) t.delete(ROOT + '/mail/' + e.mail);
@@ -1122,7 +1140,7 @@ async function upEnt(key) {
     if (p.conf >= p.cap) throw new Error('空きがありません');
     if (!Array.isArray(p.q) || p.q[0] !== key) throw new Error('この人は待ちの先頭ではありません。画面を開き直して、先頭の人から繰り上げてください');
     t.update(ROOT + '/pools/' + e.pool, { conf: p.conf + 1, wait: p.wait - 1, q: p.q.slice(1) });
-    t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false });
+    t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false, pubAt: TS });
     t.update(ROOT + '/pub/' + key, { status: 'ok', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'up', no: e.no });
   });
@@ -1151,6 +1169,7 @@ async function saveEdit(x) {
         up.nameKey = nk;
       }
       t.update(ROOT + '/pub/' + x.key, { name: up.name, u: TS });
+      up.pubAt = TS; // 公開一覧が変わった時刻（まとめの印に使う）
     }
     t.update(ROOT + '/ent/' + x.key, Object.assign({ editAt: TS, editBy: A.me.email }, up));
   });
@@ -1405,7 +1424,7 @@ async function start() {
   B.onAuth((u) => { A.authSeen = true; A.authSeq = (A.authSeq || 0) + 1; if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
-window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules };
+window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules, cancelEnt, saveEdit };
 start();
 
 </script>
