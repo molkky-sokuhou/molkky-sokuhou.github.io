@@ -77,6 +77,31 @@ async function setup() {
 }
 /* 版1で作った枠には待ちの列（q）がない。申込の一覧から作る。版5より前の枠には先行の上限（localCap）がないので初期値で足す（1回だけ） */
 let qFixed = false;
+/* ===== 公開一覧のまとめ（conf/pubsum） =====
+   参加者は、このまとめ1件と、まとめたあとに届いた申込・運営の変更（pub の at・u がまとめの upto 以降）だけを読む。
+   何人が開いても、1人あたりの読み取りが申込の数に比例しないようにする。運営画面を開いている間に自動で書く。
+   まとめは申込（ent）の一覧から作る（pub は ent と同じトランザクションで書くので中身が同じ）。
+   upto は一覧に入っている時刻の最大。一覧のあとに変わった pub は、時刻がそれ以降になる */
+let sumT = 0, sumSrc = null;
+function schedulePubSum(meta) {
+  /* サーバーで確かめ終わった一覧だけを使う。まとめの通知では予約し直さない（古い一覧で書き直さない） */
+  if (!(meta && !meta.cache && !meta.pending && A.entsLoaded)) return;
+  sumSrc = A.ents.slice();
+  if (!A.staff) return;
+  clearTimeout(sumT);
+  sumT = setTimeout(writePubSum, window.__SUM_WAIT || 10000);
+}
+async function writePubSum() {
+  if (!sumSrc || !A.staff) return;
+  let upto = 0;
+  const rows = sumSrc.map((e) => {
+    ['at', 'upAt', 'cancelAt', 'editAt'].forEach((k) => { if (typeof e[k] === 'number' && e[k] > upto) upto = e[k]; });
+    return { id: e.id, no: e.no, div: e.div, kind: e.kind, status: e.status, wno: e.wno, name: e.kind === 'team' ? e.name : '', at: e.at };
+  }).sort((a, b) => (a.at - b.at) || (a.id < b.id ? -1 : 1));
+  const cur = A.pubsum;
+  if (cur && cur.upto === upto && JSON.stringify(cur.rows) === JSON.stringify(rows)) return;
+  try { await B.batch([{ op: 'set', path: ROOT + '/conf/pubsum', data: { rows, upto: atMs(upto), at: TS } }]); } catch (e) {}
+}
 async function fixQueues() {
   if (qFixed || !A.entsLoaded || !POOLS.every((p) => A.pools[p])) return;
   qFixed = true;
@@ -154,7 +179,7 @@ async function cancelEnt(key) {
     const mi = await t.get(ROOT + '/mail/' + e.mail), ni = e.kind === 'team' ? await t.get(ROOT + '/name/' + e.div + '_' + e.nameKey) : null;
     t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1, q: (p.q || []).filter((k) => k !== key) });
     t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email });
-    t.update(ROOT + '/pub/' + key, { status: 'cancel' });
+    t.update(ROOT + '/pub/' + key, { status: 'cancel', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
     if (mi && mi.key === key) t.delete(ROOT + '/mail/' + e.mail);
     if (ni && ni.key === key) t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
@@ -173,7 +198,7 @@ async function upEnt(key) {
     if (!Array.isArray(p.q) || p.q[0] !== key) throw new Error('この人は待ちの先頭ではありません。画面を開き直して、先頭の人から繰り上げてください');
     t.update(ROOT + '/pools/' + e.pool, { conf: p.conf + 1, wait: p.wait - 1, q: p.q.slice(1) });
     t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false });
-    t.update(ROOT + '/pub/' + key, { status: 'ok' });
+    t.update(ROOT + '/pub/' + key, { status: 'ok', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'up', no: e.no });
   });
   toast('繰り上げました。本人に連絡してください');
@@ -200,7 +225,7 @@ async function saveEdit(x) {
         t.set(ROOT + '/name/' + e.div + '_' + nk, { key: x.key, at: TS });
         up.nameKey = nk;
       }
-      t.update(ROOT + '/pub/' + x.key, { name: up.name });
+      t.update(ROOT + '/pub/' + x.key, { name: up.name, u: TS });
     }
     t.update(ROOT + '/ent/' + x.key, Object.assign({ editAt: TS, editBy: A.me.email }, up));
   });
@@ -291,6 +316,7 @@ async function clearTest() {
     /* メール・チーム名の重複よけは一覧で読めない（ルール）ので、申込から場所を割り出して消す */
     const w = [], ents = await B.list(tr + 'ent');
     ents.forEach((e) => { w.push({ op: 'delete', path: tr + 'ent/' + e.id }); if (e.mail) w.push({ op: 'delete', path: tr + 'mail/' + e.mail }); if (e.kind === 'team' && e.nameKey) w.push({ op: 'delete', path: tr + 'name/' + e.div + '_' + e.nameKey }); });
+    w.push({ op: 'delete', path: tr + 'conf/pubsum' });
     for (const c of ['pub', 'log']) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
     POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], localCap: DEFAULT_LOCAL_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
     w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false } });
@@ -419,7 +445,8 @@ async function enter() {
   A.staff = st; renderLogin(); $('appBox').hidden = false; rememberOwner();
   A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); }));
   POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); fixQueues(); })));
-  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; renderList(); fixQueues(); }, () => toast('申込を読めませんでした', true)));
+  A.unsub.push(B.subCol(ROOT + '/ent', (rows, meta) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; renderList(); fixQueues(); schedulePubSum(meta); }, () => toast('申込を読めませんでした', true), true));
+  A.unsub.push(B.subDoc(ROOT + '/conf/pubsum', (x) => { A.pubsum = x; }, () => {}));
   A.unsub.push(B.subDoc(ROOT + '/sec/oc', (x) => { A.oc = (x && x.url) || ''; renderStatus(); renderConf(); }));
   A.unsub.push(B.subDoc('t3/live/conf/deploy', (x) => { A.deploy = x || {}; renderSys(); }));
   checkRules();

@@ -372,6 +372,7 @@ function loadCache() {
   if (c.conf) E.conf = c.conf;
   if (c.pools) E.pools = c.pools;
   if (Array.isArray(c.pubs)) E.pubs = c.pubs;
+  if (typeof c.upto === 'number') E.cacheUpto = c.upto;
   E.cacheAt = c.at;
   return true;
 }
@@ -382,7 +383,7 @@ function saveCache() {
     /* 枠・一覧・受付設定の最新がそろってから保存する（一部だけ届いたときに、古いものを新しい時刻で残さない） */
     if (!(E.fresh.conf && E.fresh.pub && POOLS.every((p) => E.fresh.pools[p]))) return;
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait', 'localCap']); });
-    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
+    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['id', 'no', 'div', 'kind', 'status', 'wno', 'name', 'at'])), upto: E.pubUpto };
     try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
   }, 500);
 }
@@ -401,6 +402,40 @@ function ready() {
   if (B) return Promise.resolve(B);
   if (!BP) BP = backend().then((b) => { B = b; return b; }, (e) => { BP = null; throw e; });
   return BP;
+}
+
+/* ===== 申込の一覧：まとめ（conf/pubsum）1件＋まとめたあとに届いた分だけを読む =====
+   まとめがない（運営画面がまだ作っていない）ときは、これまでどおり全部を購読する。
+   前に開いたときの upto があれば、まとめを待たずにすぐ購読を始める（覚えておいた一覧＋そのあとの分で、一覧はそろう）。
+   届いたまとめの upto が違えば、一度だけ購読し直す */
+const PS = { stops: [], since: undefined, base: null, at: null, u: null };
+function pubStop() { PS.stops.forEach((f) => { try { f(); } catch (e) {} }); PS.stops = []; }
+function pubMerge() {
+  if (PS.since === null) return;
+  if (!PS.base || !PS.at || !PS.u) return;
+  const m = new Map(); PS.base.forEach((x) => m.set(x.id || x.no, x)); PS.got = new Set();
+  /* 同じ申込が両方の購読に入っているときは、新しいほう（運営の変更の時刻 u が大きいほう）を使う */
+  const t = (x) => (typeof x.u === 'number' ? x.u : 0);
+  PS.at.concat(PS.u).forEach((x) => { const o = m.get(x.id); if (!o || !PS.got.has(x.id) || t(x) >= t(o)) { m.set(x.id, x); PS.got.add(x.id); } });
+  E.pubUpto = PS.since; pubShow([...m.values()]);
+}
+function pubShow(rows) { E.pubs = rows.filter(Boolean); E.fresh.pub = true; renderList(); renderFresh(); saveCache(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); }
+function pubSub(since) {
+  pubStop(); PS.since = since; PS.at = PS.u = null;
+  if (since === null) { E.pubUpto = undefined; PS.stops.push(B.subCol(ROOT + '/pub', (rows) => { if (PS.since === null) pubShow(rows); })); return; }
+  /* 時刻で絞った購読が止まったら（エラー）、全部の購読に切り替える（止まった側の古い一覧を使い続けない） */
+  const fall = () => { if (PS.since === since) pubSub(null); };
+  PS.stops.push(B.subSince(ROOT + '/pub', 'at', since, (rows) => { if (PS.since !== since) return; PS.at = rows.filter(Boolean); pubMerge(); }, fall));
+  PS.stops.push(B.subSince(ROOT + '/pub', 'u', since, (rows) => { if (PS.since !== since) return; PS.u = rows.filter(Boolean); pubMerge(); }, fall));
+}
+function watchPubs() {
+  if (typeof E.cacheUpto === 'number') { PS.base = E.pubs.slice(); pubSub(E.cacheUpto); }
+  B.subDoc(ROOT + '/conf/pubsum', (s) => {
+    const up = s && Array.isArray(s.rows) && typeof s.upto === 'number' ? s.upto : null;
+    if (up === null) { if (PS.since !== null) pubSub(null); return; }
+    PS.base = s.rows;
+    if (PS.since !== up) pubSub(up); else pubMerge();
+  }, () => { if (PS.since === undefined) pubSub(null); });
 }
 
 async function start() {
@@ -431,7 +466,7 @@ async function start() {
   try { await bp; } catch (e) { E.loadErr = true; renderFresh(); return; }
   B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; E.fresh.conf = true; renderState(); renderFresh(); saveCache(); });
   POOLS.forEach((p) => B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderFresh(); saveCache(); }));
-  B.subCol(ROOT + '/pub', (rows) => { E.pubs = rows.filter(Boolean); E.fresh.pub = true; renderList(); renderFresh(); saveCache(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); });
+  watchPubs();
   /* ログインの印：メールのリンクで確かめた端末だけ、次に開いたときも auth を読み込む（確かめを終えたら消す） */
   B.onAuth((u) => {
     E.me = u; syncMail();

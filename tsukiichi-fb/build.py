@@ -17,7 +17,7 @@ html = f'''<!DOCTYPE html>
 <title>月いちモルック 受付</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap"></noscript>
 <style>
 {r('base.css')}
 {r('extra.css')}
@@ -44,4 +44,7 @@ base = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else S.parent)
 short = base.parent / 'tsukiichi'
 if short.is_dir():
     (short / 'index.html').write_text(r('view.html').replace('@@VER@@', VER).replace('href="admin/"', 'href="../tsukiichi-fb/admin/"'), encoding='utf8')
+# 版の確認用の小さなファイル（ページ全体を取り直さずに版を比べる）
+for d in [base, base / 'admin'] + ([short] if short.is_dir() else []):
+    (d / 'version.json').write_text('{"v":"%s"}\n' % VER, encoding='utf8')
 print(base, len(html))

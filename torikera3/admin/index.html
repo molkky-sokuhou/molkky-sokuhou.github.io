@@ -10,7 +10,7 @@
 <meta property="og:title" content="トリケラスリー2歩目 エントリー 運営">
 <meta property="og:description" content="2027年3月27日（土）北島町 北公園。エキスパートの部・ビギナーの部">
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap"></noscript>
 <script>try{var t=localStorage.getItem('t3_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
 /* 要項（A4・スマホ版）と同じ色と書体：黄色の地、オレンジの線、エキスパートは赤、ビギナーは青 */
@@ -166,7 +166,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.08-2</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.08-3</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
 <main id="main" class="adm">
@@ -243,11 +243,11 @@ code{word-break:break-all;font-size:.85rem}
   </div>
 </main>
 <div id="ov" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" id="ovIn"></div></div>
-<footer class="ft"><p><span class="ver">版 2026.12.08-2</span></p></footer>
+<footer class="ft"><p><span class="ver">版 2026.12.08-3</span></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.08-2';
+const VER = '2026.12.08-3';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -278,6 +278,7 @@ function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL;
 /* 朝の時刻は「朝6:00」と書く */
 function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
 const TS = { __ts: true }; // サーバーの時刻を入れる印
+const atMs = (ms) => ({ __ms: ms }); // 決まった時刻（ミリ秒）を時刻として保存する印
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -518,7 +519,7 @@ async function fireBackend(opts) {
     }
     return authP;
   }
-  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k]; }); return r; };
+  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k] && typeof o[k].__ms === 'number' ? F.Timestamp.fromMillis(o[k].__ms) : o[k]; }); return r; };
   const plain = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { const v = o[k]; r[k] = v && typeof v.toMillis === 'function' ? v.toMillis() : v; }); return r; };
   const one = (d) => (d.exists() ? Object.assign({ id: d.id }, plain(d.data({ serverTimestamps: 'estimate' }))) : null);
   const api = {
@@ -531,7 +532,10 @@ async function fireBackend(opts) {
       return (await F.getDocsFromServer(q)).docs.map(one);
     },
     subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), (d) => cb(one(d)), err || (() => {})); },
-    subCol(col, cb, err) { return F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one)), err || (() => {})); },
+    /* meta：サーバーで確かめ終わったかどうか（fromCache・hasPendingWrites）の変化も受け取る（運営画面のまとめ作りだけで使う） */
+    subCol(col, cb, err, meta) { return meta ? F.onSnapshot(F.collection(db, col), { includeMetadataChanges: true }, (s) => cb(s.docs.map(one), { cache: s.metadata.fromCache, pending: s.metadata.hasPendingWrites }), err || (() => {})) : F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one), {}), err || (() => {})); },
+    /* 時刻の欄（field）が since 以降の文書だけを受け取る（まとめに入っていない分だけ読む） */
+    subSince(col, field, since, cb, err) { return F.onSnapshot(F.query(F.collection(db, col), F.where(field, '>=', F.Timestamp.fromMillis(since))), { includeMetadataChanges: true }, (s) => { if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; cb(s.docs.map(one)); }, err || (() => {})); },
     tx(fn) {
       return F.runTransaction(db, async (t) => {
         const T = {
@@ -589,7 +593,7 @@ function fakeBackend() {
     const res = await lock(async () => {
       const db = load(), before = db.docs, after = Object.assign({}, before), now = Date.now();
       for (const [p, v] of Object.entries(reads || {})) if ((before[p] ? JSON.stringify(before[p]) : '') !== v) return { code: 'aborted' };
-      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k]; }); return r; };
+      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k] && typeof o[k].__ms === 'number' ? o[k].__ms : o[k]; }); return r; };
       for (const w of writes) {
         if (w.op === 'delete') delete after[w.path];
         else if (w.op === 'update') { if (!after[w.path]) return { code: 'not-found' }; after[w.path] = Object.assign({}, after[w.path], fill(w.data)); }
@@ -617,7 +621,8 @@ function fakeBackend() {
       return Object.keys(db.docs).filter((p) => p.startsWith(pre) && !p.slice(pre.length).includes('/') && (!field || db.docs[p][field] === val)).map((p) => readOne(db, p));
     },
     subDoc(path, cb, err) { const f = () => { try { cb(readOne(load(), path)); } catch (e) { (err || (() => {}))(e); } }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
-    subCol(col, cb, err) { const f = () => { this.list(col).then(cb, err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subCol(col, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows, {}), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subSince(col, field, since, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows.filter((x) => x && typeof x[field] === 'number' && x[field] >= since)), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
     async tx(fn) {
       for (let i = 0; i < 8; i++) {
         const reads = {}, writes = [];
@@ -678,16 +683,19 @@ function checkVersion(force, idle) {
   if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
   verBusy = true;
   const t0 = Date.now();
-  fetch((window.__VER_URL || location.pathname) + '?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
+  /* 版は小さなファイル（version.json、20バイトほど）で確かめる。ページ全体（100KB）を取り直さない */
+  fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
     verBusy = false;
-    const m = t.match(/const VER = '([^']+)'/);
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
+    let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
+    const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
       let tried = ''; try { tried = sessionStorage.getItem('t3_ver') || ''; } catch (e) {}
       if (m[1] === tried && !force) return;
       const go = () => { try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
       const wait = () => { if (!idle || idle()) go(); else setTimeout(wait, 5000); };
       wait();
-    } else if (force) toast('いまの版（' + VER + '）が最新です');
+    } else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
   }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
 }
 function initVersion(idle) {
@@ -994,6 +1002,31 @@ async function setup() {
 }
 /* 版1で作った枠には待ちの列（q）がない。申込の一覧から作る。版5より前の枠には先行の上限（localCap）がないので初期値で足す（1回だけ） */
 let qFixed = false;
+/* ===== 公開一覧のまとめ（conf/pubsum） =====
+   参加者は、このまとめ1件と、まとめたあとに届いた申込・運営の変更（pub の at・u がまとめの upto 以降）だけを読む。
+   何人が開いても、1人あたりの読み取りが申込の数に比例しないようにする。運営画面を開いている間に自動で書く。
+   まとめは申込（ent）の一覧から作る（pub は ent と同じトランザクションで書くので中身が同じ）。
+   upto は一覧に入っている時刻の最大。一覧のあとに変わった pub は、時刻がそれ以降になる */
+let sumT = 0, sumSrc = null;
+function schedulePubSum(meta) {
+  /* サーバーで確かめ終わった一覧だけを使う。まとめの通知では予約し直さない（古い一覧で書き直さない） */
+  if (!(meta && !meta.cache && !meta.pending && A.entsLoaded)) return;
+  sumSrc = A.ents.slice();
+  if (!A.staff) return;
+  clearTimeout(sumT);
+  sumT = setTimeout(writePubSum, window.__SUM_WAIT || 10000);
+}
+async function writePubSum() {
+  if (!sumSrc || !A.staff) return;
+  let upto = 0;
+  const rows = sumSrc.map((e) => {
+    ['at', 'upAt', 'cancelAt', 'editAt'].forEach((k) => { if (typeof e[k] === 'number' && e[k] > upto) upto = e[k]; });
+    return { id: e.id, no: e.no, div: e.div, kind: e.kind, status: e.status, wno: e.wno, name: e.kind === 'team' ? e.name : '', at: e.at };
+  }).sort((a, b) => (a.at - b.at) || (a.id < b.id ? -1 : 1));
+  const cur = A.pubsum;
+  if (cur && cur.upto === upto && JSON.stringify(cur.rows) === JSON.stringify(rows)) return;
+  try { await B.batch([{ op: 'set', path: ROOT + '/conf/pubsum', data: { rows, upto: atMs(upto), at: TS } }]); } catch (e) {}
+}
 async function fixQueues() {
   if (qFixed || !A.entsLoaded || !POOLS.every((p) => A.pools[p])) return;
   qFixed = true;
@@ -1071,7 +1104,7 @@ async function cancelEnt(key) {
     const mi = await t.get(ROOT + '/mail/' + e.mail), ni = e.kind === 'team' ? await t.get(ROOT + '/name/' + e.div + '_' + e.nameKey) : null;
     t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1, q: (p.q || []).filter((k) => k !== key) });
     t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email });
-    t.update(ROOT + '/pub/' + key, { status: 'cancel' });
+    t.update(ROOT + '/pub/' + key, { status: 'cancel', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
     if (mi && mi.key === key) t.delete(ROOT + '/mail/' + e.mail);
     if (ni && ni.key === key) t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
@@ -1090,7 +1123,7 @@ async function upEnt(key) {
     if (!Array.isArray(p.q) || p.q[0] !== key) throw new Error('この人は待ちの先頭ではありません。画面を開き直して、先頭の人から繰り上げてください');
     t.update(ROOT + '/pools/' + e.pool, { conf: p.conf + 1, wait: p.wait - 1, q: p.q.slice(1) });
     t.update(ROOT + '/ent/' + key, { status: 'ok', upAt: TS, upBy: A.me.email, contacted: false });
-    t.update(ROOT + '/pub/' + key, { status: 'ok' });
+    t.update(ROOT + '/pub/' + key, { status: 'ok', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'up', no: e.no });
   });
   toast('繰り上げました。本人に連絡してください');
@@ -1117,7 +1150,7 @@ async function saveEdit(x) {
         t.set(ROOT + '/name/' + e.div + '_' + nk, { key: x.key, at: TS });
         up.nameKey = nk;
       }
-      t.update(ROOT + '/pub/' + x.key, { name: up.name });
+      t.update(ROOT + '/pub/' + x.key, { name: up.name, u: TS });
     }
     t.update(ROOT + '/ent/' + x.key, Object.assign({ editAt: TS, editBy: A.me.email }, up));
   });
@@ -1208,6 +1241,7 @@ async function clearTest() {
     /* メール・チーム名の重複よけは一覧で読めない（ルール）ので、申込から場所を割り出して消す */
     const w = [], ents = await B.list(tr + 'ent');
     ents.forEach((e) => { w.push({ op: 'delete', path: tr + 'ent/' + e.id }); if (e.mail) w.push({ op: 'delete', path: tr + 'mail/' + e.mail }); if (e.kind === 'team' && e.nameKey) w.push({ op: 'delete', path: tr + 'name/' + e.div + '_' + e.nameKey }); });
+    w.push({ op: 'delete', path: tr + 'conf/pubsum' });
     for (const c of ['pub', 'log']) { const rows = await B.list(tr + c); rows.forEach((r) => w.push({ op: 'delete', path: tr + c + '/' + r.id })); }
     POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], localCap: DEFAULT_LOCAL_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
     w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false } });
@@ -1336,7 +1370,8 @@ async function enter() {
   A.staff = st; renderLogin(); $('appBox').hidden = false; rememberOwner();
   A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); }));
   POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); fixQueues(); })));
-  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; renderList(); fixQueues(); }, () => toast('申込を読めませんでした', true)));
+  A.unsub.push(B.subCol(ROOT + '/ent', (rows, meta) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; renderList(); fixQueues(); schedulePubSum(meta); }, () => toast('申込を読めませんでした', true), true));
+  A.unsub.push(B.subDoc(ROOT + '/conf/pubsum', (x) => { A.pubsum = x; }, () => {}));
   A.unsub.push(B.subDoc(ROOT + '/sec/oc', (x) => { A.oc = (x && x.url) || ''; renderStatus(); renderConf(); }));
   A.unsub.push(B.subDoc('t3/live/conf/deploy', (x) => { A.deploy = x || {}; renderSys(); }));
   checkRules();

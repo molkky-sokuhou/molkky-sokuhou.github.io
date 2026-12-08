@@ -30,6 +30,7 @@ function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL;
 /* 朝の時刻は「朝6:00」と書く */
 function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
 const TS = { __ts: true }; // サーバーの時刻を入れる印
+const atMs = (ms) => ({ __ms: ms }); // 決まった時刻（ミリ秒）を時刻として保存する印
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -270,7 +271,7 @@ async function fireBackend(opts) {
     }
     return authP;
   }
-  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k]; }); return r; };
+  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k] && typeof o[k].__ms === 'number' ? F.Timestamp.fromMillis(o[k].__ms) : o[k]; }); return r; };
   const plain = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { const v = o[k]; r[k] = v && typeof v.toMillis === 'function' ? v.toMillis() : v; }); return r; };
   const one = (d) => (d.exists() ? Object.assign({ id: d.id }, plain(d.data({ serverTimestamps: 'estimate' }))) : null);
   const api = {
@@ -283,7 +284,10 @@ async function fireBackend(opts) {
       return (await F.getDocsFromServer(q)).docs.map(one);
     },
     subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), (d) => cb(one(d)), err || (() => {})); },
-    subCol(col, cb, err) { return F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one)), err || (() => {})); },
+    /* meta：サーバーで確かめ終わったかどうか（fromCache・hasPendingWrites）の変化も受け取る（運営画面のまとめ作りだけで使う） */
+    subCol(col, cb, err, meta) { return meta ? F.onSnapshot(F.collection(db, col), { includeMetadataChanges: true }, (s) => cb(s.docs.map(one), { cache: s.metadata.fromCache, pending: s.metadata.hasPendingWrites }), err || (() => {})) : F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one), {}), err || (() => {})); },
+    /* 時刻の欄（field）が since 以降の文書だけを受け取る（まとめに入っていない分だけ読む） */
+    subSince(col, field, since, cb, err) { return F.onSnapshot(F.query(F.collection(db, col), F.where(field, '>=', F.Timestamp.fromMillis(since))), { includeMetadataChanges: true }, (s) => { if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; cb(s.docs.map(one)); }, err || (() => {})); },
     tx(fn) {
       return F.runTransaction(db, async (t) => {
         const T = {
@@ -341,7 +345,7 @@ function fakeBackend() {
     const res = await lock(async () => {
       const db = load(), before = db.docs, after = Object.assign({}, before), now = Date.now();
       for (const [p, v] of Object.entries(reads || {})) if ((before[p] ? JSON.stringify(before[p]) : '') !== v) return { code: 'aborted' };
-      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k]; }); return r; };
+      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k] && typeof o[k].__ms === 'number' ? o[k].__ms : o[k]; }); return r; };
       for (const w of writes) {
         if (w.op === 'delete') delete after[w.path];
         else if (w.op === 'update') { if (!after[w.path]) return { code: 'not-found' }; after[w.path] = Object.assign({}, after[w.path], fill(w.data)); }
@@ -369,7 +373,8 @@ function fakeBackend() {
       return Object.keys(db.docs).filter((p) => p.startsWith(pre) && !p.slice(pre.length).includes('/') && (!field || db.docs[p][field] === val)).map((p) => readOne(db, p));
     },
     subDoc(path, cb, err) { const f = () => { try { cb(readOne(load(), path)); } catch (e) { (err || (() => {}))(e); } }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
-    subCol(col, cb, err) { const f = () => { this.list(col).then(cb, err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subCol(col, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows, {}), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subSince(col, field, since, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows.filter((x) => x && typeof x[field] === 'number' && x[field] >= since)), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
     async tx(fn) {
       for (let i = 0; i < 8; i++) {
         const reads = {}, writes = [];
@@ -430,16 +435,19 @@ function checkVersion(force, idle) {
   if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
   verBusy = true;
   const t0 = Date.now();
-  fetch((window.__VER_URL || location.pathname) + '?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
+  /* 版は小さなファイル（version.json、20バイトほど）で確かめる。ページ全体（100KB）を取り直さない */
+  fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
     verBusy = false;
-    const m = t.match(/const VER = '([^']+)'/);
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
+    let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
+    const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
       let tried = ''; try { tried = sessionStorage.getItem('t3_ver') || ''; } catch (e) {}
       if (m[1] === tried && !force) return;
       const go = () => { try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
       const wait = () => { if (!idle || idle()) go(); else setTimeout(wait, 5000); };
       wait();
-    } else if (force) toast('いまの版（' + VER + '）が最新です');
+    } else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
   }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
 }
 function initVersion(idle) {

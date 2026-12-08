@@ -2870,11 +2870,14 @@ function verIdle() {
 function checkVersion(force) {
   if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
   verBusy = true;
-  fetch((window.__VER_URL || './') + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
+  /* 版は小さなファイル（version.json）で確かめる。ページ全体を取り直さない */
+  fetch(window.__VER_URL ? window.__VER_URL + '?v=' + Date.now() : 'version.json?v=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
     verBusy = false;
-    const m = t.match(/const VER = '([^']+)'/);
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
+    let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
+    const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) { verNext = m[1]; switchVersion(force); }
-    else if (force) toast('いまの版（' + VER + '）が最新です');
+    else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
   }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
 }
 function switchVersion(force) {

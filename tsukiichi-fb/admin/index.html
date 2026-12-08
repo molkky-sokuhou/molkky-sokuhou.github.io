@@ -7,7 +7,7 @@
 <title>月いちモルック 受付</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap"></noscript>
 <style>
 
 /* Layout: ポスターの砂利コートを地に、赤い極太見出し・水色の白フチ文字・黄色の雲バッジを引き継ぐ1カラムのスマホ向けアプリ */
@@ -649,7 +649,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.08-32　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.08-33　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -920,7 +920,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.08-32　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.08-33　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1064,7 +1064,7 @@ if (typeof module !== 'undefined') module.exports = { fakeServerCommit, fakeAppl
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.08-32';
+const VER = '2026.12.08-33';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -4376,11 +4376,14 @@ function verIdle() {
 function checkVersion(force) {
   if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
   verBusy = true;
-  fetch((window.__VER_URL || './') + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
+  /* 版は小さなファイル（version.json）で確かめる。ページ全体を取り直さない */
+  fetch(window.__VER_URL ? window.__VER_URL + '?v=' + Date.now() : 'version.json?v=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
     verBusy = false;
-    const m = t.match(/const VER = '([^']+)'/);
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
+    let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
+    const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) { verNext = m[1]; switchVersion(force); }
-    else if (force) toast('いまの版（' + VER + '）が最新です');
+    else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
   }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
 }
 function switchVersion(force) {

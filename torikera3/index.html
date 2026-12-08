@@ -10,7 +10,7 @@
 <meta property="og:title" content="トリケラスリー2歩目 エントリー">
 <meta property="og:description" content="2027年3月27日（土）北島町 北公園。エキスパートの部・ビギナーの部">
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap"></noscript>
 <script>try{var t=localStorage.getItem('t3_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
 /* 要項（A4・スマホ版）と同じ色と書体：黄色の地、オレンジの線、エキスパートは赤、ビギナーは青 */
@@ -166,7 +166,7 @@ code{word-break:break-all;font-size:.85rem}
 </style>
 </head>
 <body>
-<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.12.08-2</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="skip" href="#main">本文へ</a><span class="ver">版 2026.12.08-3</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>プレビュー中（本番の申し込みにはなりません）</div>
 <header class="hd">
   <p class="org">徳島モルックの会</p>
@@ -240,11 +240,11 @@ code{word-break:break-all;font-size:.85rem}
     <p class="note">変更・取り消しは、オープンチャットで運営に連絡してください（受付番号とチーム名を書いてください。PINは書かないでください）。</p>
   </section>
 </main>
-<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.12.08-2</span>　<a href="admin/" class="staff">運営</a></p></footer>
+<footer class="ft"><p>主催：徳島モルックの会</p><p><span class="ver">版 2026.12.08-3</span>　<a href="admin/" class="staff">運営</a></p></footer>
 
 <script type="module">
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.08-2';
+const VER = '2026.12.08-3';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -275,6 +275,7 @@ function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL;
 /* 朝の時刻は「朝6:00」と書く */
 function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
 const TS = { __ts: true }; // サーバーの時刻を入れる印
+const atMs = (ms) => ({ __ms: ms }); // 決まった時刻（ミリ秒）を時刻として保存する印
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -515,7 +516,7 @@ async function fireBackend(opts) {
     }
     return authP;
   }
-  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k]; }); return r; };
+  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k] && typeof o[k].__ms === 'number' ? F.Timestamp.fromMillis(o[k].__ms) : o[k]; }); return r; };
   const plain = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { const v = o[k]; r[k] = v && typeof v.toMillis === 'function' ? v.toMillis() : v; }); return r; };
   const one = (d) => (d.exists() ? Object.assign({ id: d.id }, plain(d.data({ serverTimestamps: 'estimate' }))) : null);
   const api = {
@@ -528,7 +529,10 @@ async function fireBackend(opts) {
       return (await F.getDocsFromServer(q)).docs.map(one);
     },
     subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), (d) => cb(one(d)), err || (() => {})); },
-    subCol(col, cb, err) { return F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one)), err || (() => {})); },
+    /* meta：サーバーで確かめ終わったかどうか（fromCache・hasPendingWrites）の変化も受け取る（運営画面のまとめ作りだけで使う） */
+    subCol(col, cb, err, meta) { return meta ? F.onSnapshot(F.collection(db, col), { includeMetadataChanges: true }, (s) => cb(s.docs.map(one), { cache: s.metadata.fromCache, pending: s.metadata.hasPendingWrites }), err || (() => {})) : F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one), {}), err || (() => {})); },
+    /* 時刻の欄（field）が since 以降の文書だけを受け取る（まとめに入っていない分だけ読む） */
+    subSince(col, field, since, cb, err) { return F.onSnapshot(F.query(F.collection(db, col), F.where(field, '>=', F.Timestamp.fromMillis(since))), { includeMetadataChanges: true }, (s) => { if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; cb(s.docs.map(one)); }, err || (() => {})); },
     tx(fn) {
       return F.runTransaction(db, async (t) => {
         const T = {
@@ -586,7 +590,7 @@ function fakeBackend() {
     const res = await lock(async () => {
       const db = load(), before = db.docs, after = Object.assign({}, before), now = Date.now();
       for (const [p, v] of Object.entries(reads || {})) if ((before[p] ? JSON.stringify(before[p]) : '') !== v) return { code: 'aborted' };
-      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k]; }); return r; };
+      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k] && typeof o[k].__ms === 'number' ? o[k].__ms : o[k]; }); return r; };
       for (const w of writes) {
         if (w.op === 'delete') delete after[w.path];
         else if (w.op === 'update') { if (!after[w.path]) return { code: 'not-found' }; after[w.path] = Object.assign({}, after[w.path], fill(w.data)); }
@@ -614,7 +618,8 @@ function fakeBackend() {
       return Object.keys(db.docs).filter((p) => p.startsWith(pre) && !p.slice(pre.length).includes('/') && (!field || db.docs[p][field] === val)).map((p) => readOne(db, p));
     },
     subDoc(path, cb, err) { const f = () => { try { cb(readOne(load(), path)); } catch (e) { (err || (() => {}))(e); } }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
-    subCol(col, cb, err) { const f = () => { this.list(col).then(cb, err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subCol(col, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows, {}), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subSince(col, field, since, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows.filter((x) => x && typeof x[field] === 'number' && x[field] >= since)), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
     async tx(fn) {
       for (let i = 0; i < 8; i++) {
         const reads = {}, writes = [];
@@ -675,16 +680,19 @@ function checkVersion(force, idle) {
   if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
   verBusy = true;
   const t0 = Date.now();
-  fetch((window.__VER_URL || location.pathname) + '?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
+  /* 版は小さなファイル（version.json、20バイトほど）で確かめる。ページ全体（100KB）を取り直さない */
+  fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
     verBusy = false;
-    const m = t.match(/const VER = '([^']+)'/);
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return; }
+    let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
+    const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
     if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
       let tried = ''; try { tried = sessionStorage.getItem('t3_ver') || ''; } catch (e) {}
       if (m[1] === tried && !force) return;
       const go = () => { try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
       const wait = () => { if (!idle || idle()) go(); else setTimeout(wait, 5000); };
       wait();
-    } else if (force) toast('いまの版（' + VER + '）が最新です');
+    } else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
   }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); });
 }
 function initVersion(idle) {
@@ -1209,6 +1217,7 @@ function loadCache() {
   if (c.conf) E.conf = c.conf;
   if (c.pools) E.pools = c.pools;
   if (Array.isArray(c.pubs)) E.pubs = c.pubs;
+  if (typeof c.upto === 'number') E.cacheUpto = c.upto;
   E.cacheAt = c.at;
   return true;
 }
@@ -1219,7 +1228,7 @@ function saveCache() {
     /* 枠・一覧・受付設定の最新がそろってから保存する（一部だけ届いたときに、古いものを新しい時刻で残さない） */
     if (!(E.fresh.conf && E.fresh.pub && POOLS.every((p) => E.fresh.pools[p]))) return;
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait', 'localCap']); });
-    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'])) };
+    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['id', 'no', 'div', 'kind', 'status', 'wno', 'name', 'at'])), upto: E.pubUpto };
     try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
   }, 500);
 }
@@ -1238,6 +1247,40 @@ function ready() {
   if (B) return Promise.resolve(B);
   if (!BP) BP = backend().then((b) => { B = b; return b; }, (e) => { BP = null; throw e; });
   return BP;
+}
+
+/* ===== 申込の一覧：まとめ（conf/pubsum）1件＋まとめたあとに届いた分だけを読む =====
+   まとめがない（運営画面がまだ作っていない）ときは、これまでどおり全部を購読する。
+   前に開いたときの upto があれば、まとめを待たずにすぐ購読を始める（覚えておいた一覧＋そのあとの分で、一覧はそろう）。
+   届いたまとめの upto が違えば、一度だけ購読し直す */
+const PS = { stops: [], since: undefined, base: null, at: null, u: null };
+function pubStop() { PS.stops.forEach((f) => { try { f(); } catch (e) {} }); PS.stops = []; }
+function pubMerge() {
+  if (PS.since === null) return;
+  if (!PS.base || !PS.at || !PS.u) return;
+  const m = new Map(); PS.base.forEach((x) => m.set(x.id || x.no, x)); PS.got = new Set();
+  /* 同じ申込が両方の購読に入っているときは、新しいほう（運営の変更の時刻 u が大きいほう）を使う */
+  const t = (x) => (typeof x.u === 'number' ? x.u : 0);
+  PS.at.concat(PS.u).forEach((x) => { const o = m.get(x.id); if (!o || !PS.got.has(x.id) || t(x) >= t(o)) { m.set(x.id, x); PS.got.add(x.id); } });
+  E.pubUpto = PS.since; pubShow([...m.values()]);
+}
+function pubShow(rows) { E.pubs = rows.filter(Boolean); E.fresh.pub = true; renderList(); renderFresh(); saveCache(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); }
+function pubSub(since) {
+  pubStop(); PS.since = since; PS.at = PS.u = null;
+  if (since === null) { E.pubUpto = undefined; PS.stops.push(B.subCol(ROOT + '/pub', (rows) => { if (PS.since === null) pubShow(rows); })); return; }
+  /* 時刻で絞った購読が止まったら（エラー）、全部の購読に切り替える（止まった側の古い一覧を使い続けない） */
+  const fall = () => { if (PS.since === since) pubSub(null); };
+  PS.stops.push(B.subSince(ROOT + '/pub', 'at', since, (rows) => { if (PS.since !== since) return; PS.at = rows.filter(Boolean); pubMerge(); }, fall));
+  PS.stops.push(B.subSince(ROOT + '/pub', 'u', since, (rows) => { if (PS.since !== since) return; PS.u = rows.filter(Boolean); pubMerge(); }, fall));
+}
+function watchPubs() {
+  if (typeof E.cacheUpto === 'number') { PS.base = E.pubs.slice(); pubSub(E.cacheUpto); }
+  B.subDoc(ROOT + '/conf/pubsum', (s) => {
+    const up = s && Array.isArray(s.rows) && typeof s.upto === 'number' ? s.upto : null;
+    if (up === null) { if (PS.since !== null) pubSub(null); return; }
+    PS.base = s.rows;
+    if (PS.since !== up) pubSub(up); else pubMerge();
+  }, () => { if (PS.since === undefined) pubSub(null); });
 }
 
 async function start() {
@@ -1268,7 +1311,7 @@ async function start() {
   try { await bp; } catch (e) { E.loadErr = true; renderFresh(); return; }
   B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; E.fresh.conf = true; renderState(); renderFresh(); saveCache(); });
   POOLS.forEach((p) => B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderFresh(); saveCache(); }));
-  B.subCol(ROOT + '/pub', (rows) => { E.pubs = rows.filter(Boolean); E.fresh.pub = true; renderList(); renderFresh(); saveCache(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); });
+  watchPubs();
   /* ログインの印：メールのリンクで確かめた端末だけ、次に開いたときも auth を読み込む（確かめを終えたら消す） */
   B.onAuth((u) => {
     E.me = u; syncMail();

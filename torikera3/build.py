@@ -9,7 +9,10 @@ VER = sys.argv[1] if len(sys.argv) > 1 else '2026.11.30-1'
 H = pathlib.Path(__file__).resolve().parent
 S = H / 'src'
 r = lambda n: (S / n).read_text(encoding='utf8')
-FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap">'
+# 文字（Webフォント）は画面を出したあとで読む。読み終わるまでは端末の文字で出し、届いたら差し替える（電波が弱くても白い画面で待たせない）
+FONT_CSS = 'https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap'
+FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+         f'<link rel="preload" as="style" href="{FONT_CSS}" onload="this.onload=null;this.rel=\'stylesheet\'"><noscript><link rel="stylesheet" href="{FONT_CSS}"></noscript>')
 
 # Firebase を早く読み込むための下準備（版は core.js の FB_VER に合わせる）
 FB_VER = re.search(r"const FB_VER = '([^']+)'", r('core.js')).group(1)
@@ -48,6 +51,10 @@ def page(title, body, js, extra=''):
 </html>
 '''
 
+# 版の確認用の小さなファイル（参加者の画面と運営画面のそれぞれの場所に置く）
+(H / 'version.json').write_text('{"v":"%s"}\n' % VER, encoding='utf8')
+(H / 'admin').mkdir(exist_ok=True)
+(H / 'admin' / 'version.json').write_text('{"v":"%s"}\n' % VER, encoding='utf8')
 (H / 'index.html').write_text(page('トリケラスリー2歩目 エントリー', r('entry.html'), r('entry.js')), encoding='utf8')
 (H / 'admin').mkdir(exist_ok=True)
 (H / 'admin' / 'index.html').write_text(page('トリケラスリー2歩目 エントリー 運営', r('admin.html'), r('admin.js'), r('xlsx.js')), encoding='utf8')

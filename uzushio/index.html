@@ -1827,7 +1827,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-3', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.08-4', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した。
@@ -2206,11 +2206,11 @@ window.UZFB_OWN = true;
       TS: null,
       ts: function (ms) { return S.Timestamp.fromMillis(ms); },
       // since：受付・到着の時刻がこれ以降の文書だけ（公開用にたたみ込み済みの申込・結果は読まない）
-      watch: function (path, coll, cb, err, since) {
+      watch: function (path, coll, cb, err, since, server) {
         var stop = null, dead = false;
         ready.then(function () {
           if (dead) return;
-          stop = coll ? S.onSnapshot(since == null ? col(path) : S.query(col(path), S.where('at', '>=', S.Timestamp.fromMillis(since))), { includeMetadataChanges: true }, function (q) { if (q.metadata.hasPendingWrites) return; cb(q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; })); }, err || function () {})
+          stop = coll ? S.onSnapshot(since == null ? col(path) : S.query(col(path), S.where('at', '>=', S.Timestamp.fromMillis(since))), { includeMetadataChanges: true }, function (q) { if (q.metadata.hasPendingWrites || ((since != null || server) && q.metadata.fromCache)) return; cb(q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; })); }, err || function () {})
             : S.onSnapshot(ref(path), function (d) { cb(d.exists() ? { exists: true, data: conv(d.data()) } : { exists: false }); }, err || function () {});
         }).catch(function () {});
         return function () { dead = true; if (stop) stop(); };
@@ -2302,28 +2302,49 @@ window.UZFB_OWN = true;
     }, 40);
   }
   function watchAll() {
-    unsubs.forEach(function (f) { f(); }); unsubs = [];
+    unsubs.forEach(function (f) { f(); }); unsubs = []; listStop('req'); listStop('res');
     C.gotBase = C.gotReq = C.gotRes = false;
     var arrived = function () { if (C.gotBase && C.gotReq && C.gotRes) { U.cachedAt = 0; U.watchErr = ''; saveCache(); scheduleSync(); if (firstData) { firstData(); firstData = null; } if (U.onChange) U.onChange(); } };
+    listArrived = arrived;
     if (staffOn) {
       unsubs.push(D.watch(P.main, false, function (d) { C.main = d.exists ? d.data : null; C.gotBase = true; arrived(); }, watchErr));
       unsubs.push(D.watch(P.reqp, true, function (a) { C.reqp = {}; a.forEach(function (x) { C.reqp[x.id] = x.data; }); if (U.onChange && C.gotBase) U.onChange(); }, watchErr));
+      watchList('req', null); watchList('res', null);
     } else {
-      // 参加者：公開用の1件を受け取ってから、そこにまだ入っていない申込・結果だけを購読する（月いちと同じく、読む数を少なく保つ）
-      var lists = false;
+      // 参加者：公開用の1件と、そこにまだ入っていない申込・結果だけを購読する（月いちと同じく、読む数を少なく保つ）。
+      // 前に開いたときの公開用（この端末に覚えたもの）に印があれば、届くのを待たずにすぐ購読を始める（覚えた公開用＋そのあとの分で中身はそろう）。
+      // 購読し直すのは、最初に届いた公開用の印が違うときと、印が今の購読より前に戻ったとき（作り直しなど）だけ。
+      // 印が先へ進んだだけなら、今の購読（それより前からの分も入っている）をそのまま使う（読み直しを増やさない）
+      var mark = function (raw, k) { return raw && typeof raw[k] === 'number' ? raw[k] : null; };
+      if (C.raw && mark(C.raw, 'ur') !== null && mark(C.raw, 'us') !== null) { watchList('req', mark(C.raw, 'ur')); watchList('res', mark(C.raw, 'us')); }
+      var fresh = false;
       unsubs.push(D.watch(P.raw, false, function (d) {
         C.raw = d.exists ? d.data : null; C.gotBase = true;
-        if (!lists) { lists = true; watchLists(d.exists && typeof d.data.upto === 'number' ? d.data.upto : null); }
+        [['req', 'ur'], ['res', 'us']].forEach(function (x) {
+          var up = mark(C.raw, x[1]), cur = LST[x[0]].since;
+          if (cur === undefined || (!fresh && cur !== up) || (cur !== null && (up === null || up < cur))) watchList(x[0], up);
+        });
+        fresh = true;
         arrived();
       }, watchErr));
     }
     unsubs.push(D.watch(P.oc, false, function (d) { C.oc = d.exists ? d.data : null; }, function () {}));
-    if (staffOn) watchLists(null);
-    function watchLists(since) {
-      unsubs.push(D.watch(P.req, true, function (a) { C.req = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotReq = true; arrived(); }, watchErr, since));
-      unsubs.push(D.watch(P.res, true, function (a) { C.res = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; }); C.gotRes = true; arrived(); }, watchErr, since));
-    }
   }
+  // 申込・結果の購読（since：この時刻以降の文書だけ。null は全部）。購読し直す間は、そろうまで画面と覚える内容を前のままにする
+  var LST = { req: { since: undefined, stop: null }, res: { since: undefined, stop: null } };
+  function listStop(k) { if (LST[k].stop) LST[k].stop(); LST[k] = { since: undefined, stop: null }; }
+  function watchList(k, since) {
+    listStop(k); LST[k].since = since;
+    if (k === 'req') C.gotReq = false; else C.gotRes = false;
+    var me = LST[k];
+    me.stop = D.watch(k === 'req' ? P.req : P.res, true, function (a) {
+      if (LST[k] !== me) return;
+      var rows = a.map(function (x) { var o = clone(x.data); o.id = x.id; return o; });
+      if (k === 'req') { C.req = rows; C.gotReq = true; } else { C.res = rows; C.gotRes = true; }
+      listArrived();
+    }, watchErr, since, !staffOn);
+  }
+  var listArrived = function () {};
   // 開いた直後に速く出すため、参加者の画面は最後に受け取った公開データをこの端末に覚えておく（個人の情報は入っていない）
   var CK = 'uz2c_' + BOX + (FAKE ? '_fake' : ''), saveT = 0;
   function saveCache() {
@@ -2424,12 +2445,14 @@ window.UZFB_OWN = true;
         var full = clone(store.dump()); full._gen = gen; full._seen = seen; full._accepted = b.info.accepted;
         full.settings['運営パスコード'] = PASS; full.settings['OBI連携'] = '';
         var pub = sanitize(full), rev = (curDoc && curDoc.rev || 0) + 1;
-        // 公開用に、どこまでの申込・結果をたたみ込んだか。参加者はこれ以降に届いた文書だけを読む（読み取りの数を大会の大きさに比例させない）。
-        // 読んだ一覧に入っていない文書は、一覧を読んだあとに届いたので、時刻は一覧の最大以上。たたみ込めなかった申込があればその時刻まで戻す
-        var upto = 0;
+        // 公開用に、どこまでの申込・結果をたたみ込んだかの印（申込 ur・結果 us）。参加者はこれ以降に届いた文書だけを読む（読み取りの数を大会の大きさに比例させない）。
+        // 申込と結果は別々の一覧（それぞれ1回の読み取り）なので、印も別々にする。一覧に入っていない文書は、その一覧を読んだあとに届いたので、時刻はその一覧の最大以上。
+        // たたみ込めなかった申込（reqp がまだ無い）があれば、申込の印をその時刻まで戻す。結果で飛ばしたもの（試合なし・世代違い・勝者あり）は、あとで使われることがない
+        var ur = 0, us = 0;
         if (action !== '__replace') {
-          reqs.concat(ress).forEach(function (r) { if (typeof r.at === 'number' && r.at > upto) upto = r.at; });
-          if (b.info.pendAt != null && b.info.pendAt < upto) upto = b.info.pendAt;
+          reqs.forEach(function (r) { if (typeof r.at === 'number' && r.at > ur) ur = r.at; });
+          ress.forEach(function (r) { if (typeof r.at === 'number' && r.at > us) us = r.at; });
+          if (b.info.pendAt != null && b.info.pendAt < ur) ur = b.info.pendAt;
         }
         var st = full.settings;
         return {
@@ -2441,7 +2464,7 @@ window.UZFB_OWN = true;
           result: { data: data, full: full, rev: rev },
           writes: [
             { path: Pb.main, data: { data: JSON.stringify(full), rev: rev, at: D.TS } },
-            { path: Pb.raw, data: { data: JSON.stringify(pub), rev: rev, at: D.TS, upto: D.ts(upto), m: matchMap(full, Eb), gate: (function (g) { g.open = D.ts(g.open); g.prio = D.ts(g.prio); g.close = D.ts(g.close); return g; })(gateOf(full, Eb)) } },
+            { path: Pb.raw, data: { data: JSON.stringify(pub), rev: rev, at: D.TS, ur: D.ts(ur), us: D.ts(us), m: matchMap(full, Eb), gate: (function (g) { g.open = D.ts(g.open); g.prio = D.ts(g.prio); g.close = D.ts(g.close); return g; })(gateOf(full, Eb)) } },
             { path: Pb.oc, data: { url: st['オープンチャットURL'] || '', name: st['オープンチャット名'] || '' } }
           ]
         };
