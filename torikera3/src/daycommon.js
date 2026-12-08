@@ -48,7 +48,9 @@ function resEqual(a, b) {
 }
 /* 時間の状況：いまの枠と次の枠 */
 function nowSlots(div, conf, now) {
-  const L = slotsOf(div, conf).filter((s) => s.key !== 'lunch' || true), d0 = dayStartOf(conf), m = (now - d0) / 60000;
+  /* 本戦に進んだら（予選が時刻表より早く終わったときも）、予選の回は「いま・次」に出さない */
+  const st = ((conf && conf[div]) || {}).stage, afterPre = st === 'main' || st === 'done';
+  const L = slotsOf(div, conf).filter((s) => !(afterPre && /^p\d$/.test(s.key))), d0 = dayStartOf(conf), m = (now - d0) / 60000;
   const cur = L.find((s) => m >= s.start && m < s.end && !s.ended) || null;
   const next = L.find((s) => s.start > m && !s.started) || null;
   return { cur, next, m };
