@@ -13,6 +13,14 @@ async function mailFp(m) { const b = await crypto.subtle.digest('SHA-256', new T
 async function rememberOwner() { try { if (A.staff && A.me && A.staff.owner === A.me.email) localStorage.setItem(OWK, await mailFp(A.me.email)); } catch (e) {} }
 async function isRememberedOwner() { try { const v = localStorage.getItem(OWK); return !!v && !!A.me && v === await mailFp(A.me.email); } catch (e) { return false; } }
 
+/* 画面が空のままにならないように：待っている間は「確かめています」、つながらないときは「もう一度」を出す */
+const within = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj({ code: 'timeout' }), ms))]);
+function waitMsg(t) { $('loginBox').innerHTML = `<p class="note">${t}</p>`; }
+function showStuck(t) {
+  $('appBox').hidden = true;
+  $('loginBox').innerHTML = `<p class="bad">${t}</p><p class="note">電波の<wbr>弱い所では、<wbr>時間が<wbr>かかることが<wbr>あります。</p><button type="button" class="btn main" id="retry">もう一度<wbr>読み込む</button>`;
+  $('retry').onclick = () => { if (A.me) enter(); else location.reload(); };
+}
 function renderLogin() {
   const el = $('loginBox');
   if (A.me && A.ownerOnly) {
@@ -385,14 +393,25 @@ async function doPublish() {
 function stopSubs() { A.unsub.forEach((f) => { try { f(); } catch (e) {} }); A.unsub = []; }
 async function enter() {
   stopSubs();
+  const seq = A.authSeq;
+  $('appBox').hidden = true;
+  waitMsg(`${esc(A.me.email)} で<wbr>ログイン中。<wbr>運営メンバーか<wbr>確かめています…`);
   /* 運営かどうかは、運営だけが読める名簿が読めるかで確かめる（名簿がまだなければ、ルールの持ち主として作る） */
   let st = null;
   A.ownerOnly = false; $('appBox').classList.remove('rulesonly');
-  try { st = await B.get('t3staff/list'); }
-  catch (e) {
-    if (e && e.code === 'permission-denied' && await isRememberedOwner()) return enterRulesOnly();
-    A.staff = false; renderLogin(); $('appBox').hidden = true; return;
+  /* 返事が来ないまま待ち続けないよう、8秒で区切って1回だけ読み直す */
+  for (let i = 0; ; i++) {
+    try { st = await within(B.get('t3staff/list'), 8000); break; }
+    catch (e) {
+      if (seq !== A.authSeq) return;
+      if (e && e.code === 'permission-denied') {
+        if (await isRememberedOwner()) return enterRulesOnly();
+        A.staff = false; renderLogin(); $('appBox').hidden = true; return;
+      }
+      if (i >= 1) return showStuck('サーバーに<wbr>つながりませんでした');
+    }
   }
+  if (seq !== A.authSeq) return;
   if (!st) {
     try { await B.batch([{ op: 'set', path: 't3staff/list', data: { owner: A.me.email, emails: [A.me.email] } }]); st = { owner: A.me.email, emails: [A.me.email] }; }
     catch (e) { A.staff = false; renderLogin(); $('appBox').hidden = true; return; }
@@ -427,8 +446,11 @@ async function start() {
   $('rulesPub').onclick = publishRules; $('rulesCheck').onclick = checkRules; $('rulesCopy').onclick = () => copyText($('rulesTa').value);
   $('rulesCidSave').onclick = () => { const v = $('rulesCid').value.trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return toast('形が違います（…apps.googleusercontent.com で終わる文字です）', true); B.batch([{ op: 'set', path: 't3/live/conf/deploy', data: { clientId: v } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
   initVersion(() => $('ov').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
-  try { B = await backend({ auth: true }); } catch (e) { $('loginBox').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、開き直してください。</p>'; return; }
-  B.onAuth((u) => { A.authSeq = (A.authSeq || 0) + 1; if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
+  waitMsg('読み込み中…');
+  try { B = await within(backend({ auth: true }), 15000); } catch (e) { return showStuck('読み込めませんでした'); }
+  /* ログインの状態が8秒たっても分からないときは、開き直しを出す */
+  setTimeout(() => { if (!A.authSeen) showStuck('ログインの<wbr>状態を<wbr>確かめられませんでした'); }, 8000);
+  B.onAuth((u) => { A.authSeen = true; A.authSeq = (A.authSeq || 0) + 1; if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
 window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules };
