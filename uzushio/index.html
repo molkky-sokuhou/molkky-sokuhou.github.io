@@ -56,7 +56,7 @@ h3{font-size:16px;margin:18px 0 8px}
 /* 入力 */
 label.f{display:block;font-weight:700;margin:0 0 12px}
 label.f small{font-weight:400;color:var(--sub)}
-input[type=text],input[type=search],input[type=number],input[type=datetime-local],input[type=date],input[type=time],select,textarea{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:48px}
+input[type=text],input[type=search],input[type=number],input[type=tel],input[type=datetime-local],input[type=date],input[type=time],select,textarea{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:48px}
 textarea{min-height:88px;line-height:1.5}
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .seg button{flex:1 1 4.5em;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
@@ -1840,9 +1840,9 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-6', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.08-7', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-  var RULES_NO = 5;
+  var RULES_NO = 6;
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
   var Q = new URLSearchParams(location.search);
   var CONFIG = {
@@ -2034,8 +2034,14 @@ window.UZFB_OWN = true;
 "    function generationKey(d) { return d.mid + '~' + string(d.g); }\n" +
 "    match /uz/{box}/resultHead/{key} {\n" +
 "      allow get: if staff();\n" +
-"      allow create, update: if request.resource.data.keys().hasOnly(['id'])\n" +
-"        && newResult(box, key, request.resource.data.id);\n" +
+"      allow create, update: if request.resource.data.keys().hasOnly(['id', 'pin'])\n" +
+"        && newResult(box, key, request.resource.data.id) && pinOk(box, request.resource.data);\n" +
+"    }\n" +
+"    // PIN：受付で渡した4桁。試合のどちらかの選手のPINと合えば送れる。PINは運営だけが読める本体の文書（uz/{box}）の pins にあり、公開の文書には出ない\n" +
+"    function pinOk(box, h) {\n" +
+"      let r = getAfter(/databases/$(database)/documents/uz/$(box)/res/$(h.id)).data;\n" +
+"      let pins = get(/databases/$(database)/documents/uz/$(box)).data.get('pins', {});\n" +
+"      return h.pin is string && h.pin.matches('^[0-9]{4}$') && (pins.get(r.p1, '') == h.pin || pins.get(r.p2, '') == h.pin);\n" +
 "    }\n" +
 "    function newResult(box, key, id) {\n" +
 "      let path = /databases/$(database)/documents/uz/$(box)/res/$(id);\n" +
@@ -2143,7 +2149,9 @@ window.UZFB_OWN = true;
           items.forEach(function (it) {
             if (it.path.indexOf(P.main + '/resultHead/') === 0) {
               var key = it.path.slice((P.main + '/resultHead/').length);
-              if (Object.keys(it.data).join() !== 'id' || !items.some(function (x) { return x.path === P.res + '/' + it.data.id && key === x.data.mid + '~' + x.data.g; })) throw deny();
+              var rr = items.filter(function (x) { return x.path === P.res + '/' + it.data.id && key === x.data.mid + '~' + x.data.g; })[0], pins = (d[P.main] || {}).pins || {};
+              if (Object.keys(it.data).sort().join() !== 'id,pin' || !rr) throw deny();
+              if (typeof it.data.pin !== 'string' || !/^[0-9]{4}$/.test(it.data.pin) || !((pins[rr.data.p1] || '') === it.data.pin || (pins[rr.data.p2] || '') === it.data.pin)) throw deny();
               return;
             }
             if (it.path.indexOf(P.res + '/') === 0 && !items.some(function (h) { return h.path === P.main + '/resultHead/' + it.data.mid + '~' + it.data.g && h.data.id === it.path.slice(P.res.length + 1); })) throw deny();
@@ -2417,6 +2425,12 @@ window.UZFB_OWN = true;
       if (U.onState) U.onState(stateOf(b));
     } catch (e) {}
   }
+  function newPin() {
+    var a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a);
+    return String(1000 + a[0] % 9000);
+  }
+  // 運営：受付で渡すPIN（受付済みの人だけ）
+  U.pinOf = function (id) { return staffOn && C.main && C.main.pins ? C.main.pins[id] || '' : ''; };
   function checkHead(guard, head) {
     if (head && !guard.ids.has(head.id)) throw new Error('結果が届きました。確かめてからもう一度押してください');
   }
@@ -2429,6 +2443,8 @@ window.UZFB_OWN = true;
   function staffCall(action, payload, X) {
     X = X || boxCtx(BOX);
     var cur = X.cur, Pb = X.P, Eb = X.eng;
+    // PINの元（名前→PIN）。渦ノ道の通過者を渦ノ極に取り込むとき、同じPINを使い続けられるように
+    var seeds = (payload && payload._pins) || {}; if (payload) delete payload._pins;
     var fresh = !cur || FRESH.indexOf(action) >= 0 || !C.gotReq || !C.gotRes;
     if (cur && !fresh && ['entryFlag', 'setSettings', 'adminResult', 'rename', 'setTb', 'seasonFlag'].indexOf(action) >= 0) optimistic(action, payload);
     return (fresh ? Promise.all([D.list(Pb.req), D.list(Pb.reqp), D.list(Pb.res)]) : cachedLists()).then(function (a) {
@@ -2447,6 +2463,12 @@ window.UZFB_OWN = true;
         bumpGen(before, store.get('matches'), gen);
         var full = clone(store.dump()); full._gen = gen; full._seen = seen; full._accepted = b.info.accepted;
         full.settings['運営パスコード'] = PASS; full.settings['OBI連携'] = '';
+        // 受付済みの人にPINを付ける（一度付けたら変えない）。いない人のPINは消す
+        var oldPins = (curDoc && curDoc.pins) || {}, pins = {};
+        (full.entries || []).forEach(function (e) {
+          if (oldPins[e.id]) pins[e.id] = oldPins[e.id];
+          else if (e.checkin && e.checkin !== '' && e.cancel !== '○' && e.cancel !== true) pins[e.id] = seeds[norm(e.name)] || newPin();
+        });
         var pub = sanitize(full), rev = (curDoc && curDoc.rev || 0) + 1;
         // 公開用に、どこまでの申込・結果をたたみ込んだかの印（申込 ur・結果 us）。参加者はこれ以降に届いた文書だけを読む（読み取りの数を大会の大きさに比例させない）。
         // 申込と結果は別々の一覧（それぞれ1回の読み取り）なので、印も別々にする。一覧に入っていない文書は、その一覧を読んだあとに届いたので、時刻はその一覧の最大以上。
@@ -2462,17 +2484,17 @@ window.UZFB_OWN = true;
           }).map(function (m) {
             return { path: Pb.main + '/resultHead/' + m.id + '~' + ((base._gen || {})[m.id] || 0), ids: resultIds };
           }),
-          result: { data: data, full: full, rev: rev },
+          result: { data: data, full: full, rev: rev, pins: pins },
           writes: [
-            { path: Pb.main, data: { data: JSON.stringify(full), rev: rev, at: D.TS } },
+            { path: Pb.main, data: { data: JSON.stringify(full), rev: rev, at: D.TS, pins: pins } },
             { path: Pb.raw, data: { data: JSON.stringify(pub), rev: rev, at: D.TS, ur: D.ts(ur), us: D.ts(us), m: matchMap(full, Eb), gate: (function (g) { g.open = D.ts(g.open); g.prio = D.ts(g.prio); g.close = D.ts(g.close); return g; })(gateOf(full, Eb)) } },
             { path: Pb.oc, data: { url: st['オープンチャットURL'] || '', name: st['オープンチャット名'] || '' } }
           ]
         };
       });
     }).then(function (r) {
-      if (!cur) return { ok: true, data: clone(r.data) };
-      if (!C.main || C.main.rev <= r.rev) C.main = { data: JSON.stringify(r.full), rev: r.rev };
+      if (!cur) return { ok: true, data: clone(r.data), pins: clone(r.pins) };
+      if (!C.main || C.main.rev <= r.rev) C.main = { data: JSON.stringify(r.full), rev: r.rev, pins: r.pins };
       return { ok: true, data: clone(r.data), state: stateOf(current()) };
     });
   }
@@ -2524,8 +2546,9 @@ window.UZFB_OWN = true;
   // 選手の結果：手元で同じ確かめをしてから、入力時の世代で結果と最新IDを同時保存し、採用された得点を読み直す
   var staleResult = '試合の世代または組み合わせが変わりました。点数は端末に残しています。本部（運営）に伝えてください';
   async function doResult(p) {
-    var cur = current(), mid = p.matchId, gen = p.g, nonce = rid('R');
+    var cur = current(), mid = p.matchId, gen = p.g, nonce = rid('R'), pin = String(p.pin == null ? '' : p.pin).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).trim();
     if (gen !== (cur.info.gen[mid] || 0)) throw new Error(staleResult);
+    if (!/^[0-9]{4}$/.test(pin)) throw new Error('PINを4桁の数字で入れてください（受付で受け取った番号）');
     var check = function (b) {
       return E.api(E.memoryStore(clone(b.store.dump())), 'result', p, new Date(), null, 'all');
     };
@@ -2535,8 +2558,14 @@ window.UZFB_OWN = true;
       var doc = { mid: mid, g: gen, nonce: nonce, p1: p.p1, p2: p.p2, sets: pairs.map(function (v) { var o = { a: +v[0], b: +v[1] }; if (+v[2]) o.f = +v[2]; return o; }),
         mo: p.mo || '', to: !!p.timeout, by: String(p.by || '').slice(0,20), at: D.TS };
       try {
-        await D.createMany([{ path: P.res + '/' + id, data: doc }, { path: P.main + '/resultHead/' + key, data: { id: id } }]);
-      } catch (e) { if (e.code === 'permission-denied') throw new Error(staleResult); throw e; }
+        await D.createMany([{ path: P.res + '/' + id, data: doc }, { path: P.main + '/resultHead/' + key, data: { id: id, pin: pin } }]);
+      } catch (e) {
+        if (e.code !== 'permission-denied') throw e;
+        // 断られた：組み合わせが変わったのでなければ、PINが合っていない
+        var r0 = await D.get(P.raw).catch(function () { return null; });
+        if (r0 && r0.exists && r0.data.m[mid] && r0.data.m[mid].g === gen) throw new Error('PINが違います。受付で受け取った4桁（自分か相手のPIN）を確かめてください');
+        throw new Error(staleResult);
+      }
     }
     var docs = await D.results(mid, gen), raw = await D.get(P.raw);
     if (!raw.exists || !raw.data.m[mid] || raw.data.m[mid].g !== gen) throw new Error(staleResult);
@@ -2571,7 +2600,9 @@ window.UZFB_OWN = true;
       if (!a[0].exists) throw new Error('「' + box + '」に大会の中身がありません');
       var rp = {}; a[2].forEach(function (x) { rp[x.id] = x.data; });
       var b = build(JSON.parse(a[0].data.data), conv(a[1]), rp, conv(a[3]), true, engine(k));
-      return clone(engine(k).api(b.store, 'state', { admin: PASS }, new Date(), null, 'all'));
+      var out = clone(engine(k).api(b.store, 'state', { admin: PASS }, new Date(), null, 'all'));
+      out._pins = clone(a[0].data.pins || {});
+      return out;
     });
   };
   var loginBox = null, loginOk = null, loginMsg = '';
@@ -3292,7 +3323,7 @@ window.UZFB_OWN = true;
     }
     h += '</div>';
     if (!pre && !kan) h += '<label class="ck" id="toBox" hidden><input type="checkbox" id="iTo"' + (m.winner && Math.max.apply(null, setWins(m)) < 2 ? ' checked' : '') + '>時間切れで終わった</label><div id="moBox" hidden><p style="font-weight:700;margin:6px 0">セット数が同じです。モルックアウトで勝ったのは？</p><div class="seg"><button type="button" data-mo="' + m.p1 + '" aria-pressed="' + (m.mo === '○' && m.winner === m.p1) + '">' + esc(nameOf(m.p1)) + '</button><button type="button" data-mo="' + m.p2 + '" aria-pressed="' + (m.mo === '○' && m.winner === m.p2) + '">' + esc(nameOf(m.p2)) + '</button></div></div>';
-    h += '<label class="f" style="margin-top:10px">入力した人 <small>（任意）</small><input type="text" id="iBy" maxlength="20" value="' + esc(admin ? '運営' : ls('uzBy')) + '"></label>';
+    h += (admin ? '' : '<label class="f" style="margin-top:10px">PIN <small>受付で受け取った4桁（自分か相手のどちらか）</small><input type="tel" inputmode="numeric" pattern="[0-9]*" id="iPin" maxlength="4" autocomplete="off" style="letter-spacing:.3em;font-variant-numeric:tabular-nums"></label>');
     h += '<p class="errmsg" id="iErr"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="iSave">' + ic('send') + (m.winner ? '修正する' : '送信する') + '</button></div>';
     if (admin && m.winner) h += '<div class="btns"><button class="btn danger sm" id="iClear">この結果を消す（2回押し）</button></div>';
     openSheet(h);
@@ -3308,12 +3339,13 @@ window.UZFB_OWN = true;
     Array.prototype.forEach.call(document.querySelectorAll('[data-mo]'), function (b) { b.onclick = function () { mo = b.dataset.mo; Array.prototype.forEach.call(document.querySelectorAll('[data-mo]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
     upd();
     $('iSave').onclick = function () {
-      var r = read(), by = $('iBy').value.trim(), to = $('iTo') && !$('toBox').hidden && $('iTo').checked;
+      var r = read(), by = admin ? '運営' : '', pin = pinIn(), to = $('iTo') && !$('toBox').hidden && $('iTo').checked;
       if (r.half) { $('iErr').textContent = r.half; return; }
       if (!r.sets.length) { $('iErr').textContent = '得点を入れてください'; return; }
       if (r.sets.some(function (x) { return x[0] < 0 || x[1] < 0 || x[0] > 50 || x[1] > 50 || x[0] % 1 || x[1] % 1; })) { $('iErr').textContent = '得点は0〜50で入れてください'; return; }
-      if (!admin && by) ls('uzBy', by);
+      if (!admin && pin === null) return;
       var p = { matchId: m.id, g: inputGen, sets: JSON.stringify(r.sets), mo: $('moBox') && !$('moBox').hidden ? mo : '', by: by, timeout: !!to, p1: m.p1, p2: m.p2 };
+      if (!admin) p.pin = pin;
       if (admin) {
         $('iSave').disabled = true; $('iSave').textContent = '保存しています…';
         act('adminResult', p, '保存しました').then(function () { closeSheet(); }, function (e) { var b = $('iSave'); if (b) { b.disabled = false; b.textContent = '保存する'; $('iErr').textContent = e.message; } });
@@ -3322,6 +3354,13 @@ window.UZFB_OWN = true;
       sendPlayer(m, p);
     };
     armed($('iClear'), function () { act('clearResult', { matchId: m.id }, '消しました').then(closeSheet, function (e) { $('iErr').textContent = e.message; }); });
+  }
+  // 選手のPIN（4桁）。全角の数字も受け付ける。この端末には覚えない
+  function pinIn() {
+    var el = $('iPin'); if (!el) return '';
+    var v = el.value.replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\s/g, '');
+    if (!/^[0-9]{4}$/.test(v)) { $('iErr').textContent = 'PINを4桁の数字で入れてください（受付で受け取った番号）'; el.focus(); return null; }
+    return v;
   }
   function sendPlayer(m, p) {
     p.at = Date.now(); p.vs = vsName(m.id);
@@ -3446,20 +3485,31 @@ window.UZFB_OWN = true;
         var w = e.status === 'キャンセル待ち';
         return '<div class="row" data-q="' + esc(e.name) + '"><span class="nm tap" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span>' + stTag(e) + kindTag(e)
           + (e.status === '取消' ? '' : !day ? '<button class="btn sm ' + (e.verified ? '' : 'ghost') + '" data-v="' + e.id + '" data-on="' + (e.verified ? 1 : 0) + '">' + (e.verified ? '✓ 確認' : '確認') + '</button>' : '')
-          + (e.status === '取消' || w ? '' : '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-c="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ 受付' : '受付') + '</button>') + '</div>';
+          + (e.status === '取消' || w ? '' : '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-c="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ ' + (FB.pinOf(e.id) || '受付') : '受付') + '</button>') + '</div>';
       }).join('') || '<div class="row muted">いません</div>') + '</div>'
-      + '<div class="btns"><button class="btn ghost" id="susB">不審な申込を確かめる</button><button class="btn ghost" id="addB">' + ic('plus') + (S.matches.some(function (m) { return m.stage === '予選'; }) ? '追加（組分けを消してから）' : day || hasStage('予選') ? '当日の飛び入りを追加' : '代わりに申し込む・飛び入りを追加') + '</button></div>';
+      + '<div class="btns"><button class="btn ghost" id="pinB">PIN一覧</button><button class="btn ghost" id="susB">不審な申込を確かめる</button><button class="btn ghost" id="addB">' + ic('plus') + (S.matches.some(function (m) { return m.stage === '予選'; }) ? '追加（組分けを消してから）' : day || hasStage('予選') ? '当日の飛び入りを追加' : '代わりに申し込む・飛び入りを追加') + '</button></div>';
     after(function (p) {
       var q = $('rq'), flt = function () { var v = recvQ.trim().toLowerCase(); Array.prototype.forEach.call(p.querySelectorAll('[data-q]'), function (r) { r.hidden = !!v && r.dataset.q.toLowerCase().indexOf(v) < 0; }); };
       q.oninput = function () { recvQ = q.value; flt(); }; flt();
       Array.prototype.forEach.call(p.querySelectorAll('[data-f]'), function (b) { b.onclick = function () { recvF = b.dataset.f; render(); }; });
-      Array.prototype.forEach.call(p.querySelectorAll('[data-c]'), function (b) { b.onclick = function () { b.disabled = true; act('entryFlag', { id: b.dataset.c, field: 'checkin', value: b.dataset.on !== '1' }); }; });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-c]'), function (b) { b.onclick = function () { b.disabled = true; var on = b.dataset.on !== '1'; act('entryFlag', { id: b.dataset.c, field: 'checkin', value: on }).then(function () { if (on) pinToast(b.dataset.c); }); }; });
       Array.prototype.forEach.call(p.querySelectorAll('[data-v]'), function (b) { b.onclick = function () { b.disabled = true; act('entryFlag', { id: b.dataset.v, field: 'verified', value: b.dataset.on !== '1' }); }; });
       Array.prototype.forEach.call(p.querySelectorAll('[data-ed]'), function (b) { b.onclick = function () { editEntry(b.dataset.ed); }; });
       $('addB').onclick = addEntrySheet;
-      $('susB').onclick = suspectSheet; if ($('susB2')) $('susB2').onclick = suspectSheet;
+      $('susB').onclick = suspectSheet; $('pinB').onclick = pinSheet; if ($('susB2')) $('susB2').onclick = suspectSheet;
     });
     return h;
+  }
+  // ---- PIN：受付をすると4桁のPINが付く。選手は結果を送るときに入れる
+  function pinToast(id) {
+    var n = FB.pinOf(id), e = (S.entries || []).filter(function (x) { return x.id === id; })[0];
+    if (n && e) toast(e.name + ' さんのPINは ' + n + ' です。渡してください');
+  }
+  function pinSheet() {
+    var es = (S.entries || []).filter(function (e) { return FB.pinOf(e.id) && !(e.cancel === true || e.cancel === '○' || e.status === '取消'); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
+    openSheet('<h3>PIN一覧 <span class="muted small">' + es.length + '人</span></h3><p class="small muted" style="margin:0 0 8px">受付をした人に付きます。選手は結果を送るときに、自分か相手のPINを入れます。ほかの選手に見えないように渡してください。</p>'
+      + '<div class="list">' + (es.map(function (e) { return '<div class="row"><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref || '') + '</small></span><b style="font-size:22px;letter-spacing:.15em;font-variant-numeric:tabular-nums">' + FB.pinOf(e.id) + '</b></div>'; }).join('') || '<div class="row muted">まだ受付した人がいません</div>') + '</div>'
+      + '<div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
   }
   // ---- 不審な申込：気になる点を並べて、運営が見て選んで消す
   // 強い印（これがあると「不審」）：短い間に続けて届いた・オープンチャット名の重なり・名前の形
@@ -3516,7 +3566,7 @@ window.UZFB_OWN = true;
   }
   function editEntry(id) {
     var e = S.entries.filter(function (x) { return x.id === id; })[0]; if (!e) return;
-    openSheet('<h3>' + esc(e.name) + '</h3><p class="small">' + stTag(e) + ' ' + kindTag(e) + (e.prio ? ' <span class="tag gold">優先</span>' : '') + '<br>オープンチャット：<b>' + esc(e.oc || '—') + '</b><br>受付日時 ' + esc(String(e.ts || '').replace('T', ' ').slice(0, 16)) + (e.note ? '<br>メモ：' + esc(e.note) : '') + '</p>'
+    openSheet('<h3>' + esc(e.name) + '</h3><p class="small">' + stTag(e) + ' ' + kindTag(e) + (e.prio ? ' <span class="tag gold">優先</span>' : '') + (FB.pinOf(id) ? ' <span class="tag ok">PIN ' + FB.pinOf(id) + '</span>' : '') + '<br>オープンチャット：<b>' + esc(e.oc || '—') + '</b><br>受付日時 ' + esc(String(e.ts || '').replace('T', ' ').slice(0, 16)) + (e.note ? '<br>メモ：' + esc(e.note) : '') + '</p>'
       + '<label class="f">モルックネーム<input type="text" id="edN" maxlength="20" value="' + esc(e.name) + '"></label>'
       + '<label class="f">オープンチャットでの名前<input type="text" id="edO" maxlength="30" value="' + esc(e.oc || '') + '"></label>'
       + '<div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-ep="' + p + '" aria-pressed="' + (p === e.pref) + '">' + p + '</button>'; }).join('') + '</div></div>'
@@ -3767,8 +3817,8 @@ window.UZFB_OWN = true;
       FB.peek(FB.partner).then(function (k) {
         var es = k.entries.filter(function (e) { return !e.cancel && e.src !== '渦ノ道' && e.src !== '補欠'; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
         var n = es.filter(function (e) { return e.checkin; }).length;
-        openSheet('<h3>渦ノ極（直接）の受付 <span class="muted small">' + n + '/' + es.length + '</span></h3><p class="small muted">渦ノ道を通過した人は、渦ノ極に取り込むときに受付済みになります。</p><div class="list">' + (es.map(function (e) { return '<div class="row"><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span><button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-kc="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '"' + (k.drawn ? ' disabled' : '') + '>' + (e.checkin ? '✓ 受付' : '受付') + '</button></div>'; }).join('') || '<div class="row muted">渦ノ極の出場者がまだいません</div>') + '</div><p class="errmsg" id="kcE"></p><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
-        Array.prototype.forEach.call(document.querySelectorAll('[data-kc]'), function (b) { b.onclick = function () { b.disabled = true; FB.callOn(FB.partner, 'entryFlag', { id: b.dataset.kc, field: 'checkin', value: b.dataset.on !== '1' }).then(function (r) { if (!r.ok) { $('kcE').textContent = r.error; b.disabled = false; } else draw(); }); }; });
+        openSheet('<h3>渦ノ極（直接）の受付 <span class="muted small">' + n + '/' + es.length + '</span></h3><p class="small muted">渦ノ道を通過した人は、渦ノ極に取り込むときに受付済みになります。</p><div class="list">' + (es.map(function (e) { return '<div class="row"><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span><button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-kc="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '"' + (k.drawn ? ' disabled' : '') + '>' + (e.checkin ? '✓ ' + ((k._pins || {})[e.id] || '受付') : '受付') + '</button></div>'; }).join('') || '<div class="row muted">渦ノ極の出場者がまだいません</div>') + '</div><p class="errmsg" id="kcE"></p><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
+        Array.prototype.forEach.call(document.querySelectorAll('[data-kc]'), function (b) { b.onclick = function () { b.disabled = true; FB.callOn(FB.partner, 'entryFlag', { id: b.dataset.kc, field: 'checkin', value: b.dataset.on !== '1' }).then(function (r) { if (!r.ok) { $('kcE').textContent = r.error; b.disabled = false; } else { if (r.pins && r.pins[b.dataset.kc] && b.dataset.on !== '1') toast('PINは ' + r.pins[b.dataset.kc] + ' です。渡してください'); draw(); } }); }; });
       }, function (e) { openSheet('<p class="errmsg">' + esc(e.message) + '</p><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>'); });
     };
     draw();
@@ -3811,7 +3861,7 @@ window.UZFB_OWN = true;
       h += '<span class="lb">' + (F.mode === 'both' ? (i ? '裏' : '表') : (i + 1) + 'セット') + '</span>' + [0, 1].map(function (s) { return '<span class="sc2"><input type="number" inputmode="numeric" min="0" max="' + t + '" data-set="' + i + '" data-side="' + s + '" value="' + esc(v[s]) + '"><button type="button" data-top="' + i + '_' + s + '">' + t + '</button></span>'; }).join('')
         + '<span></span><span class="small"><label class="ck" style="margin:0;font-weight:400"><input type="checkbox" data-f="' + i + '_1"' + (+v[2] === 1 ? ' checked' : '') + '>失格</label></span><span class="small"><label class="ck" style="margin:0;font-weight:400"><input type="checkbox" data-f="' + i + '_2"' + (+v[2] === 2 ? ' checked' : '') + '>失格</label></span>';
     }
-    h += '</div><label class="f" style="margin-top:10px">入力した人 <small>（任意）</small><input type="text" id="iBy" maxlength="20" value="' + esc(admin ? '運営' : ls('uzBy')) + '"></label>'
+    h += '</div>' + (admin ? '' : '<label class="f" style="margin-top:10px">PIN <small>受付で受け取った4桁（自分か相手のどちらか）</small><input type="tel" inputmode="numeric" pattern="[0-9]*" id="iPin" maxlength="4" autocomplete="off" style="letter-spacing:.3em;font-variant-numeric:tabular-nums"></label>')
       + '<p class="errmsg" id="iErr"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="iSave">' + ic('send') + (m.sets ? '修正する' : '送信する') + '</button></div>'
       + (admin && m.sets ? '<div class="btns"><button class="btn danger sm" id="iClear">この結果を消す（2回押し）</button></div>' : '');
     openSheet(h);
@@ -3827,8 +3877,9 @@ window.UZFB_OWN = true;
         out.push([+a, +b, f]);
       }
       if (!out.length) { $('iErr').textContent = '得点を入れてください'; return; }
-      var by = $('iBy').value.trim(); if (!admin && by) ls('uzBy', by);
+      var by = admin ? '運営' : '', pin = pinIn(); if (!admin && pin === null) return;
       var p = { matchId: m.id, g: inputGen, sets: JSON.stringify(out), by: by, p1: m.p1, p2: m.p2 };
+      if (!admin) p.pin = pin;
       if (admin) { p.prev = prev; $('iSave').disabled = true; act('adminResult', p, '保存しました').then(closeSheet, function (e) { var b = $('iSave'); if (b) { b.disabled = false; b.textContent = '保存する'; $('iErr').textContent = e.message; } }); return; }
       sendPlayer(m, p);
     };
@@ -3934,7 +3985,7 @@ window.UZFB_OWN = true;
     h += '<div class="chips">' + (M ? [['all', 'すべて'], ['apply', '選考中'], ['sel', '出場'], ['no', '落選'], ['not', 'まだ来ていない'], ['cancel', '取消']] : [['all', 'すべて'], ['not', 'まだ来ていない'], ['cancel', '取消']]).map(function (f) { return '<button type="button" data-xf="' + f[0] + '" aria-pressed="' + (xf === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div><div class="list">';
     h += (es.map(function (e) {
       var sel = M && !day && !e.cancel ? '<button class="btn sm ' + (e.sel === '出場' ? '' : 'ghost') + '" data-sel="' + e.id + '" data-v="' + (e.sel === '出場' ? '申込' : '出場') + '">' + (e.sel === '出場' ? '✓ 出場' : '出場') + '</button>' : '';
-      var ck = !e.cancel && (!M || e.sel === '出場') ? (day ? (e.checkin ? '<span class="tag ok">受付</span>' : '') : null) : null; ck = ck !== null ? ck : !day && !e.cancel && (!M || e.sel === '出場') ? '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-ck="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ 受付' : '受付') + '</button>' : '';
+      var ck = !e.cancel && (!M || e.sel === '出場') ? (day ? (e.checkin ? '<span class="tag ok">受付' + (FB.pinOf(e.id) ? ' ' + FB.pinOf(e.id) : '') + '</span>' : '') : null) : null; ck = ck !== null ? ck : !day && !e.cancel && (!M || e.sel === '出場') ? '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-ck="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ ' + (FB.pinOf(e.id) || '受付') : '受付') + '</button>' : '';
       return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e)) + sel + ck + '</div>';
     }).join('') || '<div class="row muted">いません</div>') + '</div>';
     if (M) h += '<p class="small muted">名前を押すと、お気持ちを読めます。</p>';
@@ -3944,15 +3995,16 @@ window.UZFB_OWN = true;
         return '<div class="row" data-pt="' + i + '" style="cursor:pointer"><span class="nm" style="white-space:normal">' + esc(t.day) + '<small>×：' + (t.ng.length ? esc(t.ng.join('・')) : 'なし') + '</small></span><b' + (t.ok === best && best > 0 ? ' style="color:var(--ok)"' : '') + '>○ ' + t.ok + '</b>' + (S.drawn ? '' : '<button class="btn sm ghost" data-pick="' + i + '">この日に決める</button>') + '</div>';
       }).join('') + '</div>' + (S.poll.none.length ? '<p class="small muted">まだ答えていない人：' + esc(S.poll.none.join('・')) + '</p>' : '');
     }
-    if (M && FB.partner) h += '<div class="btns"><button class="btn ghost sm" id="xKc">渦ノ極（直接）の人の受付</button></div>';
+    h += '<div class="btns"><button class="btn ghost sm" id="xPin">PIN一覧</button>' + (M && FB.partner ? '<button class="btn ghost sm" id="xKc">渦ノ極（直接）の人の受付</button>' : '') + '</div>';
     h += '<div class="btns">' + (!M ? '<button class="btn ghost sm" id="xImpU">渦潮の年間記録から取り込む</button><button class="btn ghost sm" id="xImpM">渦ノ道の通過者を取り込む</button><button class="btn ghost sm" id="xSubs">補欠から繰り上げ</button>' : '') + '<button class="btn ghost sm" id="xAdd">' + ic('plus') + '追加</button></div><p class="errmsg" id="xRE"></p>';
     after(function (p) {
       Array.prototype.forEach.call(p.querySelectorAll('[data-xf]'), function (b) { b.onclick = function () { xf = b.dataset.xf; render(); }; });
       Array.prototype.forEach.call(p.querySelectorAll('[data-sel]'), function (b) { b.onclick = function () { b.disabled = true; act('entryFlag', { id: b.dataset.sel, field: 'sel', value: b.dataset.v }); }; });
-      Array.prototype.forEach.call(p.querySelectorAll('[data-ck]'), function (b) { b.onclick = function () { b.disabled = true; act('entryFlag', { id: b.dataset.ck, field: 'checkin', value: b.dataset.on !== '1' }); }; });
+      Array.prototype.forEach.call(p.querySelectorAll('[data-ck]'), function (b) { b.onclick = function () { b.disabled = true; var on = b.dataset.on !== '1'; act('entryFlag', { id: b.dataset.ck, field: 'checkin', value: on }).then(function () { if (on) pinToast(b.dataset.ck); }); }; });
       Array.prototype.forEach.call(p.querySelectorAll('[data-ed]'), function (b) { b.onclick = function () { xEdit(b.dataset.ed); }; });
       $('xAdd').onclick = xAddSheet;
       if ($('xKc')) $('xKc').onclick = kiwamiCheckinSheet;
+      $('xPin').onclick = pinSheet;
       Array.prototype.forEach.call(p.querySelectorAll('[data-pick]'), function (b) { b.onclick = function (ev) { ev.stopPropagation();
         var t = S.poll.tally[+b.dataset.pick], m = String(t.day).match(/(\d{4})[-\/年](\d{1,2})[-\/月](\d{1,2})/) || String(t.day).match(/(\d{1,2})[\/月](\d{1,2})/);
         var y = new Date().getFullYear(), d = !m ? '' : m.length === 4 ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : y + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
@@ -3964,7 +4016,7 @@ window.UZFB_OWN = true;
       var er = function (e) { $('xRE').textContent = e.message; };
       var on = function (i, f) { var b = $(i); if (b) b.onclick = f; };
       on('xImpU', function () { toast('読み込んでいます…'); FB.peek(S.settings['渦潮の置き場所'] || 'test').then(function (u) { var rows = kiwamiRights(u.season || []); if (!rows.length) throw new Error('渦潮の年間記録に渦ノ極の出場者がいません'); return act('importEntries', { rows: rows }, rows.length + '人を確かめて取り込みました'); }).catch(er); });
-      on('xImpM', function () { toast('読み込んでいます…'); FB.peek(S.settings['渦ノ道の置き場所'] || 'michi-test').then(function (m) { if (!m.pass || !m.pass.length) throw new Error('渦ノ道の通過者がまだ決まっていません'); var byId = {}; m.entries.forEach(function (e) { byId[e.id] = e; }); return act('importEntries', { rows: m.pass.map(function (x) { return { name: byId[x].name, pref: byId[x].pref, src: '渦ノ道', rights: 0, checkin: true }; }) }, m.pass.length + '人を取り込みました'); }).catch(er); });
+      on('xImpM', function () { toast('読み込んでいます…'); FB.peek(S.settings['渦ノ道の置き場所'] || 'michi-test').then(function (m) { if (!m.pass || !m.pass.length) throw new Error('渦ノ道の通過者がまだ決まっていません'); var byId = {}; m.entries.forEach(function (e) { byId[e.id] = e; }); var seeds = {}; m.pass.forEach(function (x) { if (m._pins && m._pins[x] && byId[x]) seeds[UZX.norm(byId[x].name)] = m._pins[x]; }); return act('importEntries', { rows: m.pass.map(function (x) { return { name: byId[x].name, pref: byId[x].pref, src: '渦ノ道', rights: 0, checkin: true }; }), _pins: seeds }, m.pass.length + '人を取り込みました（PINは渦ノ道と同じ）'); }).catch(er); });
       on('xSubs', function () { FB.peek(S.settings['渦ノ道の置き場所'] || 'michi-test').then(function (m) {
         var byId = {}; m.entries.forEach(function (e) { byId[e.id] = e; }); var have = {}; S.entries.forEach(function (e) { if (!e.cancel) have[UZX.norm(e.name)] = 1; });
         var subs = (m.subs || []).map(function (x) { return byId[x]; }).filter(function (e) { return e && !have[UZX.norm(e.name)]; });
@@ -3975,7 +4027,8 @@ window.UZFB_OWN = true;
           var by2 = {}; m2.entries.forEach(function (x) { by2[x.id] = x; }); var have2 = {}; S.entries.forEach(function (x) { if (!x.cancel) have2[UZX.norm(x.name)] = 1; });
           var first = (m2.subs || []).map(function (x) { return by2[x]; }).filter(function (x) { return x && !have2[UZX.norm(x.name)]; })[0];
           if (!first || first.name !== e.name) throw new Error('補欠の順番が変わりました。開き直してください');
-          return act('addEntry', { name: e.name, pref: e.pref, src: '補欠', checkin: true }, e.name + ' さんを繰り上げました'); }).then(closeSheet, function (er2) { toast(er2.message); closeSheet(); }); }; });
+          var sd = {}; if (m2._pins && m2._pins[first.id]) sd[UZX.norm(e.name)] = m2._pins[first.id];
+          return act('addEntry', { name: e.name, pref: e.pref, src: '補欠', checkin: true, _pins: sd }, e.name + ' さんを繰り上げました'); }).then(function () { pinToast((S.entries.filter(function (x) { return !x.cancel && UZX.norm(x.name) === UZX.norm(e.name); })[0] || {}).id); }).then(closeSheet, function (er2) { toast(er2.message); closeSheet(); }); }; });
       }).catch(er); });
     });
     return h;
