@@ -71,18 +71,9 @@ function preNow() { const ph = phase(serverNow()); return ph === 'before' || ph 
 function localLeft(p) { const x = E.pools[p]; if (!x) return null; return x.wait > 0 ? 0 : Math.max(0, Math.min(localCapOf(x, p), x.cap) - x.conf); }
 /* 一般受付の開始の前後30秒か（この間は、県民の条件なし・先行の上限でフォームでは止めず、submitEntry に任せて開始を待つ） */
 function nearGeneral() { return Math.abs(serverNow() - generalOf(E.conf)) <= OPEN_GRACE_MS; }
+/* 残りの枠は、申し込みフォームの部門の選択肢にだけ出す（枠の一覧カードは出さない） */
 function renderLeft() {
   const pre = preNow();
-  const cell = (p, label) => {
-    const x = E.pools[p]; if (!x) return '';
-    const left = Math.max(0, x.cap - x.conf), unit = p.endsWith('team') ? 'チーム' : '人';
-    if (pre) {
-      const ll = localLeft(p);
-      return `<div class="lc"><span class="lk">${label}</span><span class="ln">${ll > 0 ? `先行 あと<b>${ll}</b>${unit}` : '<b class="w">先行の枠は<wbr>埋まりました</b>'}</span><span class="lt">${x.conf}／${x.cap}${unit}<wbr>・先行の上限${localCapOf(x, p)}${unit}</span></div>`;
-    }
-    return `<div class="lc"><span class="lk">${label}</span><span class="ln">${left > 0 && !x.wait ? `あと<b>${left}</b>${unit}` : `<b class="w">キャンセル待ち</b>`}</span><span class="lt">${x.conf}／${x.cap}${unit}${x.wait ? `・待ち${x.wait}` : ''}</span></div>`;
-  };
-  $('left').innerHTML = ['ex', 'bg'].map((d) => `<div class="lbox ${d}"><h2>${DIVS[d]}</h2>${cell(d + '_team', 'チーム')}${cell(d + '_solo', entryKinds.solo)}</div>`).join('');
   const lt = (d) => {
     const p = d + '_' + kindNow(), x = E.pools[p]; if (!x) return '読み込み中';
     const unit = p.endsWith('team') ? 'チーム' : '人';
