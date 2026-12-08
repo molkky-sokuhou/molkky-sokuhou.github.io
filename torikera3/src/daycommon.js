@@ -1,0 +1,124 @@
+/* ===== 大会当日：参加者の画面と運営画面で使う共通の部品 ===== */
+const DROOT = ROOT; // t3/live か t3/test
+const DAY_LIVE = Date.parse('2027-03-27T00:00:00+09:00'); // 大会当日の0時（日本時間）
+const SHORT = { ex: 'エキスパート', bg: 'ビギナー' };
+const T = { teams: [], byId: {} };
+function setTeams(rows) { T.teams = rows || []; T.byId = {}; T.teams.forEach((t) => { T.byId[t.id] = t; }); }
+const tn = (id) => (id === 'staff' ? '本部' : T.byId[id] ? T.byId[id].name : id ? '（不明のチーム）' : '未定');
+/* 大会の日の0時。練習（box=test）は運営が決めた日（day）。なければ今日 */
+function dayStartOf(conf) { if (conf && conf.day) return conf.day; if (BOX === 'live') return DAY_LIVE; const t = jst(Date.now()); return Date.parse(t.y + '-' + String(t.mo).padStart(2, '0') + '-' + String(t.d).padStart(2, '0') + 'T00:00:00+09:00'); }
+function slotsOf(div, conf) { return ENG.times(div, (conf && conf.sch) || {}, dayStartOf(conf)); }
+function slotOfKey(div, key, conf) { return slotsOf(div, conf).find((s) => s.key === key) || null; }
+const msOf = (conf, min) => dayStartOf(conf) + min * 60000;
+/* 試合の呼び名：「予選 第3試合」「準々決勝」「下位 1回戦」 */
+function mName(m) {
+  if (m.st === 'pre') return '予選 ' + (m.div === 'ex' ? '第' + m.rnd + '試合' : '第' + m.rnd + '回');
+  return m.name || '';
+}
+function mWhen(m, conf) { const s = slotOfKey(m.div, m.slot, conf); return s ? ENG.hm(s.start) + '〜' + ENG.hm(s.end) : ''; }
+/* 結果の短い文：「2-0（100-63）」 */
+function scoreText(m) {
+  const oc = ENG.outcome(m);
+  if (m.none) return '試合なし';
+  if (!oc.ok) return '';
+  return oc.wins.join('-') + '（' + oc.pts.join('-') + '点）';
+}
+/* 保存の形：Firestore は「配列の直下の配列」を保存できないので、セットは { p:[得点…], d:[失格…] } の並びで保存する。
+   画面と計算では s:[[得点…]…]・dq:[[…]…] の形で扱い、読み書きのところで変える */
+function encRes(r) {
+  if (!r) return r;
+  const o = Object.assign({}, r);
+  o.s = (r.s || []).map((x, i) => { const d = (r.dq || [])[i]; return d && d.length ? { p: x, d } : { p: x }; });
+  delete o.dq;
+  return o;
+}
+function decRes(r) {
+  if (!r || !Array.isArray(r.s) || !r.s.length || Array.isArray(r.s[0])) return r;
+  const o = Object.assign({}, r);
+  o.s = r.s.map((x) => (x && Array.isArray(x.p) ? x.p : []));
+  const dq = r.s.map((x) => (x && Array.isArray(x.d) ? x.d : []));
+  delete o.dq; if (dq.some((d) => d.length)) o.dq = dq;
+  return o;
+}
+function decM(m) { if (m && m.res) m.res = decRes(m.res); return m; }
+function resEqual(a, b) {
+  if (!a || !b) return false;
+  const pick = (r) => JSON.stringify([r.s, r.dq || [], !!r.p, !!r.end]);
+  return pick(a) === pick(b);
+}
+/* 時間の状況：いまの枠と次の枠 */
+function nowSlots(div, conf, now) {
+  const L = slotsOf(div, conf).filter((s) => s.key !== 'lunch' || true), d0 = dayStartOf(conf), m = (now - d0) / 60000;
+  const cur = L.find((s) => m >= s.start && m < s.end && !s.ended) || null;
+  const next = L.find((s) => s.start > m && !s.started) || null;
+  return { cur, next, m };
+}
+function leftText(min) { min = Math.ceil(min); if (min <= 0) return 'まもなく'; if (min < 60) return 'あと' + min + '分'; return 'あと' + Math.floor(min / 60) + '時間' + (min % 60 ? (min % 60) + '分' : ''); }
+
+/* ===== 得点を入れる表（参加者と運営で同じ） =====
+   1セット1行、列の見出しがチーム名。失格はセットごとにチェック。本戦はセットを足せる・時間切れで途中を選べる */
+function gridHTML(m, res, staff) {
+  const f = ENG.FMT[m.fmt] || ENG.FMT.pre, n = m.teams.length;
+  const sets = res && res.s ? res.s.length : (m.fmt === 'pre' || m.fmt === 'f2' || m.fmt === 't3f2' ? 2 : f.first);
+  const rows = [];
+  for (let i = 0; i < Math.max(sets, 1); i++) rows.push(setRow(m, i, res));
+  return `<div class="grid" data-n="${n}"><div class="gh"><span>セット</span>${m.teams.map((t) => `<span>${esc(tn(t))}</span>`).join('')}</div><div class="gb">${rows.join('')}</div></div>
+    ${m.fmt !== 'pre' ? `<div class="row"><button type="button" class="btn sub" data-add>セットを1つ足す</button><button type="button" class="btn sub" data-del>最後のセットを消す</button></div>` : ''}
+    ${f.first ? `<label class="ck"><input type="checkbox" data-partial ${res && res.p ? 'checked' : ''}> 時間切れ：最後のセットは途中で終わった</label><label class="ck"><input type="checkbox" data-end ${res && res.end ? 'checked' : ''}> 時間切れ：セットとセットの間で終わった</label>` : ''}
+    ${m.fmt === 'pre' ? '<p class="note">時間切れで2セット目に入れなかったときは、2セット目を0と0にします。</p>' : ''}
+    ${staff ? '' : '<p class="note">失格（3回続けてミスなど）があったセットは「失格」を押してください。</p>'}`;
+}
+function setRow(m, i, res) {
+  const s = res && res.s && res.s[i], dq = (res && res.dq && res.dq[i]) || [];
+  return `<div class="gr" data-i="${i}"><span class="gi">${i + 1}</span>${m.teams.map((t, k) => `<span class="gc"><input inputmode="numeric" pattern="[0-9]*" maxlength="2" aria-label="${i + 1}セット目 ${esc(tn(t))} の得点" value="${s ? s[k] : ''}" data-k="${k}"><label class="dq"><input type="checkbox" data-dq="${k}" ${dq.includes(k) ? 'checked' : ''}>失格</label></span>`).join('')}</div>`;
+}
+function wireGrid(box, m) {
+  const gb = box.querySelector('.gb');
+  const add = box.querySelector('[data-add]'), del = box.querySelector('[data-del]');
+  if (add) add.onclick = () => { const i = gb.children.length; if (i >= 8) return; gb.insertAdjacentHTML('beforeend', setRow(m, i, null)); };
+  if (del) del.onclick = () => { if (gb.children.length > 1) gb.lastElementChild.remove(); };
+}
+/* 表から結果を読む。誤りがあれば { err } */
+function readGrid(box, m) {
+  const n = m.teams.length, s = [], dq = [];
+  let err = '';
+  box.querySelectorAll('.gr').forEach((row, i) => {
+    const v = [...row.querySelectorAll('input[data-k]')].map((x) => x.value.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
+    if (v.every((x) => x === '') && i > 0 && m.fmt !== 'pre') return; // 空の行（足しただけ）は飛ばす
+    if (v.some((x) => !/^\d{1,2}$/.test(x) || Number(x) > 50)) { err = err || (i + 1) + 'セット目の得点を、0〜50の数で入れてください'; return; }
+    const d = [...row.querySelectorAll('input[data-dq]')].filter((x) => x.checked).map((x) => Number(x.dataset.dq));
+    s.push(v.map(Number)); dq.push(d);
+  });
+  if (err) return { err };
+  if (!s.length) return { err: '得点を入れてください' };
+  if (m.fmt === 'pre' && s.length !== 2) return { err: '予選は2セットぶん入れてください' };
+  const r = { s };
+  if (dq.some((d) => d.length)) r.dq = dq;
+  const pc = box.querySelector('[data-partial]'), ec = box.querySelector('[data-end]');
+  if (pc && pc.checked) r.p = true;
+  if (ec && ec.checked) r.end = true;
+  if (r.p && r.end) return { err: '時間切れの終わり方は、どちらか1つを選んでください' };
+  for (let i = 0; i < s.length; i++) if (ENG.setWin(s[i], dq[i]) === 'bad') return { err: (i + 1) + 'セット目：50点のチームが2つあります（または全チーム失格）' };
+  const f = ENG.FMT[m.fmt];
+  if (f && f.first) {
+    const w = m.teams.map(() => 0);
+    for (let i = 0; i < s.length; i++) {
+      if (w.some((x) => x >= f.first)) return { err: (i) + 'セット目で勝ちが決まっています。' + (i + 1) + 'セット目からあとを消してください' };
+      const x = ENG.setWin(s[i], dq[i]); if (x !== null && !(r.p && i === s.length - 1)) w[x]++;
+    }
+  }
+  if ((m.fmt === 'f2' || m.fmt === 't3f2') && s.length > 2) return { err: 'この試合は2セットです。3セット目からあとを消してください' };
+  if ((m.fmt === 'f2' || m.fmt === 't3f2') && s.length < 2 && !r.end) return { err: '2セットぶん入れてください（時間切れで2セット目に入れなかったときは0と0）' };
+  const oc = ENG.outcome(Object.assign({}, m, { res: r }), () => 0);
+  if (f && f.first && !oc.done) return { err: f.first + 'セットを取ったチームがまだありません。セットを足すか、時間切れを選んでください' };
+  if (m.fmt === 'pre' && s.some((x) => x.length !== n)) return { err: '得点の数が合いません' };
+  return { res: r, oc };
+}
+/* 確認の文：チームごとに「勝ちセット数 2　合計得点 100点」 */
+function confirmHTML(m, r, rankOf) {
+  const oc = ENG.outcome(Object.assign({}, m, { res: r }), rankOf);
+  const win = oc.order ? oc.order[0] : null;
+  return `<table class="cf"><tbody>${m.teams.map((t, k) => `<tr class="${t === win ? 'w' : ''}"><th>${esc(tn(t))}${t === win ? ' <b class="wl">勝ち</b>' : ''}</th><td>勝ちセット数 <b>${oc.wins[k]}</b></td><td>合計得点 <b>${oc.pts[k]}</b>点</td></tr>`).join('')}</tbody></table>
+    ${!win && m.fmt === 'pre' ? '<p class="note">この試合は引き分けです。</p>' : ''}${oc.tie ? '<p class="warn">勝ち負けが決まっていません（モルックアウトで決めます）。本部に伝えてください。</p>' : ''}`;
+}
+function fmtTime(ms) { const t = jst(ms); return t.h + ':' + String(t.mi).padStart(2, '0'); }

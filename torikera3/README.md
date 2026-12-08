@@ -1,4 +1,4 @@
-# トリケラスリー2歩目 エントリー（Firebase）
+# トリケラスリー2歩目 エントリー・大会当日（Firebase）
 
 - 参加者の画面：`index.html`（https://molkky-sokuhou.github.io/torikera3/）
 - 運営画面：`admin/index.html`（運営メンバーのGoogleアカウントでログイン）
@@ -28,3 +28,16 @@
 1. `python3 build.py 新しい版番号`（ページの上と下に版が出る。ホーム画面に追加したアプリも自動で切り替わる）
 2. ルールを変えたら `RULES_NO` を上げ、運営画面の「システム」で公開する
 3. `?fake=1` で、最後の1枠に2台が同時に申し込む・送信の返事が届かない・同じメールの申し込み を試す
+
+## 大会当日（2026-12-08〜）
+- 参加者の当日ページ：`taikai/`（https://molkky-sokuhou.github.io/torikera3/taikai/ 。エントリーのページとはお互いにリンクしない）
+- 当日の運営画面：`taikai/admin/`（エントリーと同じ運営メンバーの名簿）
+- 練習：`?box=test`（練習用の大会。運営画面の「システム」で練習データを消せる）、模擬サーバー：`?fake=1`
+- 直すのは `src/` の `engine.js`（計算）・`daycommon.js`（共通の部品）・`day.*`（参加者）・`dadmin.*`（運営）・`dstyle.css`・`dayrules.js`（ルール）。`build.py` で組み立てる
+- データ（t3/{box}/ の下）：`dconf/main`（段階・お知らせ・時刻・ミニゲーム・試合表の版 mver）、`dconf/teams`・`ties`・`final`・`board_ex`・`board_bg`、`dm/{試合}`、`dproof/{試合}`・`dsec/{チーム}`・`dstaff/{…}`（運営だけ）
+- 結果の保存の形：`res.s = [{ p:[得点…], d:[失格…] }…]`（Firestore は配列の直下に配列を置けない）。画面と計算は `decRes`／`encRes` で `s:[[…]]`・`dq` の形に変える
+- 参加者の結果の守りはルール（DAY_RULES）だけ：大会中・まだ結果がない・入力止めでない・今の対戦と同じ・PIN（dproof と dsec の照合）・得点の形。サーバーの処理（Cloud Functions）は使わない
+- 運営画面が開いている間、勝ち上がりと試合一覧のまとめを自動で書く（トランザクション）
+- ルールの版8（大会当日を足した）。公開はエントリーの運営画面の「システム」で
+- 試験：`node test/engine_test.js`（計算）・`node test/rules_test.js`（ルールの模擬）・`python3 test/day.py`（通し）・`python3 test/day_big.py`（60・25チーム）。画面の写しは test/shots/（git に入れない）
+- チャッピーのレビュー：html-studio の 057〜062

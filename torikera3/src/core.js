@@ -11,7 +11,7 @@ const firebaseConfig = {
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 7;
+const RULES_NO = 8; // 版8：大会当日のデータ（dayrules.js）を足した
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
@@ -160,7 +160,7 @@ service cloud.firestore {
     }
     match /t3/{box}/sec/{d} { allow read: if isStaff() || confirmedApplicant(box); allow write: if isStaff(); }
     match /t3/{box}/log/{id} { allow read, write: if isStaff(); }
-  }
+${DAY_RULES}  }
 }`;
 
 /* ===== 模擬サーバー用のルール（上の RULES と同じ判定。試験とプレビューの練習用。RULES を変えたら必ずここも） ===== */
@@ -182,6 +182,7 @@ function fakeRules(before, after, writes, auth, now, staffList) {
     if (who.staff) continue;
     if (seg[0] !== 't3') return 'permission-denied';
     const box = seg[1], col = seg[2], id = seg[3];
+    if (col && col[0] === 'd') { const why = fakeDayRules(before, after, w, now); if (why) return why; continue; }
     const c = (G('t3/' + box + '/conf/entry') || {});
     const open = box === 'test' || (now >= c.openAt && (!c.closeAt || now < c.closeAt) && c.stopped !== true);
     const P = (r) => 't3/' + box + '/' + r;
@@ -244,6 +245,7 @@ function fakeCanRead(path, data, auth, staffList, docs) {
   const seg = path.split('/');
   if (seg[0] !== 't3') return false;
   const col = seg[2];
+  if (col && col[0] === 'd') return fakeDayCanRead(path, docs);
   if (['conf', 'pools', 'pub', 'mail', 'name'].includes(col)) return true;
   if (col === 'ent') return who.signed && data && data.mail === auth.email;
   if (col === 'sec') { const box = seg[1], m = docs && docs['t3/' + box + '/mail/' + (auth && auth.email)], p = m && docs['t3/' + box + '/pub/' + m.key]; return who.signed && !!p && p.status === 'ok'; }
@@ -284,6 +286,8 @@ async function fireBackend(opts) {
       return (await F.getDocsFromServer(q)).docs.map(one);
     },
     subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), (d) => cb(one(d)), err || (() => {})); },
+    /* 欄（field）が val の文書だけを受け取る（大会当日：自分の組・自分のトーナメント）。cb の2つ目は、サーバーで確かめた内容か */
+    subWhere(col, field, val, cb, err) { return F.onSnapshot(F.query(F.collection(db, col), F.where(field, '==', val)), { includeMetadataChanges: true }, (s) => cb(s.docs.map(one), { cache: s.metadata.fromCache }), err || (() => {})); },
     /* meta：サーバーで確かめ終わったかどうか（fromCache・hasPendingWrites）の変化も受け取る（運営画面のまとめ作りだけで使う） */
     subCol(col, cb, err, meta) { return meta ? F.onSnapshot(F.collection(db, col), { includeMetadataChanges: true }, (s) => cb(s.docs.map(one), { cache: s.metadata.fromCache, pending: s.metadata.hasPendingWrites }), err || (() => {})) : F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one), {}), err || (() => {})); },
     /* 時刻の欄（field）が since 以降の文書だけを受け取る（まとめに入っていない分だけ読む） */
@@ -340,8 +344,11 @@ function fakeBackend() {
   const offline = () => { if (window.__FAKE_OFFLINE) { const e = new Error('offline'); e.code = 'unavailable'; throw e; } };
   /* 本物と同じく、文書がなくてもルールで読めるかを先に確かめる */
   const readOne = (db, path) => { const d = db.docs[path] || null; if (!fakeCanRead(path, d, me, staffList(), db.docs)) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; } if (!d) return null; return Object.assign({ id: path.split('/').pop() }, strip(d)); };
+  /* 本物の Firestore は「配列の直下の配列」を保存できない（invalid-argument）。模擬でも同じく断る */
+  const nested = (v, inArr) => (Array.isArray(v) ? (inArr || v.some((x) => nested(x, true))) : v && typeof v === 'object' ? Object.values(v).some((x) => nested(x, false)) : false);
   async function commit(writes, reads) {
     await delay(); offline();
+    if (writes.some((w) => w.data && nested(w.data, false))) { const e = new Error('Nested arrays are not supported'); e.code = 'invalid-argument'; throw e; }
     const res = await lock(async () => {
       const db = load(), before = db.docs, after = Object.assign({}, before), now = Date.now();
       for (const [p, v] of Object.entries(reads || {})) if ((before[p] ? JSON.stringify(before[p]) : '') !== v) return { code: 'aborted' };
@@ -374,6 +381,7 @@ function fakeBackend() {
     },
     subDoc(path, cb, err) { const f = () => { try { cb(readOne(load(), path)); } catch (e) { (err || (() => {}))(e); } }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
     subCol(col, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows, {}), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subWhere(col, field, val, cb, err) { const f = () => { if (window.__FAKE_OFFLINE) return; this.list(col, field, val).then((rows) => cb(rows, {}), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
     subSince(col, field, since, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows.filter((x) => x && typeof x[field] === 'number' && x[field] >= since)), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
     async tx(fn) {
       for (let i = 0; i < 8; i++) {

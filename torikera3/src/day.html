@@ -1,0 +1,27 @@
+<a class="skip" href="#main">本文へ</a>
+<div class="top"><span class="ver">版 @@VER@@</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div id="prevBar" class="prev" hidden>練習用の大会です（本番の結果ではありません）</div>
+<div id="notice" class="notice" hidden role="status"><span class="nl">本部より</span><div class="nw"><p id="noticeT"></p></div></div>
+<header class="hd small"><p class="org">徳島モルックの会</p><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">大会ページ</p></header>
+<main id="main">
+  <div id="clock" class="clock" hidden></div>
+  <div id="boot" class="boot"><p class="note">読み込んでいます…</p></div>
+  <section id="waitBox" hidden></section>
+  <section id="pickBox" hidden></section>
+  <div id="appBox" hidden>
+    <div id="meBar" class="mebar"></div>
+    <nav class="tabs dtabs" role="tablist">
+      <button type="button" role="tab" data-tab="me" aria-selected="true">自分の試合</button>
+      <button type="button" role="tab" data-tab="grp" aria-selected="false">組</button>
+      <button type="button" role="tab" data-tab="all" aria-selected="false">試合</button>
+      <button type="button" role="tab" data-tab="brk" aria-selected="false">トーナメント</button>
+    </nav>
+    <p id="fresh" class="fresh"></p>
+    <section data-pane="me" id="paneMe"></section>
+    <section data-pane="grp" id="paneGrp" hidden></section>
+    <section data-pane="all" id="paneAll" hidden></section>
+    <section data-pane="brk" id="paneBrk" hidden></section>
+  </div>
+</main>
+<footer class="ft"><p>徳島モルックの会　トリケラスリー2歩目（2027年3月27日・北島町 北公園）</p><p>正式な案内は大会本部です。困ったときは本部へ。</p><p><a class="staff" href="admin/" id="toAdmin">運営</a></p></footer>
+<div id="ov" class="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovT"><div class="sheet navy" id="ovS"></div></div>

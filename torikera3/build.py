@@ -20,8 +20,8 @@ FB = f'https://www.gstatic.com/firebasejs/{FB_VER}/'
 PRE = ('<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>'
        f'<link rel="modulepreload" href="{FB}firebase-app.js"><link rel="modulepreload" href="{FB}firebase-firestore.js">')
 
-def page(title, body, js, extra=''):
-    core = r('core.js').replace('@@VER@@', VER)
+def page(title, body, js, extra='', css=''):
+    core = r('dayrules.js') + '\n' + r('core.js').replace('@@VER@@', VER)
     return f'''<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -38,6 +38,7 @@ def page(title, body, js, extra=''):
 <script>try{{var t=localStorage.getItem('t3_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}}catch(e){{}}</script>
 <style>
 {r('style.css')}
+{css}
 </style>
 </head>
 <body>
@@ -59,3 +60,13 @@ def page(title, body, js, extra=''):
 (H / 'admin').mkdir(exist_ok=True)
 (H / 'admin' / 'index.html').write_text(page('トリケラスリー2歩目 エントリー 運営', r('admin.html'), r('admin.js'), r('xlsx.js')), encoding='utf8')
 print('built', VER)
+
+# 大会当日：参加者の当日ページ（taikai/）と当日の運営画面（taikai/admin/）
+DAY = H / 'taikai'
+(DAY / 'admin').mkdir(parents=True, exist_ok=True)
+(DAY / 'version.json').write_text('{"v":"%s"}\n' % VER, encoding='utf8')
+(DAY / 'admin' / 'version.json').write_text('{"v":"%s"}\n' % VER, encoding='utf8')
+DC = r('engine.js') + '\n' + r('daycommon.js')
+(DAY / 'index.html').write_text(page('トリケラスリー2歩目 大会ページ', r('day.html'), r('day.js'), DC, r('dstyle.css')), encoding='utf8')
+(DAY / 'admin' / 'index.html').write_text(page('トリケラスリー2歩目 当日の運営', r('dadmin.html'), r('dadmin.js'), DC + '\n' + r('xlsx.js'), r('dstyle.css')), encoding='utf8')
+print('built day', VER)

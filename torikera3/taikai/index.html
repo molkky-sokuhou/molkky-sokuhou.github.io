@@ -1,0 +1,2126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#fdf3c4">
+<title>トリケラスリー2歩目 大会ページ</title>
+<meta name="description" content="2027年3月27日（土）北島町 北公園で開くモルック大会「トリケラスリー2歩目」のエントリー">
+<meta property="og:title" content="トリケラスリー2歩目 大会ページ">
+<meta property="og:description" content="2027年3月27日（土）北島町 北公園。エキスパートの部・ビギナーの部">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1p:wght@800;900&display=swap"></noscript>
+<script>try{var t=localStorage.getItem('t3_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+<style>
+/* 要項（A4・スマホ版）と同じ色と書体：黄色の地、オレンジの線、エキスパートは赤、ビギナーは青 */
+:root{--bg:#fdf3c4;--ink:#1c1c1c;--sub:#4a4a4a;--or:#ef8a2e;--yel:#fbd04a;--sheet:#fffdf6;--line:#e7b98a;--ex:#b4231a;--bgc:#1f6fb2;--ok:#2f6d32;--bad:#b3261e;--warnbg:#fff1d6}
+[data-theme=dark]{--bg:#1d1d18;--ink:#f1efe6;--sub:#c9c5b8;--sheet:#26251f;--line:#7a5530;--ex:#ff8a7a;--bgc:#8cc3f2;--ok:#8fd393;--bad:#ff9a90;--warnbg:#3a2f1c}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.75 "BIZ UDPGothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+a{color:inherit}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--sheet);padding:4px 8px;z-index:9}
+.top{display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:8px 12px;max-width:44rem;margin:0 auto;flex-wrap:wrap}
+.top .ver{font-size:.8rem;color:var(--sub);margin-right:auto}
+.tbtn{min-height:40px;padding:0 .8rem;border:1px solid var(--line);background:var(--sheet);color:var(--ink);font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.prev{background:repeating-linear-gradient(-45deg,#1c1c1c 0 14px,#fbd04a 14px 28px);color:#fff;text-align:center;font-weight:700;padding:.5rem;text-shadow:0 0 4px #000,0 0 2px #000}
+.hd{max-width:44rem;margin:0 auto;padding:.5rem 16px 1rem}
+.hd .org{margin:0;font-size:.85rem;color:var(--sub)}
+.hd h1{font:900 2.1rem/1.15 "M PLUS 1p",sans-serif;margin:.1rem 0 0}
+.hd .step{display:inline-block;background:var(--ink);color:var(--bg);padding:0 .3em;margin-left:.1em;font-size:.8em;transform:rotate(-3deg)}
+.hd .sub{font:800 1.3rem/1.3 "M PLUS 1p",sans-serif;margin:.4rem 0 0;display:inline-block;border-bottom:4px solid var(--or)}
+.hd .when{margin:.5rem 0 0;font-weight:700}
+.hd.small h1{font-size:1.5rem}.hd.small .sub{font-size:1.05rem}
+main{max-width:44rem;margin:0 auto;padding:0 16px 2rem}
+section{margin:0 0 1.5rem}
+.bar{display:inline-block;font:800 1.15rem/1.4 "M PLUS 1p",sans-serif;margin:.5rem 0 .6rem;padding:.2rem 1.2rem .2rem .6rem;background:linear-gradient(100deg,var(--yel) 0 82%,var(--or) 82% 88%,transparent 88%);color:#1c1c1c}
+.note{font-size:.9rem;color:var(--sub);margin:.4rem 0}
+.muted{color:var(--sub)}
+.fresh{font-size:.85rem;color:var(--sub);margin:.2rem 0 .3rem;text-align:right;word-break:keep-all;overflow-wrap:anywhere}
+.fresh.bad{color:var(--bad);text-align:left}
+.bad{color:var(--bad);font-weight:700}
+.state{background:var(--sheet);border:3px solid var(--or);padding:1rem;margin-bottom:1rem}
+.state .big{font:800 1.35rem/1.45 "M PLUS 1p",sans-serif;margin:0}
+.state .big b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+.state .big2{font:800 1.1rem/1.5 "M PLUS 1p",sans-serif;margin:.3rem 0 0}
+.state .big2 b{background:linear-gradient(transparent 60%,var(--yel) 60%);color:inherit}
+[data-theme=dark] .state .big2 b{background:none;color:var(--yel)}
+.localF{border:2px solid var(--or);background:var(--sheet);padding:.2rem .8rem .5rem}
+.localF legend{padding:0 .3rem}
+[data-theme=dark] .state .big b{background:none;color:var(--yel)}
+.state .cd{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums;margin:.3rem 0 0}
+.state.closed{border-color:var(--sub)}
+.btn{min-height:48px;padding:0 1.1rem;font:inherit;font-weight:700;border:2px solid var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;gap:.3rem}
+.btn.main{background:var(--or);color:#1c1c1c;border-color:#1c1c1c;box-shadow:3px 3px 0 #1c1c1c}
+.btn.main:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #1c1c1c}
+.btn.sub{background:var(--sheet);color:var(--ink)}
+.btn.danger{background:var(--sheet);color:var(--bad);border-color:var(--bad)}
+.btn.main.danger,.ov .btn.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.wide{width:100%;margin-top:.8rem}
+.lnk{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:4px;min-height:32px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:.8rem 0}
+form .row .btn{flex:1}
+/* 「この内容で申し込む」を単語の途中で折り返さない（スマホ幅390pxで「む」だけが2行目に落ちていた） */
+form .row .btn.main{flex:2;white-space:nowrap}
+fieldset{border:0;margin:0 0 .8rem;padding:0}
+legend{font-weight:700;margin-bottom:.3rem}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg2 legend,.seg2 .note,.seg2 .err{grid-column:1/-1}
+.pick{position:relative;display:block;cursor:pointer}
+.pick input{position:absolute;opacity:0}
+.pick span{display:block;border:2px solid var(--line);background:var(--sheet);padding:.6rem .7rem;min-height:64px}
+.pick b{display:block}
+.pick small{display:block;font-size:.85rem;color:var(--sub)}
+.pick input:checked+span{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--or)}
+.pick.ex input:checked+span{border-color:var(--ex);box-shadow:inset 0 0 0 2px var(--ex)}
+.pick.bg input:checked+span{border-color:var(--bgc);box-shadow:inset 0 0 0 2px var(--bgc)}
+.pick input:focus-visible+span{outline:3px solid var(--or);outline-offset:2px}
+.fl{display:block;font-weight:700;margin:.7rem 0 0}
+.fl input,.fl select,.filters input,.filters select,textarea{display:block;width:100%;margin-top:.25rem;font:inherit;font-size:16px;font-weight:400;padding:.6rem .7rem;border:2px solid var(--line);background:var(--sheet);color:var(--ink);border-radius:0;min-height:48px}
+.fl input[aria-invalid=true]{border-color:var(--bad);border-width:3px}
+.mem{border-left:4px solid var(--line);padding-left:.7rem;margin-top:.8rem}
+.ck{display:flex;gap:.5rem;align-items:flex-start;margin:.8rem 0 0;font-weight:700;cursor:pointer}
+.ck input{width:24px;height:24px;flex:none;margin-top:.15rem;accent-color:var(--or)}
+.err{color:var(--bad);font-weight:700;font-size:.9rem;margin:.2rem 0 0}
+.sendbox{border:3px solid var(--line);padding:.7rem .9rem;margin-top:1rem;background:var(--sheet)}
+.sendbox.busy{border-color:var(--or)}
+.sendbox.warn{border-color:#c77700;background:var(--warnbg)}
+.sendbox.bad{border-color:var(--bad)}
+.sendbox p{margin:.2rem 0}
+.done{background:var(--sheet);border:3px solid var(--ok);padding:.5rem 1rem 1rem}
+.rcpt{display:grid;grid-template-columns:auto 1fr;gap:.3rem .9rem;margin:.6rem 0}
+.rcpt dt{font-weight:700;color:var(--sub)}
+.rcpt dd{margin:0}
+.rcpt .no{font:900 1.8rem/1.2 "M PLUS 1p",sans-serif;letter-spacing:.04em}
+.rcpt .pin{font:900 1.6rem/1.2 ui-monospace,monospace;letter-spacing:.2em}
+.mailwarn{border:3px solid var(--or);background:var(--bg);padding:.5rem .8rem;margin:.8rem 0}
+.mailwarn p{margin:.3rem 0}
+.hot{font-weight:700;color:var(--bad)}
+.addr{font-family:ui-monospace,monospace;font-size:.9em}
+.tabs{display:flex;gap:0;border-bottom:3px solid var(--or)}
+.tabs button{flex:1;min-height:44px;font:inherit;font-weight:700;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-bottom:0;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--or);color:#1c1c1c}
+#list h3{font-size:1rem;margin:1rem 0 .3rem}
+.tl{margin:0;padding-left:2.2em;columns:2;column-gap:1.5rem}
+.tl li{break-inside:avoid;padding:.1rem 0}
+.tl.wait li{color:var(--sub)}
+@media (max-width:380px){.tl{columns:1}}
+.solo{margin:.8rem 0 0;font-weight:700}
+.msg{border-left:4px solid var(--or);padding-left:.7rem;margin-top:.8rem}
+.msg.bad{border-left-color:var(--bad)}
+.ocbox{border:3px solid var(--ok);padding:.7rem .9rem;margin-top:.8rem}
+.links a{font-weight:700}
+.ft{max-width:44rem;margin:0 auto;padding:1rem 16px 2rem;font-size:.85rem;color:var(--sub);border-top:1px solid var(--line)}
+.ft p{margin:.2rem 0}
+.staff{color:var(--sub)}
+.toast{position:fixed;left:50%;bottom:16px;transform:translate(-50%,150%);max-width:min(92vw,32rem);background:#1c1c1c;color:#fff;padding:.7rem 1rem;font-weight:700;transition:transform .2s;z-index:30}
+.toast.show{transform:translate(-50%,0)}
+.toast.bad{background:var(--bad)}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+/* 運営画面 */
+.adm .who{margin:.2rem 0 1rem}
+.astatus{background:var(--sheet);border:3px solid var(--or);padding:.7rem 1rem}
+.astatus .big{font:800 1.2rem/1.4 "M PLUS 1p",sans-serif;margin:0 0 .4rem}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pc{border-left:6px solid var(--ex);padding:.2rem .5rem;display:flex;flex-direction:column;font-size:.9rem}
+.pc.bg{border-left-color:var(--bgc)}
+.warn{background:var(--warnbg);border-left:5px solid #c77700;padding:.4rem .6rem;margin:.6rem 0 0;font-weight:700}
+.atabs{display:flex;overflow-x:auto;gap:4px;margin:1rem 0;border-bottom:3px solid var(--or);scrollbar-width:none}
+.atabs button{flex:none;min-height:44px;padding:0 .9rem;font:inherit;font-weight:700;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-bottom:0;cursor:pointer}
+.atabs button[aria-selected=true]{background:var(--or);color:#1c1c1c}
+.filters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.filters label{font-size:.85rem;font-weight:700}
+.filters .grow{grid-column:1/-1}
+.ent{background:var(--sheet);border-left:6px solid var(--ok);padding:.6rem .8rem;margin:.6rem 0}
+.ent.wait{border-left-color:#c77700}.ent.cancel{border-left-color:var(--sub);opacity:.75}
+.ent .eh{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.eno{font:900 1.15rem/1.2 "M PLUS 1p",sans-serif}
+.tag{font-size:.8rem;border:1px solid var(--line);padding:0 .4rem}
+.tag.ex{color:var(--ex);border-color:var(--ex)}.tag.bg{color:var(--bgc);border-color:var(--bgc)}
+.st{font-weight:700;font-size:.9rem}
+.ent .en{font-weight:700;font-size:1.1rem;margin:.2rem 0 0}
+.ent .en small{font-weight:400;font-size:.85rem}
+.ent .mm,.ent .ct{margin:.1rem 0;font-size:.9rem}
+.ctl{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.3rem}
+.ctl .ck{margin:0}
+.memo{flex:1;min-width:10rem;font:inherit;font-size:16px;padding:.4rem .5rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}
+.af{max-width:30rem}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sl{padding-left:1.2rem}
+.rulestate{font-weight:700;padding:.5rem .7rem;border:2px solid var(--line)}
+.rulestate.ok{border-color:var(--ok);color:var(--ok)}.rulestate.old{border-color:var(--bad);color:var(--bad)}
+textarea{font:12px/1.4 ui-monospace,monospace;min-height:8rem;margin-top:.8rem}
+code{word-break:break-all;font-size:.85rem}
+.boot{margin-top:1rem}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.ov[hidden]{display:none}
+.sheet{background:var(--sheet);color:var(--ink);width:min(100%,34rem);max-height:90vh;overflow:auto;padding:1rem 1rem 1.5rem;border-top:6px solid var(--or)}
+.sheet h2{margin:.2rem 0 .5rem;font:800 1.2rem/1.4 "M PLUS 1p",sans-serif}
+[hidden]{display:none!important}
+#appBox.rulesonly #statusBox,#appBox.rulesonly .atabs{display:none}
+.capr{align-items:end}
+
+/* ===== 大会当日（参加者・運営）。色と書体はエントリー・要項と同じ ===== */
+.net{font-size:.85rem;font-weight:700}.net.bad{color:var(--bad)}
+/* 本部より：右から左へ流れ続ける帯。基調（黄色）と違う濃い色 */
+.notice{display:flex;align-items:stretch;background:#13294b;color:#fff;border-bottom:3px solid var(--or);overflow:hidden}
+.notice .nl{flex:none;background:var(--or);color:#1c1c1c;font-weight:900;padding:.5rem .6rem;display:flex;align-items:center}
+.notice .nw{flex:1;overflow:hidden;white-space:nowrap;display:flex;align-items:center}
+.notice p{margin:0;display:inline-block;padding-left:100%;animation:flow 18s linear infinite;font-weight:700;font-size:1.05rem}
+@keyframes flow{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){.notice p{animation:none;padding-left:.6rem;white-space:normal}.notice .nw{white-space:normal}}
+.clock{background:var(--sheet);border:3px solid var(--ink);padding:.5rem .8rem;margin:0 0 1rem}
+.clock p{margin:.1rem 0}
+.clock .cnow{font-weight:700}
+.clock .left{display:inline-block;margin-left:.5rem;background:var(--yel);color:#1c1c1c;padding:0 .4rem;font-weight:900}
+.clock .cnext{color:var(--sub)}
+.clock .tchg{color:var(--bad);font-weight:700}
+.dv{font-size:.85rem;padding:0 .3rem;border:1px solid}.dv.ex{color:var(--ex)}.dv.bg{color:var(--bgc)}
+.mebar{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem}
+.mebar p{margin:0}
+.myteam b{font-size:1.15rem}
+.myteam .g{font-weight:700}
+.dtabs{position:sticky;top:0;z-index:5;background:var(--bg)}
+.dtabs button{font-size:.9rem;padding:0 .1rem;white-space:nowrap;letter-spacing:-.02em}
+.dvh{margin:1rem 0 .3rem;font-size:1.05rem}.dvh.ex{color:var(--ex)}.dvh.bg{color:var(--bgc)}
+.pick-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+@media (max-width:360px){.pick-l{grid-template-columns:1fr}}
+.pk{width:100%;min-height:56px;text-align:left;background:var(--sheet);color:var(--ink);border:2px solid var(--line);font:inherit;padding:.4rem .6rem;cursor:pointer}
+.pk b{display:block}.pk small{color:var(--sub)}
+/* 試合のカード */
+.mc{background:var(--sheet);border:2px solid var(--line);border-left:8px solid var(--or);padding:.6rem .8rem;margin:.6rem 0}
+.mc.big{border:3px solid var(--ink);border-left:10px solid var(--or);padding:.8rem 1rem}
+.mc.fin{border-left-color:var(--sub)}
+.mc .mh{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline;margin:0}
+.mc .mn{font-weight:900}
+.mc .ct b{font:900 1.5rem/1 "M PLUS 1p",sans-serif}
+.mc.big .ct b{font-size:2.2rem}
+.mc .vs{margin:.3rem 0 0;font-size:1.05rem}
+.mc.big .vs{font-size:1.2rem}
+.mc .soon{margin:.3rem 0 0;font-weight:700}
+.till{background:var(--yel);color:#1c1c1c;padding:0 .4rem}.on{background:var(--ok);color:#fff;padding:0 .4rem}.late{color:var(--bad)}
+.mk{display:inline-block;margin:.3rem 0;font-size:1.05rem}.mk.win{color:var(--ok)}.mk.lose{color:var(--bad)}.mk.draw{color:var(--sub)}
+.sc{border-collapse:collapse;width:100%;font-size:.95rem;margin:.2rem 0}
+.sc th,.sc td{border:1px solid var(--line);padding:.25rem .35rem;text-align:center}
+.sc tbody th{text-align:left;font-weight:700}
+.sc small{display:block;font-size:.8rem;color:var(--bad)}
+.sc tr.me th{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--or)}
+.by{font-size:.9rem;color:var(--sub);margin:.2rem 0}
+.rs.none{color:var(--sub);font-weight:700}
+.lk{font-weight:700;color:var(--sub);margin:.4rem 0}
+.sendingL{font-weight:700;color:var(--or)}
+.qbox,.qbar{background:var(--warnbg);border:3px solid #c77700;padding:.5rem .8rem;margin:.5rem 0}
+.qbox p,.qbar p{margin:.2rem 0}
+.stop{background:var(--warnbg);border-left:6px solid #c77700;padding:.5rem .7rem;font-weight:700;margin:.6rem 0}
+.mini{border:3px solid #13294b;background:var(--sheet);padding:.5rem .8rem;margin:.6rem 0}
+.mini .mh2,.final .mh2{font-weight:900;margin:0}
+.final{border:3px solid var(--ok);background:var(--sheet);padding:.5rem .8rem;margin:.6rem 0}
+.final ol{margin:.3rem 0;padding-left:1.2rem;list-style:none}
+/* 組 */
+.gsel{display:flex;flex-wrap:wrap;gap:6px;margin:.5rem 0}
+.gb2{min-width:48px;min-height:44px;font:inherit;font-weight:700;background:var(--sheet);color:var(--ink);border:2px solid var(--line);cursor:pointer;padding:0 .6rem}
+.gb2.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rl{font-size:.95rem;margin:.2rem 0 .5rem}
+.gt{border-collapse:collapse;width:100%;font-size:.95rem}
+.gt th,.gt td{border-bottom:1px solid var(--line);padding:.35rem .3rem;text-align:center}
+.gt td:nth-child(2){text-align:left;font-weight:700}
+.gt th{font-size:.85rem;color:var(--sub)}
+.gt small{display:block;font-size:.8rem;font-weight:400;color:var(--bad)}
+.gt small.qt{color:var(--ok);font-weight:700}
+.gt tr.me{background:color-mix(in srgb,var(--yel) 45%,transparent)}
+.gt tr.qtop td:first-child{box-shadow:inset 5px 0 0 var(--ok)}
+.rh{font-size:1rem;margin:1rem 0 .3rem}.rh small{font-weight:400;color:var(--sub)}
+.ml{list-style:none;margin:0;padding:0}
+.ml li{display:grid;grid-template-columns:3.6rem 1fr auto;gap:.4rem;align-items:center;border-bottom:1px solid var(--line);padding:.35rem 0}
+.ml li.mine{background:color-mix(in srgb,var(--yel) 35%,transparent)}
+.ml .c{font:900 1.2rem/1 "M PLUS 1p",sans-serif;text-align:center}.ml .c small{display:block;font:400 .75rem/1.2 inherit;font-family:inherit}
+.ml .t span{display:inline-block;max-width:100%}
+.ml .t i{font-style:normal;color:var(--sub);margin:0 .3rem;font-size:.85rem}
+.ml .w{color:var(--ok);font-weight:900}
+.ml .u{text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--or)}
+.ml .r{font-weight:700;text-align:right;white-space:nowrap}
+.ml .r small{font-weight:400;font-size:.85rem}
+/* 結果入力のウインドウ（紺色） */
+.sheet.navy{background:#13294b;color:#fff;border-top-color:var(--or)}
+.sheet.navy .note,.sheet.navy .muted{color:#d9e2f2}
+.sheet.navy .btn.sub{background:#fff;color:#13294b}
+.sheet.navy .err{color:#ffb4ab}
+.sheet.navy .fl input{background:#fff;color:#1c1c1c;border-color:#fff}
+.sheet .oh{margin:0;font-weight:700;color:var(--sub)}
+.sheet.navy .oh{color:var(--yel)}
+.sheet h2 i{font-style:normal;font-size:.85rem;margin:0 .3rem}
+.grid{margin:.6rem 0;overflow-x:auto}
+.grid .gh,.grid .gr{display:grid;grid-template-columns:3rem repeat(var(--n,2),minmax(5rem,1fr));gap:6px;align-items:end}
+.grid[data-n="3"] .gh,.grid[data-n="3"] .gr{--n:3}
+.grid .gh span{font-weight:700;font-size:.9rem;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
+.grid .gr{margin:.4rem 0}
+.grid .gi{font:900 1.3rem/48px "M PLUS 1p",sans-serif;text-align:center}
+.grid input[data-k]{width:100%;min-height:52px;font:700 1.4rem/1 system-ui,sans-serif;text-align:center;border:2px solid var(--line);background:#fff;color:#1c1c1c;border-radius:0}
+.grid .dq{display:flex;align-items:center;gap:.3rem;font-size:.85rem;min-height:32px;cursor:pointer}
+.grid .dq input{width:20px;height:20px}
+.cf{width:100%;border-collapse:collapse;margin:.5rem 0}
+.cf th,.cf td{padding:.4rem;border-bottom:1px solid rgba(255,255,255,.35);text-align:left}
+.cf tr.w th{color:var(--yel)}
+.cf .wl{background:var(--yel);color:#1c1c1c;padding:0 .3rem;font-size:.85rem}
+.sheet.navy .sendbox{background:#fff;color:#1c1c1c}
+.sheet.navy .done{background:#fff;color:#1c1c1c}
+.done .big,.sendbox .big{font:900 1.4rem/1.3 "M PLUS 1p",sans-serif;margin:.3rem 0}
+.sheetN{background:#ffd23f;color:#1c1c1c;font-weight:900;font-size:1.15rem;padding:.6rem .8rem;margin:.8rem 0;border:3px solid #1c1c1c}
+body.lock{overflow:hidden}
+/* 運営画面 */
+.stg{display:flex;flex-wrap:wrap;gap:2px;margin:.3rem 0;list-style:none;padding:0}
+.stg li{font-size:.85rem;padding:.15rem .4rem;background:var(--bg);border:1px solid var(--line)}
+.stg li.on{background:var(--ink);color:var(--bg);font-weight:700}
+.stg li.done{color:var(--sub);text-decoration:line-through}
+.nx{border-left:6px solid var(--or);padding:.3rem .6rem;margin:.5rem 0;background:var(--bg)}
+.nx p{margin:.2rem 0}
+.wl2{margin:.2rem 0;padding-left:1.1rem}
+.wl2 li{margin:.15rem 0}
+.atabs2{display:flex;flex-wrap:wrap;gap:4px;margin:1rem 0;border-bottom:3px solid var(--or)}
+.atabs2 button{flex:1 1 auto;min-height:44px;padding:0 .7rem;font:inherit;font-weight:700;background:var(--sheet);color:var(--ink);border:1px solid var(--line);cursor:pointer}
+.atabs2 button[aria-selected=true]{background:var(--or);color:#1c1c1c}
+.rx{display:grid;grid-template-columns:1fr auto;gap:.4rem;align-items:center;border-bottom:1px solid var(--line);padding:.35rem 0}
+.rx .nm{font-weight:700}
+.rx .nm small{font-weight:400;color:var(--sub);margin-left:.3rem}
+.rx.ok{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.rbtn{min-height:44px;min-width:6.5rem;font:inherit;font-weight:700;border:2px solid var(--ink);background:var(--sheet);color:var(--ink);cursor:pointer}
+.rx.ok .rbtn{background:var(--ok);color:#fff;border-color:var(--ok)}
+.ml2{list-style:none;margin:0;padding:0}
+.ml2 li{display:grid;grid-template-columns:1fr auto;gap:.4rem;align-items:center;border-bottom:1px solid var(--line);padding:.4rem 0}
+.ml2 .ln{line-height:1.5}
+.ml2 .ln small{color:var(--sub)}
+.ml2 .ln .sc2{font-weight:900}
+.ml2 li.todo .ln{border-left:5px solid #c77700;padding-left:.4rem}
+.ml2 li.bad .ln{border-left:5px solid var(--bad);padding-left:.4rem}
+.sbtn{min-height:44px;padding:0 .8rem;font:inherit;font-weight:700;border:2px solid var(--ink);background:var(--or);color:#1c1c1c;cursor:pointer}
+.tbl{border-collapse:collapse;font-size:.85rem;width:100%}
+.tbl th,.tbl td{border:1px solid var(--line);padding:.25rem .35rem;text-align:left;vertical-align:top}
+.tblw{overflow-x:auto;max-width:100%}
+.court{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;font-size:.7rem}
+.court span{border:1px solid var(--line);text-align:center;padding:.15rem 0;min-height:2rem}
+.court span.ex{background:color-mix(in srgb,var(--ex) 30%,transparent)}.court span.bg{background:color-mix(in srgb,var(--bgc) 30%,transparent)}.court span.mg{background:color-mix(in srgb,var(--yel) 70%,transparent)}
+.tord{display:flex;flex-wrap:wrap;gap:6px;margin:.4rem 0}
+.tord button{min-height:44px;font:inherit;border:2px solid var(--line);background:var(--sheet);color:var(--ink);padding:0 .6rem;cursor:pointer}
+.tord button b{margin-right:.3rem;color:var(--or)}
+.chip{display:inline-block;font-size:.8rem;border:1px solid var(--line);padding:0 .35rem;margin-left:.2rem}
+.sc2{list-style:none;margin:.2rem 0;padding:0}
+.sc2 li{border-top:1px solid var(--line);padding:.3rem 0;display:flex;flex-wrap:wrap;gap:0 .9rem;align-items:baseline}
+.sc2 .tnm{flex:1 0 100%;font-size:1.05rem}
+.sc2 li.me .tnm{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--or)}
+.sc2 i{font-style:normal;color:var(--sub);margin:0 .15rem}
+.sc2 small{font-size:.8rem;color:var(--bad);margin-left:.1rem}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<div class="top"><span class="ver">版 2026.12.08-6</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div id="prevBar" class="prev" hidden>練習用の大会です（本番の結果ではありません）</div>
+<div id="notice" class="notice" hidden role="status"><span class="nl">本部より</span><div class="nw"><p id="noticeT"></p></div></div>
+<header class="hd small"><p class="org">徳島モルックの会</p><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">大会ページ</p></header>
+<main id="main">
+  <div id="clock" class="clock" hidden></div>
+  <div id="boot" class="boot"><p class="note">読み込んでいます…</p></div>
+  <section id="waitBox" hidden></section>
+  <section id="pickBox" hidden></section>
+  <div id="appBox" hidden>
+    <div id="meBar" class="mebar"></div>
+    <nav class="tabs dtabs" role="tablist">
+      <button type="button" role="tab" data-tab="me" aria-selected="true">自分の試合</button>
+      <button type="button" role="tab" data-tab="grp" aria-selected="false">組</button>
+      <button type="button" role="tab" data-tab="all" aria-selected="false">試合</button>
+      <button type="button" role="tab" data-tab="brk" aria-selected="false">トーナメント</button>
+    </nav>
+    <p id="fresh" class="fresh"></p>
+    <section data-pane="me" id="paneMe"></section>
+    <section data-pane="grp" id="paneGrp" hidden></section>
+    <section data-pane="all" id="paneAll" hidden></section>
+    <section data-pane="brk" id="paneBrk" hidden></section>
+  </div>
+</main>
+<footer class="ft"><p>徳島モルックの会　トリケラスリー2歩目（2027年3月27日・北島町 北公園）</p><p>正式な案内は大会本部です。困ったときは本部へ。</p><p><a class="staff" href="admin/" id="toAdmin">運営</a></p></footer>
+<div id="ov" class="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovT"><div class="sheet navy" id="ovS"></div></div>
+
+<script type="module">
+/* ===== 大会当日のデータを守るルール（エントリーのルール RULES の中に入る。公開はエントリーの運営画面の「システム」）=====
+   t3/{box}/ の下：
+   dconf/main   当日ページの段階・お知らせ・時刻・ミニゲーム（だれでも読める）
+   dconf/teams  チーム一覧（チーム名・部門・組）、dconf/ties 同点の決着、dconf/final 表彰、dconf/board_ex・board_bg 試合一覧のまとめ
+   dm/{試合}    試合（対戦・コート・結果）。参加者は結果（res・rat）だけを、まだ結果がないときに1回だけ書ける
+   dproof/{試合} 結果を入れたチームのPINの照合用（運営だけ読める）。dm と同時にだけ作れる
+   dsec/{チーム} チームのPIN（運営だけ）
+   dstaff/{…}   受付・下書き・個人チーム・請求（運営だけ）
+   公開待ち（phase が wait）の間は、dconf/main 以外は参加者に読ませない */
+const DAY_RULES = `
+    // ===== 大会当日 =====
+    function dayPhase(box) { return get(P(box, 'dconf', 'main')).data.get('phase', 'wait'); }
+    function dayPub(box) { return exists(P(box, 'dconf', 'main')) && dayPhase(box) in ['pair', 'live', 'done']; }
+    // 得点：0〜50の整数。セットは { p:[チームごとの得点], d:[失格したチームの番号] }（Firestore は配列の直下に配列を置けない）
+    function iv(v) { return v is int && v >= 0 && v <= 50; }
+    function pOk(p, n) { return p is list && p.size() == n && iv(p[0]) && iv(p[1]) && (n < 3 || iv(p[2])); }
+    function ti(v, n) { return v is int && v >= 0 && v < n; }
+    function dOk(d, n) { return d is list && d.size() < n && (d.size() < 1 || ti(d[0], n)) && (d.size() < 2 || (ti(d[1], n) && d[1] != d[0])); }
+    function no2(p, n) { return !(p[0] == 50 && p[1] == 50) && (n < 3 || (!(p[0] == 50 && p[2] == 50) && !(p[1] == 50 && p[2] == 50))); }
+    function sOk(s, i, n) { return i >= s.size() || (s[i] is map && s[i].keys().hasOnly(['p', 'd']) && pOk(s[i].p, n) && no2(s[i].p, n) && (!('d' in s[i]) || dOk(s[i].d, n))); }
+    function setsOk(s, n) { return s is list && s.size() >= 1 && s.size() <= 8 && sOk(s, 0, n) && sOk(s, 1, n) && sOk(s, 2, n) && sOk(s, 3, n) && sOk(s, 4, n) && sOk(s, 5, n) && sOk(s, 6, n) && sOk(s, 7, n); }
+    function resOk(box, id) {
+      let b = resource.data;
+      let a = request.resource.data;
+      let r = a.res;
+      let pf = getAfter(P(box, 'dproof', id)).data;
+      return dayPhase(box) == 'live'
+        && b.get('res', null) == null && b.get('lock', false) != true && b.get('none', false) != true
+        && a.diff(b).affectedKeys().hasOnly(['res', 'rat'])
+        && r is map && r.keys().hasOnly(['s', 'p', 'end', 'by', 'teams', 'n'])
+        && r.keys().hasAll(['s', 'by', 'teams', 'n'])
+        && r.teams == b.teams && r.by in b.teams
+        && b.teams.size() >= 2 && b.teams.size() <= 3 && setsOk(r.s, b.teams.size())
+        && (b.get('fmt', '') != 'pre' || r.s.size() == 2) && (!(b.get('fmt', '') in ['f2', 't3f2']) || r.s.size() == 2 || (r.s.size() == 1 && r.get('end', false) == true))
+        && (!(b.get('fmt', '') in ['k2', 't3k2']) || r.s.size() >= 2 || r.get('p', false) == true || r.get('end', false) == true)
+        && (b.get('fmt', '') != 'k3' || r.s.size() >= 3 || r.get('p', false) == true || r.get('end', false) == true)
+        && (!('p' in r) || r.p is bool) && (!('end' in r) || r.end is bool) && !(r.get('p', false) == true && r.get('end', false) == true)
+        && r.n is string && r.n.size() >= 8 && r.n.size() <= 40
+        && a.rat == request.time
+        && !exists(P(box, 'dproof', id))
+        && pf.by == r.by && pf.n == r.n
+        && pf.pin == get(P(box, 'dsec', r.by)).data.pin;
+    }
+    match /t3/{box}/dconf/{d} { allow read: if d == 'main' || isStaff() || dayPub(box); allow write: if isStaff(); }
+    match /t3/{box}/dm/{id} {
+      allow read: if isStaff() || dayPub(box);
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || resOk(box, id);
+    }
+    match /t3/{box}/dproof/{id} {
+      allow read, update, delete: if isStaff();
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['pin', 'by', 'n'])
+        && request.resource.data.pin is string && request.resource.data.pin.size() <= 10
+        && get(P(box, 'dm', id)).data.get('res', null) == null
+        && getAfter(P(box, 'dm', id)).data.res.by == request.resource.data.by);
+    }
+    match /t3/{box}/dsec/{t} { allow read, write: if isStaff(); }
+    match /t3/{box}/dstaff/{d} { allow read, write: if isStaff(); }
+`;
+
+/* 模擬サーバー用（上と同じ判定。上を変えたら必ずここも） */
+function fakeDayRules(before, after, w, now) {
+  const G = (p) => before[p] || null, A = (p) => after[p] || null;
+  const seg = w.path.split('/'), box = seg[1], col = seg[2], id = seg[3];
+  const P = (c, i) => 't3/' + box + '/' + c + '/' + i;
+  const phase = (G(P('dconf', 'main')) || {}).phase || 'wait';
+  /* キーの順番に左右されない比べ方（本物の Firestore と同じ） */
+  const norm = (v) => (Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => { o[k] = norm(v[k]); return o; }, {}) : v);
+  const same = (x, y) => JSON.stringify(norm(x)) === JSON.stringify(norm(y));
+  const iv = (v) => Number.isInteger(v) && v >= 0 && v <= 50;
+  const ti = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
+  const dOk = (d, n) => Array.isArray(d) && d.length < n && d.every((v) => ti(v, n)) && new Set(d).size === d.length;
+  const no2 = (p) => p.filter((v) => v === 50).length < 2;
+  const setsOk = (S, n) => Array.isArray(S) && S.length >= 1 && S.length <= 8 && S.every((x) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => k === 'p' || k === 'd')
+    && Array.isArray(x.p) && x.p.length === n && x.p.every(iv) && no2(x.p) && (!('d' in x) || dOk(x.d, n)));
+  if (w.op === 'delete') return 'permission-denied';
+  if (col === 'dm') {
+    const b = G(w.path), a = A(w.path);
+    if (!b || !a) return 'permission-denied';
+    const ks = Object.keys(Object.assign({}, b, a)).filter((k) => !same(b[k], a[k]));
+    const r = a.res, pf = A(P('dproof', id)) || {};
+    const ok = phase === 'live' && (b.res == null) && b.lock !== true && b.none !== true
+      && ks.every((k) => k === 'res' || k === 'rat')
+      && r && typeof r === 'object' && Object.keys(r).every((k) => ['s', 'p', 'end', 'by', 'teams', 'n'].includes(k))
+      && ['s', 'by', 'teams', 'n'].every((k) => k in r)
+      && same(r.teams, b.teams) && (b.teams || []).includes(r.by)
+      && (b.teams || []).length >= 2 && (b.teams || []).length <= 3 && setsOk(r.s, (b.teams || []).length)
+      && (b.fmt !== 'pre' || r.s.length === 2) && (!['f2', 't3f2'].includes(b.fmt) || r.s.length === 2 || (r.s.length === 1 && r.end === true))
+      && (!['k2', 't3k2'].includes(b.fmt) || r.s.length >= 2 || r.p === true || r.end === true)
+      && (b.fmt !== 'k3' || r.s.length >= 3 || r.p === true || r.end === true)
+      && (!('p' in r) || typeof r.p === 'boolean') && (!('end' in r) || typeof r.end === 'boolean') && !(r.p === true && r.end === true)
+      && typeof r.n === 'string' && r.n.length >= 8 && r.n.length <= 40
+      && a.rat === now
+      && !G(P('dproof', id))
+      && pf.by === r.by && pf.n === r.n
+      && pf.pin === (G(P('dsec', r.by)) || {}).pin;
+    return ok ? '' : 'permission-denied';
+  }
+  if (col === 'dproof') {
+    const d = A(w.path), m0 = G(P('dm', id)), m1 = A(P('dm', id));
+    const ok = !G(w.path) && d && Object.keys(d).every((k) => ['pin', 'by', 'n'].includes(k)) && typeof d.pin === 'string' && d.pin.length <= 10
+      && m0 && m0.res == null && m1 && m1.res && m1.res.by === d.by;
+    return ok ? '' : 'permission-denied';
+  }
+  return 'permission-denied';
+}
+function fakeDayCanRead(path, docs) {
+  const seg = path.split('/'), box = seg[1], col = seg[2], id = seg[3];
+  const m = docs && docs['t3/' + box + '/dconf/main'], pub = !!m && ['pair', 'live', 'done'].includes(m.phase || 'wait');
+  if (col === 'dconf') return id === 'main' || pub;
+  if (col === 'dm') return pub;
+  return false;
+}
+
+/* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
+const VER = '2026.12.08-6';
+const FB_VER = '13.2.0';
+const FB_PROJECT = 'torikera3-afec3';
+const firebaseConfig = {
+  apiKey: 'AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw',
+  authDomain: 'torikera3-afec3.firebaseapp.com',
+  projectId: 'torikera3-afec3',
+  storageBucket: 'torikera3-afec3.firebasestorage.app',
+  messagingSenderId: '504219934521',
+  appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
+};
+/* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
+const RULES_NO = 8; // 版8：大会当日のデータ（dayrules.js）を足した
+const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
+const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
+const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
+const KINDS = { team: 'チーム', solo: '個人' };
+const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 22, bg_solo: 9 };
+/* 徳島県民の先行受付で受け付ける上限（各枠の半分）。枠（pools）の localCap がないときはこの数（ルールにも同じ数を書く） */
+const DEFAULT_LOCAL_CAP = { ex_team: 27, ex_solo: 9, bg_team: 11, bg_solo: 5 };
+function localCapOf(p, pool) { return p && typeof p.localCap === 'number' ? p.localCap : DEFAULT_LOCAL_CAP[pool]; }
+/* 先行の上限に届いたか（キャンセル待ちにも入れないので、枠が埋まっている・待ちがいるときも届いたとみなす） */
+function localFull(p, pool) { return !p || p.conf >= localCapOf(p, pool) || p.conf >= p.cap || p.wait > 0; }
+const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00'); // 徳島県民の先行受付の開始
+/* 一般受付（県外の人も申し込める）の開始。受付設定に generalAt がないときはこの日時（ルールにも同じ数を書く） */
+const DEFAULT_GENERAL = Date.parse('2027-01-26T06:00:00+09:00');
+const GENERAL_MS_IN_RULES = 1800910800000; // = DEFAULT_GENERAL
+function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL; }
+/* 朝の時刻は「朝6:00」と書く */
+function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
+const TS = { __ts: true }; // サーバーの時刻を入れる印
+const atMs = (ms) => ({ __ms: ms }); // 決まった時刻（ミリ秒）を時刻として保存する印
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const qs = new URLSearchParams(location.search);
+const BOX = qs.get('box') === 'test' ? 'test' : 'live';
+const FAKE = qs.get('fake') === '1' || !!window.__FAKE;
+const ROOT = 't3/' + BOX;
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+/* 日本時間で表示する（端末の時刻の設定に左右されない） */
+function jst(ms) { const d = new Date(ms + 9 * 3600e3); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WD[d.getUTCDay()], h: d.getUTCHours(), mi: d.getUTCMinutes() }; }
+function fmtDT(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + t.h + ':' + String(t.mi).padStart(2, '0'); }
+function fmtDTY(ms) { const t = jst(ms); return t.y + '年' + fmtDT(ms); }
+function randKey(n) { const a = new Uint8Array(n || 20); crypto.getRandomValues(a); return Array.from(a, (x) => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''); }
+function randPin() { const a = new Uint32Array(1); for (;;) { crypto.getRandomValues(a); if (a[0] < 4294000000) return String(a[0] % 1000000).padStart(6, '0'); } }
+function normMail(s) { return String(s || '').trim().toLowerCase(); }
+/* チーム名の重複よけの形：小文字にして空白（半角・全角）を除く。ルールでも同じ形かを確かめる */
+function nameKey(s) { return String(s || '').toLowerCase().replace(/[ \u3000]/g, ''); }
+function toast(msg, bad) {
+  let t = $('toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = 'toast'; }, bad ? 6000 : 3500);
+}
+
+/* ===== Firestore のルール（運営画面から公開する。__OWNER__ は公開する人のGoogleアカウント） ===== */
+const RULES = `rules_version = '2';
+// トリケラスリー2歩目 エントリー  ルールの版 ${RULES_NO}
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null && request.auth.token.email_verified == true; }
+    function google() { return signed() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function owner() { return google() && request.auth.token.email == '__OWNER__'; }
+    function isStaff() { return owner() || (google() && request.auth.token.email in get(/databases/$(database)/documents/t3staff/list).data.emails); }
+    // 道筋は区切りごとに入れる。$( ) に「pub/xxx」のようなスラッシュ入りの文字を入れると1つの区切りになり、別の文書を見てしまう（版2までの不具合）
+    function P(box, col, id) { return /databases/$(database)/documents/t3/$(box)/$(col)/$(id); }
+    function s(v, n) { return v is string && v.size() <= n; }
+    function req(v, n) { return s(v, n) && v.size() > 0; }
+    function opt(d, k, n) { return s(d.get(k, ''), n); }
+    function openNow(box) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return box == 'test' || (request.time.toMillis() >= c.openAt && (c.closeAt == 0 || request.time.toMillis() < c.closeAt) && c.stopped != true);
+    }
+    // 一般受付（generalAt）の前は、徳島県民の条件にチェックした申し込みだけ（プレビューも同じ）。generalAt がなければ 2027-01-26 6:00
+    function localOk(box, d) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return d.local == true || request.time.toMillis() >= c.get('generalAt', ${GENERAL_MS_IN_RULES});
+    }
+    // 先行受付中（一般受付の前）は、確定の数が先行の上限（localCap）に届くまで。キャンセル待ちにはしない（版5）
+    function preOk(box, d, b, room) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return request.time.toMillis() >= c.get('generalAt', ${GENERAL_MS_IN_RULES})
+        || (room && b.conf < b.get('localCap', {'ex_team':27,'ex_solo':9,'bg_team':11,'bg_solo':5}[d.pool]));
+    }
+    function teamOk(d) {
+      return req(d.get('name', ''), 30) && req(d.get('kana', ''), 40) && req(d.get('m1', ''), 40) && req(d.get('m2', ''), 40) && req(d.get('m3', ''), 40) && opt(d, 'm4', 40)
+        && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
+    }
+    function soloOk(d) { return opt(d, 'with', 80) && !d.keys().hasAny(['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4']); }
+    function entOk(box, key, d) {
+      let pp = /databases/$(database)/documents/t3/$(box)/pools/$(d.pool);
+      let b = get(pp).data;
+      let a = getAfter(pp).data;
+      let bq = b.get('q', []);
+      let room = b.conf < b.cap && b.wait == 0;
+      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','local','pin','at','dev'])
+        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns','local'])
+        && d.pool in ['ex_team','ex_solo','bg_team','bg_solo']
+        && d.div == d.pool.split('_')[0] && d.kind == d.pool.split('_')[1]
+        && d.key == key && key.size() >= 16 && key.size() <= 40
+        && req(d.rep, 40) && req(d.phone, 20) && req(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && d.get('dev', '') == '' && d.sns is bool
+        && d.local is bool && localOk(box, d) && preOk(box, d, b, room)
+        && d.mail is string && d.mail.size() <= 120 && d.mail.lower() == d.mail && d.mail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && (!signed() || d.mail == request.auth.token.email)
+        && d.pin is string && d.pin.matches('^[0-9]{6}$')
+        && (d.kind == 'team' ? teamOk(d) : soloOk(d))
+        && d.seq == b.seq + 1 && a.seq == d.seq && a.last == key && a.cap == b.cap
+        && d.no == {'ex_team':'E','ex_solo':'ES','bg_team':'B','bg_solo':'BS'}[d.pool] + string(d.seq)
+        && (room
+          ? (d.status == 'ok' && d.wno == 0 && a.conf == b.conf + 1 && a.wait == b.wait && a.wseq == b.wseq && a.get('q', []) == bq)
+          : (d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
+        && d.at == request.time
+        && getAfter(P(box, 'pub', key)).data.no == d.no
+        && getAfter(P(box, 'mail', d.mail)).data.key == key
+        && (d.kind == 'solo' || getAfter(P(box, 'name', d.div + '_' + d.nameKey)).data.key == key);
+    }
+    function newEnt(box, key) { return key is string && !exists(P(box, 'ent', key)) && existsAfter(P(box, 'ent', key)); }
+    function pubOk(box, key, d) {
+      let e = getAfter(P(box, 'ent', key)).data;
+      return newEnt(box, key) && d.keys().hasOnly(['no','div','kind','status','wno','name','at'])
+        && d.no == e.no && d.div == e.div && d.kind == e.kind && d.status == e.status && d.wno == e.wno
+        && d.name == (e.kind == 'team' ? e.name : '') && d.at == request.time;
+    }
+    function confirmedApplicant(box) {
+      return signed() && get(P(box, 'pub', get(P(box, 'mail', request.auth.token.email)).data.key)).data.status == 'ok';
+    }
+    match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
+    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= ${RULES_NO}; }
+    match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
+    match /t3/{box}/pools/{p} {
+      allow read: if true;
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (openNow(box)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq','conf','wait','wseq','last','q'])
+        && newEnt(box, request.resource.data.last)
+        && getAfter(P(box, 'ent', request.resource.data.last)).data.pool == p);
+    }
+    match /t3/{box}/ent/{key} {
+      allow get, list: if isStaff() || (signed() && resource.data.mail == request.auth.token.email);
+      allow create: if isStaff() || (openNow(box) && entOk(box, key, request.resource.data));
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/pub/{key} {
+      allow read: if true;
+      allow create: if isStaff() || pubOk(box, key, request.resource.data);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/mail/{m} {
+      allow get: if true;
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
+        && getAfter(P(box, 'ent', request.resource.data.key)).data.mail == m);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/name/{n} {
+      allow get: if true;
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
+        && getAfter(P(box, 'ent', request.resource.data.key)).data.div + '_' + getAfter(P(box, 'ent', request.resource.data.key)).data.nameKey == n);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/sec/{d} { allow read: if isStaff() || confirmedApplicant(box); allow write: if isStaff(); }
+    match /t3/{box}/log/{id} { allow read, write: if isStaff(); }
+${DAY_RULES}  }
+}`;
+
+/* ===== 模擬サーバー用のルール（上の RULES と同じ判定。試験とプレビューの練習用。RULES を変えたら必ずここも） ===== */
+function fakeAuth(auth, staffList) {
+  const signed = !!(auth && auth.verified), google = signed && auth.provider === 'google.com';
+  const owner = google && auth.email === (window.__OWNER || 'owner@example.com');
+  return { signed, google, owner, staff: owner || (google && (staffList || []).includes(auth.email)) };
+}
+function fakeRules(before, after, writes, auth, now, staffList) {
+  const G = (p) => (before[p] || null), A = (p) => (after[p] || null);
+  const who = fakeAuth(auth, staffList);
+  const isS = (v, n) => typeof v === 'string' && v.length <= n, rq = (v, n) => isS(v, n) && v.length > 0;
+  const get = (d, k, def) => (k in d ? d[k] : def);
+  const opt = (d, k, n) => isS(get(d, k, ''), n);
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  for (const w of writes) {
+    const seg = w.path.split('/'), isNew = !G(w.path), d = A(w.path);
+    if (w.path === 't3staff/list') { if (!who.owner) return 'permission-denied'; continue; }
+    if (who.staff) continue;
+    if (seg[0] !== 't3') return 'permission-denied';
+    const box = seg[1], col = seg[2], id = seg[3];
+    if (col && col[0] === 'd') { const why = fakeDayRules(before, after, w, now); if (why) return why; continue; }
+    const c = (G('t3/' + box + '/conf/entry') || {});
+    const open = box === 'test' || (now >= c.openAt && (!c.closeAt || now < c.closeAt) && c.stopped !== true);
+    const P = (r) => 't3/' + box + '/' + r;
+    const newEnt = (k) => typeof k === 'string' && !G(P('ent/' + k)) && !!A(P('ent/' + k));
+    if (w.op === 'delete') return 'permission-denied';
+    if (col === 'pools') {
+      if (isNew || !open) return 'permission-denied';
+      const b = G(w.path); const ks = Object.keys(Object.assign({}, b, d)).filter((k) => !same(b[k], d[k]));
+      if (!ks.every((k) => ['seq', 'conf', 'wait', 'wseq', 'last', 'q'].includes(k)) || !newEnt(d.last) || (A(P('ent/' + d.last)) || {}).pool !== id) return 'permission-denied';
+    } else if (col === 'ent') {
+      if (!isNew || !open) return 'permission-denied';
+      const pp = P('pools/' + d.pool), b = G(pp), a = A(pp);
+      if (!b || !a) return 'permission-denied';
+      const bq = get(b, 'q', []), room = b.conf < b.cap && b.wait === 0;
+      const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'local', 'pin', 'at', 'dev'];
+      const teamOk = rq(get(d, 'name', ''), 30) && rq(get(d, 'kana', ''), 40) && rq(get(d, 'm1', ''), 40) && rq(get(d, 'm2', ''), 40) && rq(get(d, 'm3', ''), 40) && opt(d, 'm4', 40)
+        && get(d, 'nameKey', '') === String(d.name).toLowerCase().replace(/[ \u3000]/g, '') && d.nameKey.length > 0 && !('with' in d);
+      const soloOk = opt(d, 'with', 80) && !['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4'].some((k) => k in d);
+      const ok = Object.keys(d).every((k) => okKeys.includes(k))
+        && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns', 'local'].every((k) => k in d)
+        && POOLS.includes(d.pool) && d.div === d.pool.split('_')[0] && d.kind === d.pool.split('_')[1]
+        && d.key === id && id.length >= 16 && id.length <= 40
+        && rq(d.rep, 40) && rq(d.phone, 20) && rq(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && get(d, 'dev', '') === '' && typeof d.sns === 'boolean'
+        && typeof d.local === 'boolean' && (d.local === true || now >= get(c, 'generalAt', GENERAL_MS_IN_RULES))
+        && (now >= get(c, 'generalAt', GENERAL_MS_IN_RULES) || (room && b.conf < get(b, 'localCap', DEFAULT_LOCAL_CAP[d.pool])))
+        && isS(d.mail, 120) && d.mail.toLowerCase() === d.mail && /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(d.mail)
+        && (!who.signed || d.mail === auth.email)
+        && typeof d.pin === 'string' && /^[0-9]{6}$/.test(d.pin)
+        && (d.kind === 'team' ? teamOk : soloOk)
+        && d.seq === b.seq + 1 && a.seq === d.seq && a.last === id && a.cap === b.cap
+        && d.no === PREFIX[d.pool] + d.seq
+        && (room ? (d.status === 'ok' && d.wno === 0 && a.conf === b.conf + 1 && a.wait === b.wait && a.wseq === b.wseq && same(get(a, 'q', []), bq))
+          : (d.status === 'wait' && d.wno === b.wseq + 1 && a.wseq === d.wno && a.wait === b.wait + 1 && a.conf === b.conf && same(get(a, 'q', []), bq.concat([id]))))
+        && d.at === now
+        && (A(P('pub/' + id)) || {}).no === d.no
+        && (A(P('mail/' + d.mail)) || {}).key === id
+        && (d.kind === 'solo' || (A(P('name/' + d.div + '_' + d.nameKey)) || {}).key === id);
+      if (!ok) return 'permission-denied';
+    } else if (col === 'pub') {
+      const e = A(P('ent/' + id)) || {};
+      if (!isNew || !newEnt(id) || !Object.keys(d).every((k) => ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'].includes(k))
+        || d.no !== e.no || d.div !== e.div || d.kind !== e.kind || d.status !== e.status || d.wno !== e.wno || d.name !== (e.kind === 'team' ? e.name : '') || d.at !== now) return 'permission-denied';
+    } else if (col === 'mail' || col === 'name') {
+      const e = A(P('ent/' + (d && d.key))) || {};
+      if (!isNew || !Object.keys(d).every((k) => ['key', 'at'].includes(k)) || !newEnt(d.key)) return 'permission-denied';
+      if (col === 'mail' && e.mail !== id) return 'permission-denied';
+      if (col === 'name' && e.div + '_' + e.nameKey !== id) return 'permission-denied';
+    } else return 'permission-denied';
+  }
+  return '';
+}
+function fakeCanRead(path, data, auth, staffList, docs) {
+  const who = fakeAuth(auth, staffList);
+  /* t3_fake_rules_no：公開済みのルールの版を模擬する（古い版のときは名簿も読めない＝2026-12の困りごと） */
+  let pub = RULES_NO; try { const v = Number(localStorage.getItem('t3_fake_rules_no')); if (v) pub = v; } catch (e) {}
+  if (path.startsWith('rulesVer/')) return who.staff && pub >= RULES_NO && Number(path.split('/')[1]) <= pub;
+  if (pub < RULES_NO && path === 't3staff/list') return false;
+  if (who.staff) return true;
+  if (path === 't3staff/list') return false;
+  const seg = path.split('/');
+  if (seg[0] !== 't3') return false;
+  const col = seg[2];
+  if (col && col[0] === 'd') return fakeDayCanRead(path, docs);
+  if (['conf', 'pools', 'pub', 'mail', 'name'].includes(col)) return true;
+  if (col === 'ent') return who.signed && data && data.mail === auth.email;
+  if (col === 'sec') { const box = seg[1], m = docs && docs['t3/' + box + '/mail/' + (auth && auth.email)], p = m && docs['t3/' + box + '/pub/' + m.key]; return who.signed && !!p && p.status === 'ok'; }
+  return false;
+}
+
+/* ===== 保存先：Firebase =====
+   開いた直後は firebase-app と firestore だけを読み込む。auth（ログイン）は要るときだけ読み込む（opts.auth か、loadAuth を呼んだとき）。
+   auth をあとから読み込んでも、同じ app なので Firestore にログインの状態が渡る */
+const FB_BASE = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
+async function fireBackend(opts) {
+  const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
+  const app = A.initializeApp(firebaseConfig);
+  const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
+  let U = null, auth = null, authP = null, authInit = false;
+  const authSubs = new Set();
+  function loadAuth() {
+    if (!authP) {
+      authP = import(FB_BASE + 'firebase-auth.js').then((m) => {
+        U = m; auth = U.getAuth(app); auth.languageCode = 'ja';
+        U.onAuthStateChanged(auth, () => { authInit = true; const u = api.user(); authSubs.forEach((f) => { try { f(u); } catch (e) {} }); });
+        return auth;
+      });
+      authP.catch(() => { authP = null; });
+    }
+    return authP;
+  }
+  const conv = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? F.serverTimestamp() : o[k] && typeof o[k].__ms === 'number' ? F.Timestamp.fromMillis(o[k].__ms) : o[k]; }); return r; };
+  const plain = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { const v = o[k]; r[k] = v && typeof v.toMillis === 'function' ? v.toMillis() : v; }); return r; };
+  const one = (d) => (d.exists() ? Object.assign({ id: d.id }, plain(d.data({ serverTimestamps: 'estimate' }))) : null);
+  const api = {
+    kind: 'fire',
+    loadAuth,
+    authLoaded() { return !!auth; },
+    async get(path) { return one(await F.getDocFromServer(F.doc(db, path))); },
+    async list(col, field, val) {
+      const q = field ? F.query(F.collection(db, col), F.where(field, '==', val)) : F.collection(db, col);
+      return (await F.getDocsFromServer(q)).docs.map(one);
+    },
+    subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), (d) => cb(one(d)), err || (() => {})); },
+    /* 欄（field）が val の文書だけを受け取る（大会当日：自分の組・自分のトーナメント）。cb の2つ目は、サーバーで確かめた内容か */
+    subWhere(col, field, val, cb, err) { return F.onSnapshot(F.query(F.collection(db, col), F.where(field, '==', val)), { includeMetadataChanges: true }, (s) => cb(s.docs.map(one), { cache: s.metadata.fromCache }), err || (() => {})); },
+    /* meta：サーバーで確かめ終わったかどうか（fromCache・hasPendingWrites）の変化も受け取る（運営画面のまとめ作りだけで使う） */
+    subCol(col, cb, err, meta) { return meta ? F.onSnapshot(F.collection(db, col), { includeMetadataChanges: true }, (s) => cb(s.docs.map(one), { cache: s.metadata.fromCache, pending: s.metadata.hasPendingWrites }), err || (() => {})) : F.onSnapshot(F.collection(db, col), (s) => cb(s.docs.map(one), {}), err || (() => {})); },
+    /* 時刻の欄（field）が since 以降の文書だけを受け取る（まとめに入っていない分だけ読む） */
+    subSince(col, field, since, cb, err) { return F.onSnapshot(F.query(F.collection(db, col), F.where(field, '>=', F.Timestamp.fromMillis(since))), { includeMetadataChanges: true }, (s) => { if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; cb(s.docs.map(one)); }, err || (() => {})); },
+    tx(fn) {
+      return F.runTransaction(db, async (t) => {
+        const T = {
+          async get(path) { return one(await t.get(F.doc(db, path))); },
+          set(path, data) { t.set(F.doc(db, path), conv(data)); },
+          update(path, data) { t.update(F.doc(db, path), conv(data)); },
+          delete(path) { t.delete(F.doc(db, path)); }
+        };
+        return fn(T);
+      }, { maxAttempts: 8 });
+    },
+    batch(writes) {
+      const b = F.writeBatch(db);
+      writes.forEach((w) => { const r = F.doc(db, w.path); if (w.op === 'delete') b.delete(r); else if (w.op === 'update') b.update(r, conv(w.data)); else if (w.op === 'merge') b.set(r, conv(w.data), { merge: true }); else b.set(r, conv(w.data)); });
+      return b.commit();
+    },
+    user() { const u = auth && auth.currentUser; return u ? { email: normMail(u.email), verified: !!u.emailVerified, uid: u.uid, provider: (u.providerData || []).some((p) => p.providerId === 'google.com') ? 'google.com' : 'emailLink' } : null; },
+    /* auth を読み込むまでは「ログインなし」として1回だけ知らせる。読み込んだあとは、ログインの状態が変わるたびに知らせる */
+    /* 読み込み済みで最初の知らせが済んでいたら、いまの状態をすぐ1回知らせる（運営画面は先に auth を読み込むため） */
+    onAuth(cb) { authSubs.add(cb); if (!auth) setTimeout(() => { if (!auth) cb(null); }, 0); else if (authInit) setTimeout(() => cb(api.user()), 0); return () => authSubs.delete(cb); },
+    /* ポップアップは押した直後に開かないと止められるので、auth を読み込み済みならすぐ開く（運営画面は最初に読み込む） */
+    googleLogin() { const go = () => { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, p); }; return auth ? go() : loadAuth().then(go); },
+    async logout() { if (auth) return U.signOut(auth); },
+    async sendLink(email, url) { await loadAuth(); return U.sendSignInLinkToEmail(auth, email, { url, handleCodeInApp: true }); },
+    /* メールのリンクかどうか。auth を読み込む前は、URLに oobCode があるかで見る（あれば auth を読み込んで確かめ直す） */
+    isLink(url) { return auth ? U.isSignInWithEmailLink(auth, url) : looksLikeLink(url); },
+    async finishLink(email, url) { await loadAuth(); return U.signInWithEmailLink(auth, email, url); }
+  };
+  if (opts && opts.auth) await loadAuth();
+  return api;
+}
+function looksLikeLink(url) { return /[?&]oobCode=/.test(url); }
+
+/* ===== 保存先：模擬サーバー（?fake=1。この端末のブラウザの中だけ。同じブラウザの別タブで2台の申し込みを試せる） ===== */
+function fakeBackend() {
+  const LS = 't3_fake_db';
+  const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || { docs: {}, n: 0 }; } catch (e) { return { docs: {}, n: 0 }; } };
+  const save = (db) => { localStorage.setItem(LS, JSON.stringify(db)); };
+  const subs = new Set();
+  const lock = (fn) => (navigator.locks ? navigator.locks.request('t3_fake', fn) : fn());
+  const fire = () => subs.forEach((f) => { try { f(); } catch (e) {} });
+  window.addEventListener('storage', (e) => { if (e.key === LS) fire(); });
+  const strip = (o) => (o ? JSON.parse(JSON.stringify(o)) : null);
+  let me = null;
+  try { me = JSON.parse(sessionStorage.getItem('t3_fake_auth')); } catch (e) {}
+  const authSubs = new Set();
+  const setMe = (u) => { me = u; try { sessionStorage.setItem('t3_fake_auth', JSON.stringify(u)); } catch (e) {} authSubs.forEach((f) => f(u)); };
+  const staffList = () => ((load().docs['t3staff/list'] || {}).emails || []);
+  const delay = () => new Promise((r) => setTimeout(r, Number(window.__FAKE_DELAY || 60)));
+  const offline = () => { if (window.__FAKE_OFFLINE) { const e = new Error('offline'); e.code = 'unavailable'; throw e; } };
+  /* 本物と同じく、文書がなくてもルールで読めるかを先に確かめる */
+  const readOne = (db, path) => { const d = db.docs[path] || null; if (!fakeCanRead(path, d, me, staffList(), db.docs)) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; } if (!d) return null; return Object.assign({ id: path.split('/').pop() }, strip(d)); };
+  /* 本物の Firestore は「配列の直下の配列」を保存できない（invalid-argument）。模擬でも同じく断る */
+  const nested = (v, inArr) => (Array.isArray(v) ? (inArr || v.some((x) => nested(x, true))) : v && typeof v === 'object' ? Object.values(v).some((x) => nested(x, false)) : false);
+  async function commit(writes, reads) {
+    await delay(); offline();
+    if (writes.some((w) => w.data && nested(w.data, false))) { const e = new Error('Nested arrays are not supported'); e.code = 'invalid-argument'; throw e; }
+    const res = await lock(async () => {
+      const db = load(), before = db.docs, after = Object.assign({}, before), now = Date.now();
+      for (const [p, v] of Object.entries(reads || {})) if ((before[p] ? JSON.stringify(before[p]) : '') !== v) return { code: 'aborted' };
+      const fill = (o) => { const r = {}; Object.keys(o).forEach((k) => { r[k] = o[k] && o[k].__ts ? now : o[k] && typeof o[k].__ms === 'number' ? o[k].__ms : o[k]; }); return r; };
+      for (const w of writes) {
+        if (w.op === 'delete') delete after[w.path];
+        else if (w.op === 'update') { if (!after[w.path]) return { code: 'not-found' }; after[w.path] = Object.assign({}, after[w.path], fill(w.data)); }
+        else if (w.op === 'merge') after[w.path] = Object.assign({}, after[w.path] || {}, fill(w.data));
+        else after[w.path] = fill(w.data);
+      }
+      const why = fakeRules(before, after, writes, me, now, staffList());
+      if (why) { if (window.__FAKE_LOG) console.log('denied', JSON.stringify(writes.map((w) => w.path))); return { code: why }; }
+      db.docs = after; db.n++; save(db); return { ok: true };
+    });
+    fire();
+    if (!res.ok) { const e = new Error(res.code); e.code = res.code; throw e; }
+    if (window.__FAKE_DROP_REPLY) { window.__FAKE_DROP_REPLY = false; const e = new Error('通信が切れました（試験）'); e.code = 'unavailable'; throw e; }
+  }
+  return {
+    kind: 'fake',
+    loadAuth() { window.__FAKE_AUTH_LOADED = true; return Promise.resolve(); },
+    authLoaded() { return !!window.__FAKE_AUTH_LOADED; },
+    async get(path) { await delay(); offline(); return readOne(load(), path); },
+    async list(col, field, val) {
+      await delay(); offline();
+      /* 本番のルールと同じく、メール・チーム名の重複よけは一覧で読めない（だれでも get だけ） */
+      if (/\/(mail|name)$/.test(col)) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; }
+      const db = load(), pre = col + '/';
+      return Object.keys(db.docs).filter((p) => p.startsWith(pre) && !p.slice(pre.length).includes('/') && (!field || db.docs[p][field] === val)).map((p) => readOne(db, p));
+    },
+    subDoc(path, cb, err) { const f = () => { try { cb(readOne(load(), path)); } catch (e) { (err || (() => {}))(e); } }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subCol(col, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows, {}), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subWhere(col, field, val, cb, err) { const f = () => { if (window.__FAKE_OFFLINE) return; this.list(col, field, val).then((rows) => cb(rows, {}), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    subSince(col, field, since, cb, err) { const f = () => { this.list(col).then((rows) => cb(rows.filter((x) => x && typeof x[field] === 'number' && x[field] >= since)), err || (() => {})); }; subs.add(f); setTimeout(f, 30); return () => subs.delete(f); },
+    async tx(fn) {
+      for (let i = 0; i < 8; i++) {
+        const reads = {}, writes = [];
+        const T = {
+          async get(path) { if (writes.length) { const e = new Error('Firestore transactions require all reads to be executed before all writes.'); e.code = 'invalid-argument'; throw e; } await delay(); offline(); const db = load(); reads[path] = db.docs[path] ? JSON.stringify(db.docs[path]) : ''; return readOne(db, path); },
+          set(path, data) { writes.push({ op: 'set', path, data }); },
+          update(path, data) { writes.push({ op: 'update', path, data }); },
+          delete(path) { writes.push({ op: 'delete', path }); }
+        };
+        const out = await fn(T);
+        try { await commit(writes, reads); return out; } catch (e) { if (e.code !== 'aborted') throw e; }
+      }
+      const e = new Error('混み合っています'); e.code = 'aborted'; throw e;
+    },
+    batch(writes) { return commit(writes, null); },
+    user() { return me; },
+    onAuth(cb) { authSubs.add(cb); setTimeout(() => cb(me), 0); return () => authSubs.delete(cb); },
+    async googleLogin() { const em = normMail(window.prompt('練習用：運営のGoogleアカウント（メールアドレス）', window.__OWNER || 'owner@example.com') || ''); if (em) setMe({ email: em, verified: true, uid: 'fake-' + em, provider: 'google.com' }); },
+    async logout() { setMe(null); },
+    async sendLink(email, url) { await this.loadAuth(); await delay(); offline(); const h = url.indexOf('#'), base = h < 0 ? url : url.slice(0, h), hash = h < 0 ? '' : url.slice(h); localStorage.setItem('t3_fake_link', JSON.stringify({ email, url: base + (base.includes('?') ? '&' : '?') + 'oobCode=fake' + hash })); },
+    isLink(url) { return /[?&]oobCode=/.test(url); },
+    async finishLink(email, url) { await this.loadAuth(); const l = JSON.parse(localStorage.getItem('t3_fake_link') || '{}'); if (normMail(email) !== normMail(l.email)) { const e = new Error('mail'); e.code = 'auth/invalid-email'; throw e; } setMe({ email: normMail(email), verified: true, uid: 'fake-' + email, provider: 'emailLink' }); }
+  };
+}
+/* __FAKE_BOOT：模擬サーバーで、保存先の読み込みが遅い場面を試す（ミリ秒） */
+async function backend(opts) { if (FAKE && window.__FAKE_BOOT) await new Promise((r) => setTimeout(r, Number(window.__FAKE_BOOT))); return FAKE ? fakeBackend() : fireBackend(opts); }
+
+/* ===== 明るい画面・暗い画面の切り替え（この端末で覚える） ===== */
+function initTheme() {
+  let t = ''; try { t = localStorage.getItem('t3_theme') || ''; } catch (e) {}
+  const apply = () => { document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); const b = $('themeBtn'); if (b) { const dk = document.documentElement.dataset.theme === 'dark'; b.textContent = dk ? '明るい画面' : '暗い画面'; b.setAttribute('aria-pressed', dk ? 'true' : 'false'); } };
+  apply();
+  const b = $('themeBtn');
+  if (b) b.onclick = () => { t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('t3_theme', t); } catch (e) {} apply(); };
+}
+
+/* ===== サーバーの時刻に合わせる =====
+   受付中かどうかの表示・カウントダウン・断られたあとの開始前／締切後の判断は、スマホの時計ではなくこの時刻で行う。
+   同じサイトへの通信の返事の Date ヘッダー（秒まで）から、スマホの時計とのずれを求めて覚える。読めなければずれ0のまま */
+let CLOCK_SKEW = 0;
+/* __FAKE_SKEW：模擬サーバーで、補正した時刻がずれている場面を試す（ミリ秒。プラスなら進んでいる） */
+function serverNow() { return Date.now() + CLOCK_SKEW + (FAKE ? Number(window.__FAKE_SKEW || 0) : 0); }
+function learnSkew(r, t0, t1) {
+  try {
+    const d = r && r.headers && r.headers.get('Date'), s = d ? Date.parse(d) : NaN;
+    if (!isNaN(s)) { CLOCK_SKEW = s + 500 - Math.round((t0 + t1) / 2); skewOk = true; } // Date は秒で切り捨てなので0.5秒足す。行きと帰りの真ん中の時刻と比べる
+  } catch (e) {}
+}
+let skewOk = false; // サーバーの時刻を一度でも受け取れたか
+/* 開いたときの時刻合わせは、版の確認（version.json）と1回の通信で済ませる。取れなかったときだけ、ページの HEAD で時刻だけ合わせる */
+function syncClock() {
+  if (location.protocol === 'file:' && !window.__VER_URL) return Promise.resolve();
+  return checkVersion(false, verIdle).then(() => {
+    if (skewOk) return; // 版の確認で時刻も合わせられた
+    const t0 = Date.now();
+    return fetch((window.__VER_URL || location.pathname) + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }).then((r) => learnSkew(r, t0, Date.now()), () => {});
+  });
+}
+
+/* ===== 新しい版への自動切り替え（開いたとき・画面に戻ったとき・5分ごと・「最新にする」） ===== */
+let verBusy = false, verAt = 0, verIdle = null;
+/* 返り値：版のファイルを受け取れたら true。画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
+function checkVersion(force, idle) {
+  if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return Promise.resolve(false);
+  if (!force && Date.now() - verAt < 60000) return Promise.resolve(true);
+  verBusy = true;
+  const t0 = Date.now();
+  /* 版は小さなファイル（version.json、20バイトほど）で確かめる。ページ全体（100KB）を取り直さない */
+  return fetch(window.__VER_URL ? window.__VER_URL + '?v=' + t0 : 'version.json?v=' + t0, { cache: 'no-store' }).then((r) => { learnSkew(r, t0, Date.now()); return r.ok ? r.text() : ''; }).then((t) => {
+    verBusy = false;
+    if (!t) { if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return false; }
+    let jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
+    const m = jv ? [jv, jv] : t.match(/const VER = '([^']+)'/);
+    if (m && /^\d{4}\./.test(m[1])) verAt = Date.now(); // 1分の省略は、有効な版を受け取れたときから
+    if (m && m[1] !== VER && /^\d{4}\./.test(m[1])) {
+      let tried = ''; try { tried = sessionStorage.getItem('t3_ver') || ''; } catch (e) {}
+      if (m[1] === tried && !force) return true;
+      /* 切り替えの予告から実際に移るまでの間に申し込みを送り始めたら、移らずに待ち直す（送信中にページを移らない） */
+      const go = () => { toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(() => { if (idle && !idle()) { setTimeout(wait, 5000); return; } try { sessionStorage.setItem('t3_ver', m[1]); } catch (e) {} const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString() + location.hash); }, 1200); };
+      const wait = () => { if (!idle || idle()) go(); else setTimeout(wait, 5000); };
+      wait();
+    } else if (force) { if (m && m[1] === VER) toast('いまの版（' + VER + '）が最新です'); else toast('新しい版を確かめられませんでした', true); }
+    return true;
+  }, () => { verBusy = false; if (force) toast('新しい版を確かめられませんでした。電波を確かめてください', true); return false; });
+}
+function initVersion(idle) {
+  verIdle = idle;
+  setTimeout(() => checkVersion(false, idle), 4000); // 開いたときにもう確かめていれば（1分以内）省く
+  setInterval(() => { if (document.visibilityState === 'visible') checkVersion(false, idle); }, 300000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(false, idle); });
+  document.querySelectorAll('[data-vercheck]').forEach((b) => { b.onclick = () => checkVersion(true, idle); });
+}
+
+/* ===== 申し込み（参加者の申し込みと、運営の代理登録で同じ処理を使う） =====
+   部門の枠の数え直しと申し込みの登録を1回のまとめ書き（トランザクション）で行う。
+   同じ key の送り直しは、最初の受付をそのまま返す */
+/* 同時の申し込みがぶつかったときの送り直し。
+   本物のFirestoreは、ぶつかると「やり直し（aborted）」ではなく「権限なし（permission-denied）」で断ることがある
+   （2026-11-30 最後の1枠に2台で申し込んだ試験）。権限なしのときは枠を読み直し、送る前に読んだ枠から進んでいれば
+   ぶつかっただけとみなして送り直す。変わっていなければ本当のルール違反なので、すぐ止める。
+   送り直しは最初に送ってから90秒まで（回数では区切らない）。待つ時間は回ごとに伸ばし、ばらつきを入れる（受付開始の朝6時に何十人も同時に申し込むため）。
+   上限まで行ったら contended で返し、画面は「送信の結果を確認できていません／いま確かめる」に入る */
+const POOL_KEYS = ['cap', 'seq', 'conf', 'wait', 'wseq', 'last'];
+const poolSig = (p) => (p ? POOL_KEYS.map((k) => String(p[k])).join('|') : '');
+/* onRetry(n)：ぶつかって送り直すたびに呼ぶ（n は何回目の送り直しか。画面に出す） */
+/* 送り直しは回数ではなく「最初に送ってから90秒まで」（受付開始の朝に50人ほどが一度に来ても、上限に届く人を出さない） */
+const RETRY_MS = 90000;
+const OPEN_GRACE_MS = 30000; // 受付開始の前後30秒は、断られても「開始前」で止めずに送り直す
+/* 受付開始・一般受付の開始を待って送り直したあと、開始を過ぎても同じように断られるときは、この回数で送り直しをやめて理由を出す
+   （開始のあとに断られる理由は、時計の小さなずれか、条件と関係ない理由。ずれなら1〜2回で通る） */
+const AFTER_START_TRIES = 2;
+/* 開始の直後は、補正した時刻が少し進んでいるだけで、サーバーではまだ開始前のことがある。開始からこの時間がたつまでは数えずに待って送り直す */
+const AFTER_START_SETTLE_MS = 3000;
+async function submitEntry(B, form, key, byStaff, onRetry) {
+  const pool = form.div + '_' + form.kind, t0 = Date.now();
+  const afterStart = {};
+  /* 受付開始・一般受付の開始の前後30秒に断られたとき：開始前なら開始を待つ。
+     開始から3秒（補正した時刻）までは、数えずに少し待って送り直す。
+     それより後は（開始の時刻ごとに）AFTER_START_TRIES 回まで送り直し、それでも断られたら e を返す。
+     ぶつかっただけの送り直し（aborted、枠が動いていた）は、ここを通らないので数えない */
+  const startWait = (at, e) => {
+    const left0 = at - serverNow();
+    if (left0 > 0) return left0;
+    if (-left0 < AFTER_START_SETTLE_MS) return 1; // 1：開始の待ちと同じく 0.3〜1秒待つ
+    afterStart[at] = (afterStart[at] || 0) + 1;
+    if (afterStart[at] > AFTER_START_TRIES) throw e;
+    return 0;
+  };
+  for (let i = 0; ; i++) {
+    const seen = {};
+    let untilOpen = 0;
+    try { return await submitOnce(B, form, key, byStaff, seen); } catch (e) {
+      const c = (e && e.code) || '';
+      let clash = c === 'aborted';
+      /* 先行の上限に届いていた：送り直さない。ただし一般受付の開始まで30秒以内なら、開始を待って送り直す */
+      if (c === 'local-full') {
+        if (e.gen - serverNow() > OPEN_GRACE_MS) throw e;
+        clash = true; untilOpen = startWait(e.gen, e);
+      }
+      if (c === 'permission-denied' || c === 'failed-precondition') {
+        /* まず枠を読み直す。前に読んだ枠から進んでいれば、ぶつかっただけなので受付設定は見ずに送り直す
+           （受付開始の6:00ちょうどは大勢がぶつかる。スマホの時計が遅れていても「開始前」で止めない） */
+        if (seen.sig) {
+          // 読み直しが通信切れなら、その通信エラーを画面へ返して受付キーを残す。
+          const current = await B.get(ROOT + '/pools/' + pool);
+          clash = !!current && poolSig(current) !== seen.sig;
+        }
+        /* 枠が変わっていないときだけ、受付設定を読んで止まった理由を出す。どれでもなければルール違反として止める。
+           時刻はサーバーに合わせた時刻（serverNow）。受付開始の前後30秒は、時計の小さなずれで断られただけかもしれないので止めない */
+        if (!clash && !byStaff) {
+          const conf = await B.get(ROOT + '/conf/entry');
+          const now = serverNow();
+          if (conf && BOX !== 'test') {
+            if (conf.stopped) throw Object.assign(new Error(), { code: 'entry-stopped' });
+            if (conf.closeAt && now >= conf.closeAt) throw Object.assign(new Error(), { code: 'entry-closed' });
+            if (Math.abs(now - conf.openAt) <= OPEN_GRACE_MS) { clash = true; untilOpen = startWait(conf.openAt, e); }
+            else if (now < conf.openAt) throw Object.assign(new Error(), { code: 'entry-before' });
+          }
+          /* 県民の条件にチェックがないとき・先行の上限に届いているときは、一般受付の開始も受付開始と同じ扱い（前後30秒は止めずに、開始後に送り直す） */
+          if (conf && !clash) {
+            const gen = generalOf(conf);
+            const full = localFull(await B.get(ROOT + '/pools/' + pool), pool);
+            if ((!form.local || full) && Math.abs(now - gen) <= OPEN_GRACE_MS) { clash = true; untilOpen = startWait(gen, e); }
+            else if (now < gen && !form.local) throw Object.assign(new Error(), { code: 'entry-local' });
+            else if (now < gen && full) throw Object.assign(new Error(), { code: 'local-full', gen });
+          }
+        }
+      }
+      if (!clash) throw e;
+      /* 90秒たったら止める（画面は「確認できていません」へ）。最後の待ちは90秒ちょうどまでに縮めて、もう1回送る */
+      const left = RETRY_MS - (Date.now() - t0);
+      if (left <= 0) { const x = new Error('混み合っています'); x.code = 'contended'; throw x; }
+      const base = Math.min(1500, 200 * Math.pow(1.5, i));
+      const upper = Math.min(2000, base * 2);
+      /* 開始前に断られたときは、開始時刻を過ぎるまで待ってから送り直す（少しばらつかせる） */
+      const wait = Math.min(left, untilOpen ? untilOpen + 300 + Math.random() * 700 : base + Math.random() * (upper - base));
+      if (onRetry) { try { onRetry(i + 1); } catch (x) {} }
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+async function submitOnce(B, form, key, byStaff, seen) {
+  const pool = form.div + '_' + form.kind;
+  const mail = normMail(form.mail);
+  return B.tx(async (t) => {
+    const prev = await t.get(ROOT + '/pub/' + key);
+    if (prev) return { again: true, no: prev.no, status: prev.status, wno: prev.wno, div: prev.div, kind: prev.kind };
+    const p = await t.get(ROOT + '/pools/' + pool);
+    if (!p) { const e = new Error('nopool'); e.code = 'nopool'; throw e; }
+    if (seen) seen.sig = poolSig(p);
+    /* 先行受付中（一般受付の前）は、確定が先行の上限に届いていたら申し込まない（キャンセル待ちにも入れない）。運営の代理登録は対象外 */
+    if (!byStaff) {
+      const conf = await t.get(ROOT + '/conf/entry');
+      const gen = generalOf(conf);
+      if (serverNow() < gen && localFull(p, pool)) { const e = new Error('local-full'); e.code = 'local-full'; e.gen = gen; throw e; }
+    }
+    const m = await t.get(ROOT + '/mail/' + mail);
+    if (m) { const e = new Error('mail'); e.code = 'dup-mail'; throw e; }
+    const nk = form.kind === 'team' ? nameKey(form.name) : '';
+    if (nk) { const n = await t.get(ROOT + '/name/' + form.div + '_' + nk); if (n) { const e = new Error('name'); e.code = 'dup-name'; throw e; } }
+    const room = p.conf < p.cap && p.wait === 0;
+    const seq = p.seq + 1, no = PREFIX[pool] + seq, wno = room ? 0 : p.wseq + 1, status = room ? 'ok' : 'wait';
+    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, local: !!form.local, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
+    if (form.kind === 'team') Object.assign(d, { name: form.name, kana: form.kana, nameKey: nk, m1: form.m1, m2: form.m2, m3: form.m3, m4: form.m4 || '' });
+    else d.with = form.with || '';
+    const q = Array.isArray(p.q) ? p.q : [];
+    t.update(ROOT + '/pools/' + pool, room ? { seq, conf: p.conf + 1, last: key, q } : { seq, wait: p.wait + 1, wseq: wno, last: key, q: q.concat([key]) });
+    t.set(ROOT + '/ent/' + key, d);
+    t.set(ROOT + '/pub/' + key, { no, div: form.div, kind: form.kind, status, wno, name: form.kind === 'team' ? form.name : '', at: TS });
+    t.set(ROOT + '/mail/' + mail, { key, at: TS });
+    if (nk) t.set(ROOT + '/name/' + form.div + '_' + nk, { key, at: TS });
+    return { no, status, wno, div: form.div, kind: form.kind };
+  });
+}
+/* キャンセル待ちの何番目か（同じ部門・同じ種類で、まだ待っている人の中の順番） */
+function waitRank(pubs, me) {
+  return pubs.filter((x) => x.div === me.div && x.kind === me.kind && x.status === 'wait' && x.wno <= me.wno).length;
+}
+function errText(e) {
+  const c = (e && e.code) || '';
+  if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
+  if (c === 'entry-before') return 'まだ受付開始前です';
+  if (c === 'local-full') return '先行受付の枠は埋まりました。' + fmtDTm(e.gen || DEFAULT_GENERAL) + 'からの一般受付で申し込めます';
+  if (c === 'entry-local') return 'いまは徳島県民の先行受付中です。徳島県民の条件にチェックがないと申し込めません。県外の方は、一般受付が始まってから申し込めます';
+  if (c === 'entry-closed') return '申し込みの受付は締め切りました';
+  if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
+  if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
+  if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
+  if (c === 'nopool') return BOX === 'test' ? 'プレビューの準備ができていません。運営画面の「プレビュー」→「プレビューの申し込みを管理する」で「受付の準備をする」を押してください' : '受付の準備ができていません。運営にお知らせください';
+  if (c === 'contended' || c === 'unavailable' || c === 'deadline-exceeded' || /network|offline|fetch/i.test((e && e.message) || '')) return 'NET';
+  return '受け付けられませんでした（' + (c || (e && e.message) || '') + '）。もう一度お試しください';
+}
+
+/* ===== トリケラスリー2歩目 当日：計算（組分け・対戦順・勝ち負け・順位・本戦と下位の表・時刻）
+   参加者の画面・運営画面・試験（node）で同じものを使う。画面やデータの読み書きはしない。
+   決まりの出典：大会要項（youkou-ex.html・youkou-bg.html）と仕様書（11/24 の決定）。 ===== */
+const ENG = (() => {
+  const DIVN = { ex: 'エキスパート', bg: 'ビギナー' };
+  /* 試合の形
+     pre ：予選。1対1で2セットを最後まで（引き分けのセットあり）
+     k2/k3：1対1の先取（引き分けのセットは数えず、もう1セット）。時間切れあり
+     f2  ：1対1の2セット（ビギナー下位の2チーム戦）。勝ったセット → 総得点 → モルックアウト
+     t3k2：3チーム戦の2セット先取（エキスパート下位）
+     t3f2：3チーム戦の2セット（ビギナーの本戦・下位）。勝ったセット → 総得点 → モルックアウト */
+  const FMT = {
+    pre: { n: 2, label: '2セット', first: 0 },
+    k2: { n: 2, label: '2セット先取', first: 2 },
+    k3: { n: 2, label: '3セット先取', first: 3 },
+    f2: { n: 2, label: '2セット', first: 0 },
+    t3k2: { n: 3, label: '3チーム戦・2セット先取', first: 2 },
+    t3f2: { n: 3, label: '3チーム戦・2セット', first: 0 }
+  };
+  const GROUP_SIZE = { ex: 6, bg: 5 };
+  const COURT = { ex: { base: 1, per: 3 }, bg: { base: 31, per: 2 } };
+  const GL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+  /* ---- 組分け ---- */
+  /* n チームを、大きさ size（割り切れないときは size-1 も）の組に分ける。組の大きさの差は1以内 */
+  function groupSizes(n, size) {
+    if (n <= 0) return [];
+    const g = Math.ceil(n / size), base = Math.floor(n / g), extra = n % g;
+    return Array.from({ length: g }, (_, i) => base + (i < extra ? 1 : 0));
+  }
+  function shuffle(a, rnd) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  /* 抽選で組を作る。ids は参加するチーム。返り値は組ごとの id の並び（並び＝組の中の番号） */
+  function drawGroups(ids, div, rnd) {
+    const sz = groupSizes(ids.length, GROUP_SIZE[div]), s = shuffle(ids, rnd || Math.random), out = [];
+    let k = 0; sz.forEach((n) => { out.push(s.slice(k, k + n)); k += n; });
+    return out;
+  }
+  /* 総当たりの回ごとの対戦（円の回し方）。k チーム。返り値は回ごとの [i,j] の並び（奇数なら1チーム休み） */
+  function rrRounds(k) {
+    const a = Array.from({ length: k }, (_, i) => i); if (k % 2) a.push(-1);
+    const m = a.length, rounds = [];
+    for (let r = 0; r < m - 1; r++) {
+      const pr = [];
+      for (let i = 0; i < m / 2; i++) { const x = a[i], y = a[m - 1 - i]; if (x >= 0 && y >= 0) pr.push(r % 2 ? [y, x] : [x, y]); }
+      rounds.push(pr);
+      a.splice(1, 0, a.pop());
+    }
+    return rounds;
+  }
+  /* 組 gi（0から）のコート。設定で始めの番号と1組の面数を変えられる */
+  function groupCourts(div, gi, size, conf) {
+    const c = Object.assign({}, COURT[div], (conf && conf.court && conf.court[div]) || {});
+    const per = div === 'ex' ? (size >= 6 ? 3 : 2) : (size >= 4 ? 2 : 1);
+    return Array.from({ length: per }, (_, i) => c.base + gi * c.per + i);
+  }
+  /* 予選の試合を作る */
+  function buildPre(div, groups, conf) {
+    const out = [];
+    groups.forEach((ids, gi) => {
+      const g = GL[gi], courts = groupCourts(div, gi, ids.length, conf);
+      rrRounds(ids.length).forEach((pr, ri) => {
+        pr.forEach(([x, y], k) => out.push({ id: div + '-p-' + g + '-' + (ri + 1) + '-' + (k + 1), div, st: 'pre', grp: g, rnd: ri + 1, slot: 'p' + (ri + 1), court: courts[k % courts.length], teams: [ids[x], ids[y]], fmt: 'pre', ord: gi * 100 + k }));
+      });
+    });
+    return out;
+  }
+
+  /* ---- 1セットの勝ち ----
+     s：チームごとの得点、dq：失格したチームの番号の並び
+     返り値：勝ったチームの番号。null は引き分け（同点）。'bad' は入力の誤り（50点が2チームなど） */
+  function setWin(s, dq) {
+    dq = Array.isArray(dq) ? dq : [];
+    if (!Array.isArray(s) || s.some((v) => !Number.isInteger(v) || v < 0 || v > 50)) return 'bad';
+    const alive = s.map((_, i) => i).filter((i) => !dq.includes(i));
+    const fifty = alive.filter((i) => s[i] === 50);
+    if (fifty.length > 1) return 'bad';
+    if (fifty.length === 1) return fifty[0];
+    if (alive.length === 1) return alive[0];
+    if (alive.length === 0) return 'bad';
+    const mx = Math.max(...alive.map((i) => s[i])), top = alive.filter((i) => s[i] === mx);
+    return top.length === 1 ? top[0] : null;
+  }
+  /* 試合の中身をまとめる。res：{ s:[[..],..], dq:[[..],..], p:最後のセットが時間切れで途中か, w:本部が決めた順番（チームid） }
+     rankOf(id)：予選の全体順位（本戦の時間切れの決め方で使う。小さいほど上）
+     返り値：{ ok, bad, done, order（上から。決まらなければ null）, tie（決着待ちのチーム）, wins, pts, against, sets（各セットの勝ち） } */
+  function outcome(m, rankOf) {
+    const f = FMT[m.fmt] || FMT.pre, T = m.teams || [], n = T.length, r = m.res;
+    const z = () => T.map(() => 0);
+    const o = { ok: false, bad: '', done: false, order: null, tie: null, wins: z(), pts: z(), against: z(), full: z(), sets: [], none: false };
+    if (m.none) { o.none = true; o.done = true; return o; }
+    if (!r || !Array.isArray(r.s)) return o;
+    if (r.s.some((x) => !Array.isArray(x) || x.length !== n)) { o.bad = '得点の数がチーム数と合いません'; return o; }
+    o.ok = true;
+    const last = r.s.length - 1;
+    r.s.forEach((s, i) => {
+      const w = setWin(s, (r.dq || [])[i]);
+      if (w === 'bad') { o.bad = (i + 1) + 'セット目：50点のチームが2つあります'; return; }
+      const partial = !!r.p && i === last;
+      o.sets.push(partial ? 'p' : w);
+      s.forEach((v, k) => { o.pts[k] += v; });
+      if (n === 2) { o.against[0] += s[1]; o.against[1] += s[0]; } else s.forEach((v, k) => { o.against[k] += s.reduce((a, b) => a + b, 0) - v; });
+      if (!partial && w !== null) o.wins[w]++;
+      if (!partial) s.forEach((v, k) => { o.full[k] += v; });
+    });
+    if (o.bad) { o.ok = false; return o; }
+    const ids = T.slice();
+    /* 本部が決めた順番（モルックアウト）。同点で並んだチームの中だけを並べ替える（ほかのチームの順番は計算のまま） */
+    const byW = (w, tie, base) => {
+      if (!Array.isArray(w) || w.length !== n || !w.every((x) => ids.includes(x)) || new Set(w).size !== n) return null;
+      if (!tie || !base) return w.slice();
+      const pos = base.map((id, i) => (tie.includes(id) ? i : -1)).filter((i) => i >= 0), sub = w.filter((id) => tie.includes(id)), out = base.slice();
+      pos.forEach((p, i) => { out[p] = sub[i]; });
+      return out;
+    };
+    if (m.fmt === 'pre') {
+      o.done = r.s.length === 2;
+      if (o.wins[0] !== o.wins[1]) o.order = o.wins[0] > o.wins[1] ? [T[0], T[1]] : [T[1], T[0]];
+      return o; // 予選は引き分けもある（order が null）
+    }
+    if (f.first) {
+      const champ = o.wins.findIndex((x) => x >= f.first);
+      if (champ >= 0 && !r.p) {
+        o.done = true;
+        const rest = ids.filter((_, k) => k !== champ).map((id) => ids.indexOf(id)).sort((a, b) => o.wins[b] - o.wins[a] || o.pts[b] - o.pts[a]);
+        o.order = [T[champ]].concat(rest.map((k) => T[k]));
+        if (n === 3 && rest.length === 2 && o.wins[rest[0]] === o.wins[rest[1]] && o.pts[rest[0]] === o.pts[rest[1]]) o.tieLow = [T[rest[0]], T[rest[1]]];
+        return o;
+      }
+      if (!r.p && !r.end) return o; // まだ途中
+      /* 時間切れ：終わったセットの勝ち数 → 途中のセットの得点 →（1対1）予選の全体順位／（3チーム）途中も含めた総得点 → モルックアウト */
+      o.done = true;
+      const ps = r.p ? r.s[last] : T.map(() => 0);
+      const keyOf = (k) => [o.wins[k], ps[k], n === 3 ? o.pts[k] : -((rankOf && rankOf(T[k])) || 9999)];
+      const ks = ids.map((_, k) => k).sort((a, b) => { const x = keyOf(a), y = keyOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
+      const same = (a, b) => JSON.stringify(keyOf(a)) === JSON.stringify(keyOf(b));
+      if (same(ks[0], ks[1])) { const tie = ks.filter((k) => same(k, ks[0])).map((k) => T[k]); const w = byW(r.w, tie, ks.map((k) => T[k])); if (w) { o.order = w; return o; } o.tie = tie; return o; }
+      o.order = ks.map((k) => T[k]);
+      return o;
+    }
+    /* 決まった数のセット（f2・t3f2）：勝ったセット → 総得点 → モルックアウト */
+    o.done = r.s.length >= 2 || !!r.end;
+    if (!o.done) return o;
+    const ks = ids.map((_, k) => k).sort((a, b) => o.wins[b] - o.wins[a] || o.pts[b] - o.pts[a]);
+    const eq = (a, b) => o.wins[a] === o.wins[b] && o.pts[a] === o.pts[b];
+    const base = ks.map((k) => T[k]);
+    if (eq(ks[0], ks[1])) { const tie = ks.filter((k) => eq(k, ks[0])).map((k) => T[k]); const w = byW(r.w, tie, base); if (w) { o.order = w; return o; } o.tie = tie; return o; }
+    o.order = base;
+    if (n === 3 && eq(ks[1], ks[2])) { const tie = [T[ks[1]], T[ks[2]]], w = byW(r.w, tie, base); if (w) o.order = w; else o.tieLow = tie; }
+    return o;
+  }
+
+  /* ---- 予選の組の順位 ----
+     matches：その組の試合、ids：組のチーム、ties：モルックアウトの結果 { key: [id順] }、out：大会欠席のチーム
+     勝ったセットの数 → 総得点 → 2チームなら直接対決 → モルックアウト（3チーム以上はすぐモルックアウト） */
+  function tieKey(kind, div, grp, ids) { return kind + ':' + div + ':' + grp + ':' + ids.slice().sort().join(','); }
+  function groupTable(div, grp, ids, matches, ties, out, noOf) {
+    const row = {}; ids.forEach((id) => { row[id] = { id, played: 0, sw: 0, pf: 0, pa: 0, left: 0, out: !!(out && out[id]) }; });
+    const h2h = {};
+    matches.forEach((m) => {
+      if (m.none) return;
+      const oc = outcome(m);
+      if (!oc.ok || !oc.done) { m.teams.forEach((t) => { if (row[t]) row[t].left++; }); return; }
+      m.teams.forEach((t, k) => { const x = row[t]; if (!x) return; x.played++; x.sw += oc.wins[k]; x.pf += oc.pts[k]; x.pa += oc.against[k]; });
+      h2h[m.teams[0] + '|' + m.teams[1]] = [oc.wins[0], oc.wins[1]]; h2h[m.teams[1] + '|' + m.teams[0]] = [oc.wins[1], oc.wins[0]];
+    });
+    const done = ids.every((id) => row[id].left === 0);
+    const base = (a, b) => (a.out - b.out) || (b.sw - a.sw) || (b.pf - a.pf);
+    const list = ids.map((id) => row[id]).sort((a, b) => base(a, b) || ((noOf ? noOf(a.id) : 0) - (noOf ? noOf(b.id) : 0)));
+    const pend = [];
+    let i = 0;
+    while (i < list.length) {
+      let j = i + 1; while (j < list.length && base(list[i], list[j]) === 0) j++;
+      if (j - i > 1 && !list[i].out) {
+        const blk = list.slice(i, j);
+        let ordered = null;
+        if (blk.length === 2) {
+          const h = h2h[blk[0].id + '|' + blk[1].id];
+          if (h && h[0] !== h[1]) ordered = h[0] > h[1] ? blk : [blk[1], blk[0]];
+        }
+        if (!ordered) {
+          const k = tieKey('g', div, grp, blk.map((x) => x.id)), t = ties && ties[k];
+          if (Array.isArray(t) && t.length === blk.length && blk.every((x) => t.includes(x.id))) ordered = t.map((id) => row[id]);
+          else { pend.push({ key: k, ids: blk.map((x) => x.id), grp, need: done }); blk.forEach((x) => { x.pend = true; }); ordered = blk; }
+        }
+        list.splice(i, j - i, ...ordered);
+      }
+      i = j;
+    }
+    list.forEach((x, k) => { x.rank = k + 1; });
+    return { rows: list, done, pend };
+  }
+
+  /* ---- 組をまたぐ全体の順位 ----
+     組の順位 → 1試合あたり勝ちセット → 1試合あたりの得点 → 1試合あたりの失点の少なさ → モルックアウト */
+  function overall(div, tables, ties) {
+    const all = [];
+    Object.keys(tables).forEach((g) => tables[g].rows.forEach((r) => { if (!r.out) all.push(Object.assign({ grp: g }, r)); }));
+    const av = (x, k) => (x.played ? x[k] / x.played : 0);
+    const cmp = (a, b) => (a.rank - b.rank) || (av(b, 'sw') - av(a, 'sw')) || (av(b, 'pf') - av(a, 'pf')) || (av(a, 'pa') - av(b, 'pa'));
+    all.sort((a, b) => cmp(a, b) || (a.grp < b.grp ? -1 : a.grp > b.grp ? 1 : 0));
+    const pend = [];
+    let i = 0;
+    while (i < all.length) {
+      let j = i + 1; while (j < all.length && cmp(all[i], all[j]) === 0) j++;
+      if (j - i > 1) {
+        const blk = all.slice(i, j), k = tieKey('x', div, 'all', blk.map((x) => x.id)), t = ties && ties[k];
+        if (Array.isArray(t) && t.length === blk.length && blk.every((x) => t.includes(x.id))) all.splice(i, j - i, ...t.map((id) => blk.find((x) => x.id === id)));
+        else { pend.push({ key: k, ids: blk.map((x) => x.id), grp: 'all', rankInGroup: blk[0].rank }); blk.forEach((x) => { x.xpend = true; }); }
+      }
+      i = j;
+    }
+    all.forEach((x, k) => { x.orank = k + 1; });
+    return { rows: all, pend };
+  }
+  /* 本戦に進む数。エキスパート：組が8つ以上で32、7つ以下で16。ビギナー：9（8チーム以下なら3） */
+  function topSize(div, nGroups, nTeams) {
+    if (div === 'ex') return Math.min(nGroups >= 8 ? 32 : 16, nTeams);
+    return nTeams <= 8 ? Math.min(3, nTeams) : 9;
+  }
+  /* 本戦に進むチーム：組の順位の段ごとに、入りきれば全部、入りきらなければ全体順位の上から */
+  function qualify(div, ov, nGroups) {
+    const N = topSize(div, nGroups, ov.rows.length), top = [];
+    const tiers = {}; ov.rows.forEach((r) => { (tiers[r.rank] = tiers[r.rank] || []).push(r); });
+    Object.keys(tiers).map(Number).sort((a, b) => a - b).forEach((t) => { tiers[t].forEach((r) => { if (top.length < N) top.push(r); }); });
+    /* 本戦に入るかどうかの境目に、決着待ちがあるか */
+    const cut = ov.pend.filter((p) => { const idx = p.ids.map((id) => ov.rows.findIndex((r) => r.id === id)); return Math.min(...idx) < N && Math.max(...idx) >= N; });
+    const seeds = top.slice().sort((a, b) => a.orank - b.orank);
+    const low = ov.rows.filter((r) => !top.includes(r));
+    return { N, top: seeds.map((r) => r.id), low: low.map((r) => r.id), cut };
+  }
+
+  /* ---- 本戦（1対1のトーナメント）の表 ---- */
+  function seedOrder(P) { let a = [1]; while (a.length < P) { const n = a.length * 2 + 1; a = a.flatMap((x) => [x, n - x]); } return a; }
+  /* seeds：全体順位の順の id。grpOf：組。1回戦で同じ組が当たるときは、順位の近いチームと入れ替える */
+  function topPairs(seeds, grpOf) {
+    let P = 1; while (P < seeds.length) P *= 2;
+    const ord = seedOrder(P), slot = ord.map((s) => seeds[s - 1] || null);
+    const pairs = []; for (let i = 0; i < P; i += 2) pairs.push([slot[i], slot[i + 1]]);
+    const g = (id) => (id ? grpOf(id) : null);
+    const rk = (id) => seeds.indexOf(id);
+    for (let guard = 0; guard < 64; guard++) {
+      const bi = pairs.findIndex(([a, b]) => a && b && g(a) === g(b));
+      if (bi < 0) break;
+      const [a, b] = pairs[bi];
+      let best = null;
+      pairs.forEach((pp, pj) => {
+        if (pj === bi) return;
+        [0, 1].forEach((side) => {
+          const c = pp[side], other = pp[1 - side];
+          if (!c || rk(c) < rk(a)) return; // 上のシードは動かさない（下側どうしで入れ替える）
+          if (g(c) === g(a) || (other && g(other) === g(b))) return;
+          const d = Math.abs(rk(c) - rk(b));
+          if (!best || d < best.d) best = { d, pj, side };
+        });
+      });
+      if (!best) break;
+      const c = pairs[best.pj][best.side];
+      pairs[bi] = [a, c]; pairs[best.pj][best.side] = b;
+    }
+    return pairs;
+  }
+  function roundName(div, st, i, R) {
+    const left = R - i; // 残りの回戦（決勝なら1）
+    if (st === 'top') {
+      if (div === 'bg') return left === 1 ? '決勝' : '準決勝';
+      return left === 1 ? '決勝' : left === 2 ? '準決勝' : left === 3 ? '準々決勝' : (i + 1) + '回戦';
+    }
+    return left === 1 ? '下位 決勝' : left === 2 ? '下位 準決勝' : '下位 ' + (i + 1) + '回戦';
+  }
+  /* 時刻の枠（slot）に当てる */
+  function slotOf(div, st, i, R) {
+    const left = R - i;
+    if (div === 'ex') {
+      if (st === 'top') return left === 1 ? 'fin' : left === 2 ? 'sf' : left === 3 ? 'qf' : (i === 0 ? 'r1' : 'r2');
+      return left === 1 ? 'lfin' : left === 2 ? 'lsf' : (i === 0 ? 'r1' : 'r2');
+    }
+    if (st === 'top') return left === 1 ? 'r2' : 'r1';
+    return left === 1 ? 'r3' : left === 2 ? 'r2' : 'r1';
+  }
+  /* エキスパート本戦：1対1のトーナメント。src は「どの試合の勝者か」 */
+  function buildTopEx(seeds, grpOf) {
+    const pairs = topPairs(seeds, grpOf), out = [];
+    let P = pairs.length * 2, R = Math.log2(P), cur = [];
+    pairs.forEach((pr, k) => {
+      const id = 'ex-t-1-' + (k + 1);
+      out.push({ id, div: 'ex', st: 'top', rnd: 1, k: k + 1, teams: pr.filter(Boolean), src: pr.map((x) => (x ? 't:' + x : 'bye')), fmt: 'k2', bye: pr.filter(Boolean).length < 2 });
+      cur.push(id);
+    });
+    for (let i = 1; i < R; i++) {
+      const nx = [];
+      for (let k = 0; k < cur.length; k += 2) {
+        const id = 'ex-t-' + (i + 1) + '-' + (k / 2 + 1);
+        out.push({ id, div: 'ex', st: 'top', rnd: i + 1, k: k / 2 + 1, teams: [], src: ['w:' + cur[k], 'w:' + cur[k + 1]], fmt: R - i <= 2 ? 'k3' : 'k2' });
+        nx.push(id);
+      }
+      cur = nx;
+    }
+    out.forEach((m) => { m.R = R; m.name = roundName('ex', 'top', m.rnd - 1, R); m.slot = slotOf('ex', 'top', m.rnd - 1, R); if (m.rnd === R) { m.ref = true; m.final = true; } });
+    return out;
+  }
+  /* ビギナー本戦：3チーム戦。9チームなら 3試合 → 決勝、3チームなら決勝だけ。並びは蛇行（1・6・7／2・5・8／3・4・9） */
+  function buildTopBg(seeds) {
+    const out = [];
+    if (seeds.length <= 3) {
+      out.push({ id: 'bg-t-1-1', div: 'bg', st: 'top', rnd: 1, k: 1, teams: seeds.slice(), src: seeds.map((x) => 't:' + x), fmt: 't3f2', R: 1, final: true });
+    } else {
+      const m = Math.ceil(seeds.length / 3), grp = Array.from({ length: m }, () => []);
+      seeds.forEach((id, i) => { const row = Math.floor(i / m), col = i % m; grp[row % 2 ? m - 1 - col : col].push(id); });
+      grp.forEach((g, k) => out.push({ id: 'bg-t-1-' + (k + 1), div: 'bg', st: 'top', rnd: 1, k: k + 1, teams: g, src: g.map((x) => 't:' + x), fmt: g.length === 3 ? 't3f2' : 'f2', R: 2 }));
+      out.push({ id: 'bg-t-2-1', div: 'bg', st: 'top', rnd: 2, k: 1, teams: [], src: grp.map((_, k) => 'w:bg-t-1-' + (k + 1)), fmt: grp.length === 3 ? 't3f2' : 'f2', R: 2, final: true });
+    }
+    out.forEach((m) => { m.name = roundName('bg', 'top', m.rnd - 1, m.R); m.slot = slotOf('bg', 'top', m.rnd - 1, m.R); });
+    return out;
+  }
+  /* 下位トーナメント（3チーム戦）：回ごとの試合の大きさ。3で割って2余れば2チーム戦、1余れば成績が一番よいチームがシード */
+  function lowShape(n) {
+    const rounds = [];
+    while (n > 1) {
+      const m3 = Math.floor(n / 3), rem = n % 3, units = [];
+      for (let i = 0; i < m3; i++) units.push(3);
+      if (rem === 2) units.push(2);
+      if (rem === 1) units.unshift(1); // シード（いちばん上）
+      rounds.push(units);
+      n = units.length;
+    }
+    return rounds;
+  }
+  /* 回に出るチーム（全体順位の順）を、シード・各試合に分ける。シードは1番、残りは蛇行で配る */
+  function lowFill(ids, units) {
+    const res = units.map(() => []);
+    let rest = ids.slice();
+    const bye = units.indexOf(1);
+    if (bye >= 0) { res[bye].push(rest.shift()); }
+    const slots = units.map((u, i) => (u === 1 ? null : i)).filter((x) => x !== null);
+    let k = 0, dir = 1, pos = 0;
+    while (rest.length) {
+      const i = slots[pos];
+      if (res[i].length < units[i]) { res[i].push(rest.shift()); k++; }
+      pos += dir;
+      if (pos >= slots.length) { dir = -1; pos = slots.length - 1; } else if (pos < 0) { dir = 1; pos = 0; }
+      if (k > 1000) break;
+    }
+    return res;
+  }
+  function buildLow(div, ids) {
+    const shape = lowShape(ids.length), out = [], R = shape.length;
+    shape.forEach((units, i) => {
+      const fill = i === 0 ? lowFill(ids, units) : null;
+      units.forEach((u, k) => {
+        const id = div + '-l-' + (i + 1) + '-' + (k + 1);
+        const fmt = u === 1 ? 'bye' : u === 3 ? (div === 'ex' ? 't3k2' : 't3f2') : (div === 'ex' ? 'k2' : 'f2');
+        out.push({ id, div, st: 'low', rnd: i + 1, k: k + 1, size: u, teams: fill ? fill[k] : [], src: i === 0 ? ['seed'] : ['round:' + i], fmt, R, name: roundName(div, 'low', i, R), slot: slotOf(div, 'low', i, R), bye: u === 1 });
+      });
+    });
+    return out;
+  }
+  /* 勝ち上がり：試合の勝者（決まっていなければ null） */
+  function winnerOf(m, rankOf) {
+    if (!m) return null;
+    if (m.bye || m.fmt === 'bye') return m.teams && m.teams.length === 1 ? m.teams[0] : null;
+    if (m.teams && m.teams.length === 1 && !m.res) return m.teams[0]; // 相手がいない（シードの空き）
+    const oc = outcome(m, rankOf);
+    return oc.done && oc.order ? oc.order[0] : null;
+  }
+  /* 本戦・下位のこれからの試合に入るチームを決める。変わる試合だけ { id: teams } で返す（結果が入った試合は変えない） */
+  function advance(all, rankOf) {
+    const byId = {}; all.forEach((m) => { byId[m.id] = m; });
+    const ch = {};
+    const cur = (m) => (ch[m.id] || m.teams || []);
+    all.filter((m) => m.st === 'top' && m.rnd > 1).sort((a, b) => a.rnd - b.rnd).forEach((m) => {
+      if (m.res) return;
+      const t = m.src.map((s) => { const x = byId[s.slice(2)]; return x ? winnerOf(Object.assign({}, x, { teams: cur(x) }), rankOf) : null; });
+      if (t.every(Boolean)) { if (JSON.stringify(t) !== JSON.stringify(m.teams || [])) ch[m.id] = t; }
+      else if ((m.teams || []).length) ch[m.id] = []; // 前の試合の結果が消えた・決まらなくなった → 次の試合を空に戻す
+    });
+    ['ex', 'bg'].forEach((div) => {
+      const low = all.filter((m) => m.div === div && m.st === 'low');
+      const R = low.length ? low[0].R : 0;
+      for (let i = 2; i <= R; i++) {
+        const prev = low.filter((m) => m.rnd === i - 1), here = low.filter((m) => m.rnd === i).sort((a, b) => a.k - b.k);
+        const ws = prev.map((m) => winnerOf(Object.assign({}, m, { teams: cur(m) }), rankOf));
+        if (here.some((m) => m.res)) continue;
+        if (!ws.every(Boolean)) { here.forEach((m) => { if ((m.teams || []).length) ch[m.id] = []; }); continue; }
+        const ids = ws.slice().sort((a, b) => (rankOf(a) || 9999) - (rankOf(b) || 9999));
+        const fill = lowFill(ids, here.map((m) => m.size));
+        here.forEach((m, k) => { if (JSON.stringify(fill[k]) !== JSON.stringify(m.teams || [])) ch[m.id] = fill[k]; });
+      }
+    });
+    return ch;
+  }
+
+  /* 結果が入っているのに、前の試合の勝者と対戦が合わない試合（前の試合を直したとき）。自動では直さず、本部に知らせる */
+  function conflicts(all, rankOf) {
+    const byId = {}; all.forEach((m) => { byId[m.id] = m; });
+    const out = [];
+    all.filter((m) => m.st === 'top' && m.rnd > 1 && m.res).forEach((m) => {
+      const t = m.src.map((s) => winnerOf(byId[s.slice(2)], rankOf));
+      if (JSON.stringify(t) !== JSON.stringify(m.teams || [])) out.push(m.id);
+    });
+    ['ex', 'bg'].forEach((div) => {
+      const low = all.filter((m) => m.div === div && m.st === 'low'), R = low.length ? low[0].R : 0;
+      for (let i = 2; i <= R; i++) {
+        const prev = low.filter((m) => m.rnd === i - 1), here = low.filter((m) => m.rnd === i).sort((a, b) => a.k - b.k);
+        if (!here.some((m) => m.res)) continue;
+        const ws = prev.map((m) => winnerOf(m, rankOf));
+        if (!ws.every(Boolean)) { here.filter((m) => m.res).forEach((m) => out.push(m.id)); continue; }
+        const fill = lowFill(ws.slice().sort((a, b) => (rankOf(a) || 9999) - (rankOf(b) || 9999)), here.map((m) => m.size));
+        here.forEach((m, k) => { if (m.res && JSON.stringify(fill[k]) !== JSON.stringify(m.teams || [])) out.push(m.id); });
+      }
+    });
+    return out;
+  }
+
+  /* ---- 時刻 ----
+     枠ごとに「どの枠のあと・何分あけて・何分間」。実際に始めた・終えた時刻があればそれを使う。固定した枠はその時刻。
+     分（0時からの分）で計算する */
+  const SLOT = {
+    recv: { at: 555, dur: 30, label: '受付' },
+    open: { at: 590, dur: 25, label: '開会式' },
+    ex: {
+      p1: { after: 'open', gap: 0, dur: 25, label: '予選 第1試合' }, p2: { after: 'p1', gap: 5, dur: 25, label: '予選 第2試合' }, p3: { after: 'p2', gap: 5, dur: 25, label: '予選 第3試合' },
+      p4: { after: 'p3', gap: 5, dur: 25, label: '予選 第4試合' }, p5: { after: 'p4', gap: 5, dur: 25, label: '予選 第5試合' },
+      lunch: { after: 'p5', gap: 0, dur: 30, label: '昼休憩・本戦の組み合わせ発表' },
+      r1: { after: 'lunch', gap: 0, dur: 40, label: '本戦 1回戦／下位 1回戦' }, r2: { after: 'r1', gap: 5, dur: 40, label: '本戦 2回戦／下位 2回戦' },
+      qf: { after: 'r2', gap: 5, dur: 35, label: '本戦 準々決勝' }, lsf: { after: 'r2', gap: 5, dur: 40, label: '下位 準決勝' },
+      sf: { after: 'qf', gap: 5, dur: 50, label: '本戦 準決勝' }, lfin: { after: 'lsf', gap: 5, dur: 40, label: '下位 決勝' },
+      fin: { after: 'sf', gap: 5, dur: 70, label: '本戦 決勝（時間制限なし）' }, award: { after: 'fin', gap: 5, dur: 20, label: '表彰式・閉会式' }
+    },
+    bg: {
+      lec: { after: 'open', gap: 0, dur: 30, label: 'ルールとマナーのレクチャー' },
+      p1: { after: 'lec', gap: 0, dur: 25, label: '予選 第1回' }, p2: { after: 'p1', gap: 5, dur: 25, label: '予選 第2回' }, p3: { after: 'p2', gap: 5, dur: 25, label: '予選 第3回' },
+      p4: { after: 'p3', gap: 5, dur: 25, label: '予選 第4回' }, p5: { after: 'p4', gap: 5, dur: 25, label: '予選 第5回' },
+      lunch: { after: 'p5', gap: 0, dur: 35, label: '昼休憩・本戦の組み合わせ発表' },
+      r1: { after: 'lunch', gap: 0, dur: 30, label: '本戦 準決勝／下位 1回戦' }, r2: { after: 'r1', gap: 5, dur: 30, label: '本戦 決勝／下位 準決勝' },
+      r3: { after: 'r2', gap: 5, dur: 30, label: '下位 決勝' }
+    }
+  };
+  /* sch：{ gap:{'ex.p2':分}, dur:{'ex.p2':分}, fix:{'ex.p2':分}, act:{'ex.p2':{s:ミリ秒, e:ミリ秒}} }。dayStart：大会当日0時（日本時間）のミリ秒 */
+  function times(div, sch, dayStart) {
+    sch = sch || {};
+    const defs = SLOT[div], out = {}, keys = Object.keys(defs);
+    const toMin = (ms) => (ms - dayStart) / 60000;
+    const get = (k) => {
+      if (out[k]) return out[k];
+      const d = defs[k] || SLOT[k], full = (defs[k] ? div + '.' : '') + k;
+      const act = (sch.act || {})[full] || {};
+      const dur = (sch.dur || {})[full] != null ? sch.dur[full] : d.dur;
+      let start;
+      if (act.s) start = toMin(act.s);
+      else if ((sch.fix || {})[full] != null) start = sch.fix[full];
+      else if (d.at != null) start = d.at;
+      else { const p = get(d.after); start = p.end + ((sch.gap || {})[full] != null ? sch.gap[full] : d.gap); }
+      const end = act.e ? toMin(act.e) : start + dur;
+      out[k] = { key: k, full, label: d.label, start, end, dur, started: !!act.s, ended: !!act.e, fixed: (sch.fix || {})[full] != null };
+      return out[k];
+    };
+    ['recv', 'open'].concat(keys).forEach(get);
+    return keys.map((k) => out[k]);
+  }
+  function hm(min) { min = Math.round(min); return Math.floor(min / 60) + ':' + String(((min % 60) + 60) % 60).padStart(2, '0'); }
+
+  return { DIVN, FMT, GL, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, times, hm, roundName };
+})();
+if (typeof module !== 'undefined') module.exports = ENG;
+
+/* ===== 大会当日：参加者の画面と運営画面で使う共通の部品 ===== */
+const DROOT = ROOT; // t3/live か t3/test
+const DAY_LIVE = Date.parse('2027-03-27T00:00:00+09:00'); // 大会当日の0時（日本時間）
+const SHORT = { ex: 'エキスパート', bg: 'ビギナー' };
+const T = { teams: [], byId: {} };
+function setTeams(rows) { T.teams = rows || []; T.byId = {}; T.teams.forEach((t) => { T.byId[t.id] = t; }); }
+const tn = (id) => (id === 'staff' ? '本部' : T.byId[id] ? T.byId[id].name : id ? '（不明のチーム）' : '未定');
+/* 大会の日の0時。練習（box=test）は運営が決めた日（day）。なければ今日 */
+function dayStartOf(conf) { if (conf && conf.day) return conf.day; if (BOX === 'live') return DAY_LIVE; const t = jst(Date.now()); return Date.parse(t.y + '-' + String(t.mo).padStart(2, '0') + '-' + String(t.d).padStart(2, '0') + 'T00:00:00+09:00'); }
+function slotsOf(div, conf) { return ENG.times(div, (conf && conf.sch) || {}, dayStartOf(conf)); }
+function slotOfKey(div, key, conf) { return slotsOf(div, conf).find((s) => s.key === key) || null; }
+const msOf = (conf, min) => dayStartOf(conf) + min * 60000;
+/* 試合の呼び名：「予選 第3試合」「準々決勝」「下位 1回戦」 */
+function mName(m) {
+  if (m.st === 'pre') return '予選 ' + (m.div === 'ex' ? '第' + m.rnd + '試合' : '第' + m.rnd + '回');
+  return m.name || '';
+}
+function mWhen(m, conf) { const s = slotOfKey(m.div, m.slot, conf); return s ? ENG.hm(s.start) + '〜' + ENG.hm(s.end) : ''; }
+/* 結果の短い文：「2-0（100-63）」 */
+function scoreText(m) {
+  const oc = ENG.outcome(m);
+  if (m.none) return '試合なし';
+  if (!oc.ok) return '';
+  return oc.wins.join('-') + '（' + oc.pts.join('-') + '点）';
+}
+/* 保存の形：Firestore は「配列の直下の配列」を保存できないので、セットは { p:[得点…], d:[失格…] } の並びで保存する。
+   画面と計算では s:[[得点…]…]・dq:[[…]…] の形で扱い、読み書きのところで変える */
+function encRes(r) {
+  if (!r) return r;
+  const o = Object.assign({}, r);
+  o.s = (r.s || []).map((x, i) => { const d = (r.dq || [])[i]; return d && d.length ? { p: x, d } : { p: x }; });
+  delete o.dq;
+  return o;
+}
+function decRes(r) {
+  if (!r || !Array.isArray(r.s) || !r.s.length || Array.isArray(r.s[0])) return r;
+  const o = Object.assign({}, r);
+  o.s = r.s.map((x) => (x && Array.isArray(x.p) ? x.p : []));
+  const dq = r.s.map((x) => (x && Array.isArray(x.d) ? x.d : []));
+  delete o.dq; if (dq.some((d) => d.length)) o.dq = dq;
+  return o;
+}
+function decM(m) { if (m && m.res) m.res = decRes(m.res); return m; }
+function resEqual(a, b) {
+  if (!a || !b) return false;
+  const pick = (r) => JSON.stringify([r.s, r.dq || [], !!r.p, !!r.end]);
+  return pick(a) === pick(b);
+}
+/* 時間の状況：いまの枠と次の枠 */
+function nowSlots(div, conf, now) {
+  const L = slotsOf(div, conf).filter((s) => s.key !== 'lunch' || true), d0 = dayStartOf(conf), m = (now - d0) / 60000;
+  const cur = L.find((s) => m >= s.start && m < s.end && !s.ended) || null;
+  const next = L.find((s) => s.start > m && !s.started) || null;
+  return { cur, next, m };
+}
+function leftText(min) { min = Math.ceil(min); if (min <= 0) return 'まもなく'; if (min < 60) return 'あと' + min + '分'; return 'あと' + Math.floor(min / 60) + '時間' + (min % 60 ? (min % 60) + '分' : ''); }
+
+/* ===== 得点を入れる表（参加者と運営で同じ） =====
+   1セット1行、列の見出しがチーム名。失格はセットごとにチェック。本戦はセットを足せる・時間切れで途中を選べる */
+function gridHTML(m, res, staff) {
+  const f = ENG.FMT[m.fmt] || ENG.FMT.pre, n = m.teams.length;
+  const sets = res && res.s ? res.s.length : (m.fmt === 'pre' || m.fmt === 'f2' || m.fmt === 't3f2' ? 2 : f.first);
+  const rows = [];
+  for (let i = 0; i < Math.max(sets, 1); i++) rows.push(setRow(m, i, res));
+  return `<div class="grid" data-n="${n}"><div class="gh"><span>セット</span>${m.teams.map((t) => `<span>${esc(tn(t))}</span>`).join('')}</div><div class="gb">${rows.join('')}</div></div>
+    ${m.fmt !== 'pre' ? `<div class="row"><button type="button" class="btn sub" data-add>セットを1つ足す</button><button type="button" class="btn sub" data-del>最後のセットを消す</button></div>` : ''}
+    ${f.first ? `<label class="ck"><input type="checkbox" data-partial ${res && res.p ? 'checked' : ''}> 時間切れ：最後のセットは途中で終わった</label><label class="ck"><input type="checkbox" data-end ${res && res.end ? 'checked' : ''}> 時間切れ：セットとセットの間で終わった</label>` : ''}
+    ${m.fmt === 'pre' ? '<p class="note">時間切れで2セット目に入れなかったときは、2セット目を0と0にします。</p>' : ''}
+    ${staff ? '' : '<p class="note">失格（3回続けてミスなど）があったセットは「失格」を押してください。</p>'}`;
+}
+function setRow(m, i, res) {
+  const s = res && res.s && res.s[i], dq = (res && res.dq && res.dq[i]) || [];
+  return `<div class="gr" data-i="${i}"><span class="gi">${i + 1}</span>${m.teams.map((t, k) => `<span class="gc"><input inputmode="numeric" pattern="[0-9]*" maxlength="2" aria-label="${i + 1}セット目 ${esc(tn(t))} の得点" value="${s ? s[k] : ''}" data-k="${k}"><label class="dq"><input type="checkbox" data-dq="${k}" ${dq.includes(k) ? 'checked' : ''}>失格</label></span>`).join('')}</div>`;
+}
+function wireGrid(box, m) {
+  const gb = box.querySelector('.gb');
+  const add = box.querySelector('[data-add]'), del = box.querySelector('[data-del]');
+  if (add) add.onclick = () => { const i = gb.children.length; if (i >= 8) return; gb.insertAdjacentHTML('beforeend', setRow(m, i, null)); };
+  if (del) del.onclick = () => { if (gb.children.length > 1) gb.lastElementChild.remove(); };
+}
+/* 表から結果を読む。誤りがあれば { err } */
+function readGrid(box, m) {
+  const n = m.teams.length, s = [], dq = [];
+  let err = '';
+  box.querySelectorAll('.gr').forEach((row, i) => {
+    const v = [...row.querySelectorAll('input[data-k]')].map((x) => x.value.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
+    if (v.every((x) => x === '') && i > 0 && m.fmt !== 'pre') return; // 空の行（足しただけ）は飛ばす
+    if (v.some((x) => !/^\d{1,2}$/.test(x) || Number(x) > 50)) { err = err || (i + 1) + 'セット目の得点を、0〜50の数で入れてください'; return; }
+    const d = [...row.querySelectorAll('input[data-dq]')].filter((x) => x.checked).map((x) => Number(x.dataset.dq));
+    s.push(v.map(Number)); dq.push(d);
+  });
+  if (err) return { err };
+  if (!s.length) return { err: '得点を入れてください' };
+  if (m.fmt === 'pre' && s.length !== 2) return { err: '予選は2セットぶん入れてください' };
+  const r = { s };
+  if (dq.some((d) => d.length)) r.dq = dq;
+  const pc = box.querySelector('[data-partial]'), ec = box.querySelector('[data-end]');
+  if (pc && pc.checked) r.p = true;
+  if (ec && ec.checked) r.end = true;
+  if (r.p && r.end) return { err: '時間切れの終わり方は、どちらか1つを選んでください' };
+  for (let i = 0; i < s.length; i++) if (ENG.setWin(s[i], dq[i]) === 'bad') return { err: (i + 1) + 'セット目：50点のチームが2つあります（または全チーム失格）' };
+  const f = ENG.FMT[m.fmt];
+  if (f && f.first) {
+    const w = m.teams.map(() => 0);
+    for (let i = 0; i < s.length; i++) {
+      if (w.some((x) => x >= f.first)) return { err: (i) + 'セット目で勝ちが決まっています。' + (i + 1) + 'セット目からあとを消してください' };
+      const x = ENG.setWin(s[i], dq[i]); if (x !== null && !(r.p && i === s.length - 1)) w[x]++;
+    }
+  }
+  if ((m.fmt === 'f2' || m.fmt === 't3f2') && s.length > 2) return { err: 'この試合は2セットです。3セット目からあとを消してください' };
+  if ((m.fmt === 'f2' || m.fmt === 't3f2') && s.length < 2 && !r.end) return { err: '2セットぶん入れてください（時間切れで2セット目に入れなかったときは0と0）' };
+  const oc = ENG.outcome(Object.assign({}, m, { res: r }), () => 0);
+  if (f && f.first && !oc.done) return { err: f.first + 'セットを取ったチームがまだありません。セットを足すか、時間切れを選んでください' };
+  if (m.fmt === 'pre' && s.some((x) => x.length !== n)) return { err: '得点の数が合いません' };
+  return { res: r, oc };
+}
+/* 確認の文：チームごとに「勝ちセット数 2　合計得点 100点」 */
+function confirmHTML(m, r, rankOf) {
+  const oc = ENG.outcome(Object.assign({}, m, { res: r }), rankOf);
+  const win = oc.order ? oc.order[0] : null;
+  return `<table class="cf"><tbody>${m.teams.map((t, k) => `<tr class="${t === win ? 'w' : ''}"><th>${esc(tn(t))}${t === win ? ' <b class="wl">勝ち</b>' : ''}</th><td>勝ちセット数 <b>${oc.wins[k]}</b></td><td>合計得点 <b>${oc.pts[k]}</b>点</td></tr>`).join('')}</tbody></table>
+    ${!win && m.fmt === 'pre' ? '<p class="note">この試合は引き分けです。</p>' : ''}${oc.tie ? '<p class="warn">勝ち負けが決まっていません（モルックアウトで決めます）。本部に伝えてください。</p>' : ''}`;
+}
+function fmtTime(ms) { const t = jst(ms); return t.h + ':' + String(t.mi).padStart(2, '0'); }
+
+/* ===== 大会当日：参加者の画面 =====
+   読むもの：dconf/main（段階・お知らせ・時刻）、dconf/teams、dconf/ties、dconf/final、自分の組の試合、自分の部門のトーナメント。
+   ほかの組と全部の試合は、運営画面が作るまとめ（dconf/board_ex・board_bg）を開いたときに1回読む。
+   結果の送信は「送る前に端末へ保存 → サーバーの返事で届いたと分かったら消す」。返事が10秒来なければ「まだ届いていません」 */
+const D = { B: null, conf: undefined, teams: null, ties: {}, final: null, me: '', grp: [], brk: {}, board: {}, tab: 'me', lastAt: 0, err: false, subs: {}, sending: {}, modal: null, view: { grp: '', div: '' } };
+const QK = 't3d_q_' + BOX, MK = 't3d_me_' + BOX;
+const PK = (t) => 't3d_pin_' + BOX + '_' + t;
+const SEND_MS = 10000;
+const within = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj({ code: 'timeout' }), ms))]);
+const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+/* PINはこの端末に2日だけ覚える（「PINを消す」でいつでも消せる） */
+function getPin(t) { const x = lsGet(PK(t)); return x && x.at > Date.now() - 2 * 86400e3 ? x.pin : ''; }
+function setPin(t, pin) { lsSet(PK(t), pin ? { pin, at: Date.now() } : null); }
+function qAll() { return lsGet(QK) || {}; }
+function qPut(mid, e) { const q = qAll(); q[mid] = e; return lsSet(QK, q); }
+function qDel(mid, n) { const q = qAll(); if (q[mid] && (!n || q[mid].n === n)) { delete q[mid]; lsSet(QK, q); } }
+
+/* ===== 読み込み ===== */
+async function boot() {
+  initTheme();
+  if (BOX === 'test') $('prevBar').hidden = false;
+  initVersion(() => !D.modal && !Object.keys(D.sending).length);
+  syncClock();
+  D.me = lsGet(MK) || '';
+  try { D.B = await within(backend(), 20000); } catch (e) { $('boot').innerHTML = '<p class="bad">読み込めませんでした。電波を確かめて、もう一度開いてください。</p><button type="button" class="btn main" onclick="location.reload()">もう一度読み込む</button>'; return; }
+  D.subs.conf = D.B.subDoc(ROOT + '/dconf/main', (c) => { D.conf = c; touch(); onConf(); }, onErr);
+  window.addEventListener('online', () => { net(); flushQ(); });
+  window.addEventListener('offline', net);
+  setInterval(() => { flushQ(); renderClock(); renderFresh(); }, 20000);
+  setTimeout(() => { if (D.conf === undefined) $('boot').innerHTML = '<p class="note">時間がかかっています。電波の弱い所では、少し待ってください。</p><button type="button" class="btn sub" onclick="location.reload()">もう一度読み込む</button>'; }, 12000);
+}
+function touch() { D.lastAt = Date.now(); D.err = false; renderFresh(); net(); }
+function onErr(e) { D.err = true; renderFresh(); net(); if (e && e.code === 'permission-denied' && D.conf && D.conf.phase === 'wait') return; }
+function net() {
+  const off = !navigator.onLine;
+  $('net').textContent = off ? '電波なし' : D.err ? '更新が止まっています' : '';
+  $('net').className = 'net' + (off || D.err ? ' bad' : '');
+}
+function renderFresh() {
+  const el = $('fresh'); if (!el || !D.lastAt) return;
+  const old = Date.now() - D.lastAt > 120000 && (D.err || !navigator.onLine);
+  el.textContent = fmtTime(D.lastAt) + '時点の内容' + (old ? '（更新が止まっています。電波の良い所で開き直してください）' : '');
+  el.className = 'fresh' + (old ? ' bad' : '');
+}
+function onConf() {
+  $('boot').hidden = true;
+  const c = D.conf;
+  if (!c || !c.phase || c.phase === 'wait') { showWait(); return; }
+  $('waitBox').hidden = true;
+  if (!D.subs.teams) {
+    D.subs.teams = D.B.subDoc(ROOT + '/dconf/teams', (x) => { setTeams((x && x.rows) || []); D.teams = T.teams; touch(); resubMine(); render(); }, onErr);
+    D.subs.ties = D.B.subDoc(ROOT + '/dconf/ties', (x) => { D.ties = x || {}; touch(); render(); }, onErr);
+    D.subs.fin = D.B.subDoc(ROOT + '/dconf/final', (x) => { D.final = x; render(); }, onErr);
+  }
+  resubMine();
+  renderNotice(); renderClock(); render();
+  flushQ();
+}
+function showWait() {
+  $('appBox').hidden = true; $('pickBox').hidden = true;
+  const w = $('waitBox'); w.hidden = false;
+  w.innerHTML = `<div class="state"><p class="big">公開待ち</p><p>このページは、大会の前日ごろに<wbr>公開します。<wbr>いまは準備中で、<wbr>エラーでは<wbr>ありません。</p><p class="note">大会は2027年3月27日（土）、北島町の北公園です。お知らせはオープンチャットで行います。</p></div>`;
+  renderNotice(); renderClock();
+}
+/* 自分の組・自分の部門のトーナメントだけを受け取る */
+function resubMine() {
+  const me = T.byId[D.me];
+  const want = {};
+  if (me && me.grp) want.grp = me.div + '-' + me.grp;
+  if (me && D.conf && D.conf[me.div] && ['main', 'done'].includes(D.conf[me.div].stage)) { want.top = me.div + '-top'; want.low = me.div + '-low'; }
+  ['grp', 'top', 'low'].forEach((k) => {
+    const cur = D.subs['m_' + k];
+    if (cur && cur.key === want[k]) return;
+    if (cur) cur.off();
+    delete D.subs['m_' + k];
+    if (!want[k]) { if (k === 'grp') D.grp = []; else delete D.brk[k]; return; }
+    const off = D.B.subWhere(ROOT + '/dm', k === 'grp' ? 'gk' : 'br', want[k], (rows, meta) => { rows.forEach(decM); if (k === 'grp') D.grp = rows; else D.brk[k] = rows; if (meta && meta.cache) { D.err = true; renderFresh(); net(); } else touch(); render(); }, onErr);
+    D.subs['m_' + k] = { key: want[k], off };
+  });
+}
+
+/* ===== 本部より（流れる帯）と時間 ===== */
+function renderNotice() {
+  const n = D.conf && D.conf.notice, me = T.byId[D.me];
+  const show = n && n.t && (!n.div || n.div === 'all' || !me || me.div === n.div);
+  $('notice').hidden = !show;
+  if (show) { $('noticeT').textContent = n.t + (n.at ? '（' + fmtTime(n.at) + '）' : ''); }
+}
+function renderClock() {
+  const el = $('clock'); if (!D.conf || !D.conf.phase || D.conf.phase === 'wait') { el.hidden = true; return; }
+  const me = T.byId[D.me], divs = me ? [me.div] : ['ex', 'bg'], now = serverNow();
+  const out = divs.map((d) => {
+    const { cur, next, m } = nowSlots(d, D.conf, now);
+    if (!cur && !next) return '';
+    const head = divs.length > 1 ? `<b class="dv ${d}">${SHORT[d]}</b> ` : '';
+    let s = '';
+    if (cur) s += `<p class="cnow">${head}いま：${esc(cur.label)}　${ENG.hm(cur.start)}〜${ENG.hm(cur.end)}<span class="left">${cur.key === 'lunch' ? '' : '終了まで'}${leftText(cur.end - m)}</span></p>`;
+    if (next) s += `<p class="cnext">${cur ? '' : head}次：${esc(next.label)}　${ENG.hm(next.start)}から（${leftText(next.start - m)}）</p>`;
+    return s;
+  }).join('');
+  el.hidden = !out; el.innerHTML = out + (D.conf.timeAt && Date.now() - D.conf.timeAt < 30 * 60000 ? `<p class="tchg">時間が変わりました（${fmtTime(D.conf.timeAt)}）</p>` : '');
+}
+
+/* ===== 画面 ===== */
+function render() {
+  if (!D.conf || D.conf.phase === 'wait' || !D.teams) return;
+  renderNotice(); renderClock();
+  if (!T.byId[D.me]) { renderPick(); return; }
+  $('pickBox').hidden = true; $('appBox').hidden = false;
+  const me = T.byId[D.me];
+  $('meBar').innerHTML = `<p class="myteam"><span class="tag ${me.div}">${SHORT[me.div]}</span> <b>${esc(me.name)}</b>${me.grp ? ` <span class="g">${me.grp}組</span>` : ''}</p><p class="mylinks"><button type="button" class="lnk" id="chgTeam">チームを変える</button>${getPin(me.id) ? '<button type="button" class="lnk" id="clrPin">このスマホからPINを消す</button>' : ''}</p>`;
+  $('chgTeam').onclick = () => { D.me = ''; lsSet(MK, null); resubMine(); render(); };
+  if ($('clrPin')) $('clrPin').onclick = () => { setPin(me.id, ''); toast('このスマホからPINを消しました'); render(); };
+  document.querySelectorAll('.dtabs [data-tab]').forEach((b) => { b.setAttribute('aria-selected', b.dataset.tab === D.tab ? 'true' : 'false'); b.onclick = () => { D.tab = b.dataset.tab; if (D.tab === 'all' || (D.tab === 'grp' && D.view.grp && D.view.grp !== me.grp)) loadBoard(D.view.div || me.div); render(); window.scrollTo({ top: $('meBar').offsetTop - 8 }); }; });
+  document.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== D.tab; });
+  if (D.tab === 'me') renderMe(); else if (D.tab === 'grp') renderGrp(); else if (D.tab === 'all') renderAll(); else renderBrk();
+}
+function renderPick() {
+  $('appBox').hidden = true;
+  const el = $('pickBox'); el.hidden = false;
+  const q = (el.querySelector('#pq') || {}).value || '';
+  const list = (div) => T.teams.filter((t) => t.div === div && !t.out && (!q || t.name.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (a.grp || '').localeCompare(b.grp || '') || a.name.localeCompare(b.name, 'ja'));
+  if (!el.querySelector('#pq')) {
+    el.innerHTML = `<h2 class="bar">あなたのチームを選んでください</h2><p class="note">選ぶと、自分の試合・コート・時刻が大きく出ます。見るだけならPINはいりません。</p><label class="fl">チーム名でさがす<input id="pq" autocomplete="off"></label><div id="pl"></div>`;
+    $('pq').oninput = () => renderPick();
+  }
+  $('pl').innerHTML = ['ex', 'bg'].map((d) => { const L = list(d); return L.length ? `<h3 class="dvh ${d}">${SHORT[d]}の部</h3><ul class="pick-l">${L.map((t) => `<li><button type="button" class="pk" data-id="${esc(t.id)}"><b>${esc(t.name)}</b>${t.grp ? `<small>${t.grp}組</small>` : ''}</button></li>`).join('')}</ul>` : ''; }).join('') || '<p class="note">見つかりません。チーム名を確かめてください。</p>';
+  $('pl').querySelectorAll('.pk').forEach((b) => { b.onclick = () => { D.me = b.dataset.id; lsSet(MK, D.me); D.tab = 'me'; resubMine(); render(); window.scrollTo({ top: 0 }); }; });
+}
+/* 自分のチームの試合（予選＋本戦・下位） */
+function myMatches() {
+  const me = T.byId[D.me]; if (!me) return [];
+  const all = D.grp.concat(D.brk.top || [], D.brk.low || []).filter((m) => (m.teams || []).includes(me.id));
+  const st = (m) => { const s = slotOfKey(m.div, m.slot, D.conf); return s ? s.start : 9999; };
+  return all.sort((a, b) => st(a) - st(b) || a.id.localeCompare(b.id));
+}
+const rankOfAll = (id) => (T.byId[id] || {}).orank || 9999;
+function canInput(m) {
+  return D.conf.phase === 'live' && !m.res && !m.none && !m.lock && (m.teams || []).length >= 2 && (m.teams || []).includes(D.me);
+}
+function lockText(m) {
+  if (m.lockWhy === 'ref') return '決勝は審判が結果を入れます';
+  if (m.lockWhy === 'tie') return '本部で同点の決着（モルックアウト）待ちです。決まると入力できます';
+  if (m.lock) return '本部の確認待ちです（いまは入力できません）';
+  return '';
+}
+function matchCard(m, big) {
+  if (m.bye) return `<article class="mc fin"><p class="mh"><span class="mn">${esc(mName(m))}</span></p><p class="vs">シード（この回は試合がなく、次の回へ進みます）</p></article>`;
+  const me = D.me, q = qAll()[m.id], opp = m.teams.filter((t) => t !== me), s = slotOfKey(m.div, m.slot, D.conf);
+  const oc = ENG.outcome(m, rankOfAll), k = m.teams.indexOf(me);
+  let res = '';
+  if (m.none) res = `<p class="rs none">試合なし（欠場）</p>`;
+  else if (m.res && oc.ok) {
+    const mark = oc.order ? (oc.order[0] === me ? '<b class="mk win">○ 勝ち</b>' : '<b class="mk lose">× 負け</b>') : oc.done ? '<b class="mk draw">△ 引き分け</b>' : '';
+    const setTxt = (i) => m.res.s.map((x, j) => x[i] + ((m.res.dq && (m.res.dq[j] || []).includes(i)) ? '<small>失格</small>' : '') + (m.res.p && j === m.res.s.length - 1 ? '<small>途中</small>' : '')).join('<i>・</i>');
+    res = `<div class="rs">${mark}<ul class="sc2">${m.teams.map((t, i) => `<li class="${t === me ? 'me' : ''}"><b class="tnm">${esc(tn(t))}</b><span>セットの得点 ${setTxt(i)}</span><span>勝ちセット <b>${oc.wins[i]}</b>　合計 <b>${oc.pts[i]}</b>点</span></li>`).join('')}</ul>
+      <p class="by">${m.res.by === me ? '自分のチーム' : esc(tn(m.res.by))}が入れました${m.rat ? '（' + fmtTime(m.rat) + '）' : ''}${m.res.by !== me && m.res.by ? '。違っていたら本部へ' : ''}</p></div>`;
+  }
+  const qn = q ? `<div class="qbox"><p><b>まだ届いていません。</b>この端末に保存しています。電波が戻ると自動で送ります。</p><button type="button" class="btn main" data-flush>今すぐ送る</button></div>` : '';
+  const sending = D.sending[m.id] ? `<p class="sendingL">送信中…</p>` : '';
+  const btn = !q && !D.sending[m.id] && canInput(m) ? `<button type="button" class="btn main ${big ? 'wide' : ''}" data-in="${esc(m.id)}">結果を入力する</button>` : '';
+  const lk = !m.res && !m.none ? lockText(m) : '';
+  const vs = m.teams.length ? opp.map((t) => esc(tn(t))).join('・') : '（相手は前の試合で決まります）';
+  return `<article class="mc ${big ? 'big' : ''} ${m.res || m.none ? 'fin' : ''}">
+    <p class="mh"><span class="mn">${esc(mName(m))}</span>${s ? `<span class="mt">${ENG.hm(s.start)}〜</span>` : ''}${m.court ? `<span class="ct">コート <b>${m.court}</b></span>` : ''}</p>
+    <p class="vs">相手：<b>${vs}</b></p>
+    ${big && s && !m.res && !m.none ? `<p class="soon">${startText(s)}</p>` : ''}
+    ${res}${lk ? `<p class="lk">${lk}</p>` : ''}${sending}${qn}${btn}</article>`;
+}
+function startText(s) {
+  const m = (serverNow() - dayStartOf(D.conf)) / 60000;
+  if (m < s.start) return `<span class="till">開始まで${leftText(s.start - m).replace('あと', 'あと ')}</span>`;
+  if (m < s.end) return `<span class="on">始まっています（終了まで${leftText(s.end - m)}）</span>`;
+  return '<span class="late">終わる時刻を過ぎています。終わったら結果を入れてください</span>';
+}
+function renderMe() {
+  const el = $('paneMe'), me = T.byId[D.me], L = myMatches();
+  const next = L.find((m) => !m.res && !m.none && (m.teams || []).length >= 2) || null;
+  const qn = Object.keys(qAll()).length;
+  const div = me.div, stage = (D.conf[div] || {}).stage || 'pre';
+  let top = '';
+  if (qn) top += `<div class="qbar"><p><b>まだ届いていない結果が${qn}件あります。</b>電波が戻ると自動で送ります。</p><ul class="wl2">${Object.values(qAll()).map((e) => `<li>${esc(e.name)}${e.court ? '・コート ' + esc(e.court) : ''}：${e.res.s.map((x) => x.join('-')).join('、')}（${fmtTime(e.at)}に保存）${Date.now() - e.at > 3 * 3600e3 ? ` <button type="button" class="lnk" data-qdel="${esc(e.mid)}">${D.qdel === e.mid ? 'もう一度押すと消します' : '古いので消す'}</button>` : ''}</li>`).join('')}</ul><button type="button" class="btn main" data-flush>今すぐ送る</button></div>`;
+  if (stage === 'conf') top += `<p class="stop">本部で予選の結果を確かめています。本戦の組み合わせは、まもなく出ます。</p>`;
+  const pend = (D.conf[div] || {}).wait;
+  if (pend) top += `<p class="stop">${esc(pend)}</p>`;
+  top += miniCard(me);
+  top += finalCard(div);
+  const rest = L.filter((m) => m !== next);
+  el.innerHTML = top + (next ? `<h2 class="bar">次の試合</h2>${matchCard(next, true)}` : L.length ? '' : '<p class="note">試合はまだ決まっていません。組み合わせが出ると、ここに出ます。</p>')
+    + (rest.length ? `<h2 class="bar">${next ? 'ほかの試合' : 'すべての試合'}</h2>${rest.map((m) => matchCard(m)).join('')}` : '')
+    + (L.length && !next && stage === 'pre' ? '<p class="note">予選の試合は全部終わりました。本戦の組み合わせは、昼休憩に出ます。</p>' : '');
+  wireMe(el);
+}
+function wireMe(el) {
+  el.querySelectorAll('[data-in]').forEach((b) => { b.onclick = () => openInput(b.dataset.in); });
+  el.querySelectorAll('[data-flush]').forEach((b) => { b.onclick = () => flushQ(true); });
+  el.querySelectorAll('[data-qdel]').forEach((b) => { b.onclick = () => { if (D.qdel !== b.dataset.qdel) { D.qdel = b.dataset.qdel; render(); return; } qDel(b.dataset.qdel); D.qdel = ''; toast('消しました'); render(); }; });
+}
+/* ミニゲーム：試合が終わったチーム（負けた・全部終わった）の画面に案内 */
+function isOut(id) {
+  const all = D.grp.concat(D.brk.top || [], D.brk.low || []), stage = ((D.conf[(T.byId[id] || {}).div] || {}).stage) || 'pre';
+  if (stage === 'pre' || stage === 'conf') return false;
+  const br = all.filter((m) => m.st !== 'pre' && (m.teams || []).includes(id));
+  if (!br.length) return true;
+  return br.some((m) => { const oc = ENG.outcome(m, rankOfAll); return oc.done && oc.order && oc.order[0] !== id; });
+}
+function miniCard(me) {
+  const L = ((D.conf && D.conf.mini) || []).filter((g) => g.st === 'call' || g.st === 'run' || (g.st === 'done' && g.king && Date.now() - (g.at2 || 0) < 40 * 60000));
+  if (!L.length) return '';
+  const out = isOut(me.id);
+  return L.map((g) => {
+    if (g.st === 'done') return `<div class="mini"><p class="mh2">ミニゲーム「${esc(g.name)}」</p><p>王が決まりました：<b>${esc(g.king)}</b></p></div>`;
+    if (!out) return '';
+    return `<div class="mini"><p class="mh2">ミニゲーム「${esc(g.name)}」${g.st === 'call' ? 'の集合' : '中'}</p>${g.st === 'call' ? `<p>試合が終わった人は、<b>${esc(g.place || '本部前')}</b>に集まってください。</p>` : `<p>いま${g.step ? '<b>' + g.step + '段目</b>・' : ''}${g.left ? '残り<b>' + g.left + '人</b>' : '進行中'}</p>`}</div>`;
+  }).join('');
+}
+function finalCard(div) {
+  const f = D.final; if (!f || !f.pub || !f[div]) return '';
+  const x = f[div];
+  return `<div class="final"><p class="mh2">${SHORT[div]}の部の結果</p><ol>${(x.rank || []).map((r) => `<li><b>${r.p}位</b> ${esc(tn(r.id))}</li>`).join('')}</ol>${x.low ? `<p>下位トーナメント優勝：<b>${esc(tn(x.low))}</b></p>` : ''}${(f.kings || []).length ? `<p>ミニゲームの王：${f.kings.map((k) => esc(k.name) + ' <b>' + esc(k.king) + '</b>').join('、')}</p>` : ''}</div>`;
+}
+
+/* ===== 組 ===== */
+const RULE_LINE = {
+  ex: '順位の決め方：勝ったセットの数 → 総得点。並んだら、2チームなら直接対決、3チーム以上ならモルックアウト。各組の上位3チームと、4位のうち成績のよい2チームが本戦へ。',
+  bg: '順位の決め方：勝ったセットの数 → 総得点。並んだら、2チームなら直接対決、3チーム以上ならモルックアウト。各組の1位と、2位のうち成績のよい4チームが本戦へ。'
+};
+function grpMatchesOf(div, g) {
+  const me = T.byId[D.me];
+  if (me && me.div === div && me.grp === g) return D.grp;
+  const b = D.board[div]; return b ? b.ms.filter((m) => m.st === 'pre' && m.grp === g) : null;
+}
+function renderGrp() {
+  const me = T.byId[D.me], div = me.div, el = $('paneGrp');
+  const groups = [...new Set(T.teams.filter((t) => t.div === div && t.grp).map((t) => t.grp))].sort();
+  const g = D.view.grp && groups.includes(D.view.grp) ? D.view.grp : me.grp;
+  const ms = grpMatchesOf(div, g);
+  let html = `<div class="gsel">${groups.map((x) => `<button type="button" class="gb2 ${x === g ? 'on' : ''}" data-g="${x}">${x}組</button>`).join('')}</div>`;
+  if (!ms) { html += '<p class="note">読み込んでいます…</p>'; el.innerHTML = html; wireGrp(el, div); return; }
+  const ids = T.teams.filter((t) => t.div === div && t.grp === g).map((t) => t.id), out = {};
+  T.teams.forEach((t) => { if (t.out) out[t.id] = 1; });
+  const tb = ENG.groupTable(div, g, ids, ms, D.ties, out, (id) => (T.byId[id] || {}).no || 0);
+  html += `<h2 class="bar">${g}組の順位</h2><p class="rl">${RULE_LINE[div]}</p>
+    <table class="gt"><thead><tr><th>順位</th><th>チーム</th><th>勝ちセット</th><th>総得点</th><th>失点</th><th>試合</th></tr></thead><tbody>${tb.rows.map((r) => `<tr class="${r.id === D.me ? 'me' : ''} ${qualMark(div, r.id)}"><td>${r.out ? '－' : r.rank}${r.pend ? '<small>決着待ち</small>' : ''}</td><td>${esc(tn(r.id))}${r.out ? '<small>欠席</small>' : ''}${qualText(div, r.id)}</td><td>${r.sw}</td><td>${r.pf}</td><td>${r.pa}</td><td>${r.played}</td></tr>`).join('')}</tbody></table>
+    ${tb.pend.length ? `<p class="stop">同点のチームがあります。${tb.done ? '本部でモルックアウトをして決めます。' : '試合が全部終わってから、本部でモルックアウトをして決めます。'}</p>` : ''}
+    ${g !== me.grp && D.board[div] ? `<p class="fresh">${fmtTime(D.board[div].at || 0)}時点（<button type="button" class="lnk" data-reload>更新</button>）</p>` : ''}
+    <h2 class="bar">${g}組の試合</h2>${grpRounds(ms)}`;
+  el.innerHTML = html; wireGrp(el, div);
+}
+function qualMark(div, id) { const st = ((D.conf[div] || {}).stage) || 'pre'; if (st !== 'main' && st !== 'done') return ''; const tops = (D.conf[div] || {}).top || []; return tops.includes(id) ? 'qtop' : ''; }
+function qualText(div, id) { return qualMark(div, id) ? '<small class="qt">本戦</small>' : ''; }
+function grpRounds(ms) {
+  const by = {}; ms.forEach((m) => { (by[m.rnd] = by[m.rnd] || []).push(m); });
+  return Object.keys(by).sort((a, b) => a - b).map((r) => { const L = by[r].sort((a, b) => a.court - b.court), s = slotOfKey(L[0].div, L[0].slot, D.conf); return `<h3 class="rh">${esc(mName(L[0]))}${s ? ' <small>' + ENG.hm(s.start) + '〜</small>' : ''}</h3><ul class="ml">${L.map(lineOf).join('')}</ul>`; }).join('');
+}
+function lineOf(m) {
+  const oc = ENG.outcome(m, rankOfAll), w = oc.order ? oc.order[0] : null;
+  const nm = (t) => `<span class="${t === w ? 'w' : ''} ${t === D.me ? 'u' : ''}">${t === w ? '○' : ''}${esc(tn(t))}</span>`;
+  const teams = (m.teams || []).length ? m.teams.map(nm).join('<i>対</i>') : `<span class="muted">${srcText(m)}</span>`;
+  const sc = m.none ? '試合なし' : m.res && oc.ok ? oc.wins.join('-') + '<small>（' + oc.pts.join('-') + '）</small>' : m.lock && m.lockWhy === 'tie' ? '<small>決着待ち</small>' : '';
+  return `<li class="${(m.teams || []).includes(D.me) ? 'mine' : ''}"><span class="c">${m.court ? m.court + '<small>コート</small>' : ''}</span><span class="t">${teams}</span><span class="r">${sc}</span></li>`;
+}
+function srcText(m) {
+  if (m.st === 'low') return '前の回の勝者（決まると出ます）';
+  const all = (D.brk.top || []).concat(D.brk.low || [], ((D.board[m.div] || {}).ms) || []);
+  return (m.src || []).map((s) => { if (!s.startsWith('w:')) return ''; const x = all.find((y) => y.id === s.slice(2)); if (!x) return '勝者'; const w = ENG.winnerOf(x, rankOfAll); if (w) return tn(w); return (x.name || '') + (x.court ? ' ' + x.court + 'コート' : '') + 'の勝者'; }).join(' 対 ') || '未定';
+}
+function wireGrp(el, div) {
+  el.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { D.view.grp = b.dataset.g; if (b.dataset.g !== (T.byId[D.me] || {}).grp) loadBoard(div); render(); }; });
+  el.querySelectorAll('[data-reload]').forEach((b) => { b.onclick = () => loadBoard(div, true); });
+}
+/* 全部の試合のまとめを読む（開いたとき1回。1分以内に読んでいれば読み直さない） */
+function loadBoard(div, force) {
+  const b = D.board[div];
+  if (!force && b && Date.now() - (b.got || 0) < 60000) return;
+  D.B.get(ROOT + '/dconf/board_' + div).then((x) => { D.board[div] = Object.assign({ ms: [], at: 0 }, x || {}, { got: Date.now() }); D.board[div].ms.forEach(decM); render(); }, () => { toast('試合の一覧を読めませんでした。電波を確かめてください', true); });
+}
+
+/* ===== 試合（全部の試合を回ごとに） ===== */
+function renderAll() {
+  const me = T.byId[D.me], div = D.view.div || me.div, el = $('paneAll'), b = D.board[div];
+  let html = `<div class="gsel">${['ex', 'bg'].map((d) => `<button type="button" class="gb2 ${d === div ? 'on' : ''}" data-d="${d}">${SHORT[d]}</button>`).join('')}</div>`;
+  if (!b) { el.innerHTML = html + '<p class="note">読み込んでいます…</p>'; wireAll(el); return; }
+  const ms = b.ms.concat();
+  const slots = slotsOf(div, D.conf);
+  html += `<p class="fresh">${b.at ? fmtTime(b.at) + '時点' : ''}（<button type="button" class="lnk" data-reload>更新</button>）</p><p class="note">○が勝ち。自分のチームに下線。</p>`;
+  html += slots.map((s) => { const L = ms.filter((m) => m.slot === s.key).sort((a, b2) => (a.court || 99) - (b2.court || 99)); return L.length ? `<h3 class="rh">${esc(s.label)} <small>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</small></h3><ul class="ml">${L.map(lineOf).join('')}</ul>` : ''; }).join('') || '<p class="note">まだ試合がありません。</p>';
+  el.innerHTML = html; wireAll(el);
+}
+function wireAll(el) {
+  el.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { D.view.div = b.dataset.d; loadBoard(b.dataset.d); render(); }; });
+  el.querySelectorAll('[data-reload]').forEach((b) => { b.onclick = () => loadBoard(D.view.div || T.byId[D.me].div, true); });
+}
+
+/* ===== トーナメント ===== */
+function renderBrk() {
+  const me = T.byId[D.me], div = me.div, el = $('paneBrk'), st = ((D.conf[div] || {}).stage) || 'pre';
+  if (st === 'pre' || st === 'conf') { el.innerHTML = '<p class="note">本戦と下位トーナメントの組み合わせは、予選が終わって本部が確定すると出ます（昼休憩のあいだ）。</p>'; return; }
+  const top = D.brk.top || [], low = D.brk.low || [];
+  const inLow = low.some((m) => (m.teams || []).includes(D.me));
+  const part = (L, title) => {
+    if (!L.length) return '';
+    const rounds = [...new Set(L.map((m) => m.rnd))].sort((a, b) => a - b);
+    return `<h2 class="bar">${title}</h2>` + rounds.map((r) => { const R = L.filter((m) => m.rnd === r).sort((a, b) => a.k - b.k), s = slotOfKey(div, R[0].slot, D.conf); return `<h3 class="rh">${esc(R[0].name || '')}${s ? ' <small>' + ENG.hm(s.start) + '〜</small>' : ''}</h3><ul class="ml">${R.filter((m) => !m.bye).map(lineOf).join('')}${R.filter((m) => m.bye && m.teams.length).map((m) => `<li class="${m.teams.includes(D.me) ? 'mine' : ''}"><span class="c"></span><span class="t">${esc(tn(m.teams[0]))}</span><span class="r"><small>シード</small></span></li>`).join('')}</ul>`; }).join('');
+  };
+  const a = part(top, (div === 'ex' ? '本戦（決勝トーナメント）' : '本戦（3チーム戦）')), b = part(low, '下位トーナメント');
+  el.innerHTML = (inLow ? b + a : a + b) || '<p class="note">読み込んでいます…</p>';
+}
+
+/* ===== 結果の入力 ===== */
+function findM(id) { return D.grp.concat(D.brk.top || [], D.brk.low || []).find((m) => m.id === id); }
+function openInput(mid) {
+  const m = findM(mid); if (!m) return;
+  D.modal = { mid, token: Math.random(), step: getPin(D.me) ? 'grid' : 'pin', base: m, res: null };
+  drawModal();
+}
+function closeModal() { D.modal = null; $('ov').hidden = true; document.body.classList.remove('lock'); render(); }
+function drawModal() {
+  const M = D.modal, m = M && (findM(M.mid) || M.base); if (!M) return;
+  const ov = $('ov'), S = $('ovS'); ov.hidden = false; document.body.classList.add('lock');
+  const head = `<p class="oh">${esc(mName(m))}${m.court ? '・コート ' + m.court : ''}</p><h2 id="ovT">${m.teams.map((t) => esc(tn(t))).join(' <i>対</i> ')}</h2>`;
+  const close = `<button type="button" class="btn sub wide" data-close>${M.step === 'done' ? '大会ページに戻る' : '閉じる'}</button>`;
+  let body = '';
+  if (M.step === 'pin') {
+    body = `<p>チームのPIN（6けたの番号）を入れてください。エントリーのときに出た番号です。わからないときは本部へ。</p><label class="fl">PIN<input id="pinI" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label><p class="err" id="pinE" hidden></p><button type="button" class="btn main wide" id="pinOk">次へ</button>${close}`;
+  } else if (M.step === 'grid') {
+    if (m.res) { body = `<p class="warn">この試合には、もう結果が入っています（${esc(tn(m.res.by))}）。違っていたら本部へ。</p>${close}`; }
+    else body = `<p>各セットの得点を入れてください。50点のチームがそのセットの勝ちです。</p>${gridHTML(m, M.res, false)}<p class="err" id="gE" hidden></p><button type="button" class="btn main wide" id="gOk">確認する</button>${close}`;
+  } else if (M.step === 'confirm') {
+    body = `<p>この内容で登録します。</p>${confirmHTML(m, M.res, rankOfAll)}<div class="row"><button type="button" class="btn sub" id="back">直す</button><button type="button" class="btn main" id="send">登録する</button></div>`;
+  } else if (M.step === 'sending') {
+    body = `<div class="sendbox busy"><p><b>送信中です</b>（${esc(mName(m))}・コート ${m.court || ''}）。そのまま待ってください。</p><p class="note" id="slow" hidden>時間がかかっています。電波の良い所へ移ってください。</p></div>`;
+  } else if (M.step === 'done') {
+    body = `<div class="done"><p class="big">登録完了</p><p>本部に届きました（${fmtTime(M.at || Date.now())} 受付）。</p></div>${sheetNote()}${close}`;
+  } else if (M.step === 'queued') {
+    body = `<div class="sendbox warn"><p class="big">まだ届いていません</p><p>結果はこのスマホに保存しました。電波が戻ると自動で送ります。届いたら知らせます。</p><button type="button" class="btn main wide" data-flush>今すぐ送る</button></div>${sheetNote()}${close}`;
+  } else if (M.step === 'error') {
+    body = `<div class="sendbox bad"><p class="big">登録できませんでした</p><p>${M.msg || ''}</p></div>${close}`;
+  }
+  S.innerHTML = head + body;
+  S.querySelectorAll('[data-close]').forEach((b) => { b.onclick = closeModal; });
+  S.querySelectorAll('[data-flush]').forEach((b) => { b.onclick = () => flushQ(true); });
+  if (M.step === 'pin') { $('pinI').focus(); $('pinOk').onclick = () => { const v = $('pinI').value.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)); if (!/^\d{6}$/.test(v)) { $('pinE').hidden = false; $('pinE').textContent = '6けたの数字を入れてください'; return; } M.pin = v; M.step = 'grid'; drawModal(); }; }
+  if (M.step === 'grid' && $('gOk')) { wireGrid(S, m); $('gOk').onclick = () => { const r = readGrid(S, m); if (r.err) { $('gE').hidden = false; $('gE').textContent = r.err; return; } M.res = r.res; M.step = 'confirm'; drawModal(); }; }
+  if (M.step === 'confirm') { $('back').onclick = () => { M.step = 'grid'; drawModal(); }; $('send').onclick = () => startSend(m); }
+}
+function sheetNote() { return D.conf && D.conf.sheet !== false ? '<p class="sheetN">スコアシートを本部に出してください</p>' : ''; }
+/* 送る：端末に保存 → 送る → 返事で届いたと分かったら消す */
+async function startSend(m) {
+  const M = D.modal, token = M.token, me = D.me;
+  if (D.sending[m.id]) return;
+  const pin = M.pin || getPin(me);
+  const n = randKey(16);
+  const entry = { mid: m.id, team: me, teams: m.teams.slice(), res: M.res, n, at: Date.now(), name: mName(m), court: m.court || '' };
+  const saved = qPut(m.id, entry); M.n = n;
+  if (M.pin) setPin(me, M.pin);
+  M.step = 'sending'; drawModal();
+  const slow = setTimeout(() => { const s = $('slow'); if (D.modal && D.modal.token === token && s) s.hidden = false; }, 4000);
+  const r = await sendOne(entry, pin);
+  clearTimeout(slow);
+  if (!saved && r.queued) r.msg = 'このスマホに保存できませんでした。電波の良い所で、もう一度入れてください。';
+  const mine = D.modal && D.modal.token === token && D.modal.mid === m.id;
+  if (r.ok) { if (mine) { M.step = 'done'; M.at = r.at; drawModal(); } else toast(entry.name + 'の結果が届きました'); }
+  else if (r.queued) { if (mine) { M.step = saved ? 'queued' : 'error'; M.msg = r.msg; drawModal(); } }
+  else if (r.badpin) { setPin(me, ''); if (mine) { M.pin = ''; M.step = 'pin'; drawModal(); const e = $('pinE'); if (e) { e.hidden = false; e.textContent = 'PINが違います。もう一度入れてください（入れた得点は残っています）'; } } }
+  else if (mine) { M.step = 'error'; M.msg = r.msg; drawModal(); }
+  render();
+}
+/* 1件を送る。返り値 { ok, at } / { queued } / { badpin } / { msg }（ほかの理由で断られた） */
+async function sendOne(entry, pin) {
+  const mid = entry.mid;
+  if (!pin) return { badpin: true };
+  if (D.sending[mid]) return { queued: true };
+  D.sending[mid] = entry.n;
+  const payload = encRes(Object.assign({}, entry.res, { by: entry.team, teams: entry.teams, n: entry.n }));
+  const p = D.B.batch([
+    { op: 'update', path: ROOT + '/dm/' + mid, data: { res: payload, rat: TS } },
+    { op: 'set', path: ROOT + '/dproof/' + mid, data: { pin, by: entry.team, n: entry.n } }
+  ]);
+  /* 時間切れのあとに届いたときも、端末の保存を消して知らせる（同じ送信のときだけ） */
+  p.then(() => {
+    if (qAll()[mid] && qAll()[mid].n === entry.n) {
+      qDel(mid, entry.n); toast(entry.name + 'の結果が届きました');
+      const M = D.modal; if (M && M.mid === mid && M.n === entry.n && M.step === 'queued') { M.step = 'done'; M.at = Date.now(); drawModal(); }
+      render();
+    }
+  }, () => {});
+  try {
+    await within(p, SEND_MS);
+    qDel(mid, entry.n);
+    return { ok: true, at: Date.now() };
+  } catch (e) {
+    const code = (e && e.code) || '';
+    if (code === 'timeout' || code === 'unavailable' || code === 'deadline-exceeded' || !navigator.onLine) return { queued: true };
+    if (code === 'permission-denied' || code === 'not-found') return verify(entry, pin);
+    return { queued: true };
+  } finally { if (D.sending[mid] === entry.n) delete D.sending[mid]; }
+}
+/* 断られたとき：サーバーの試合を読み直して理由を見分ける */
+async function verify(entry, pin) {
+  let m = null;
+  try { m = decM(await within(D.B.get(ROOT + '/dm/' + entry.mid), SEND_MS)); } catch (e) { return { queued: true }; }
+  const drop = (msg) => { qDel(entry.mid, entry.n); return { msg }; };
+  if (!m) return drop('この試合が見つかりません（組み合わせが変わった可能性があります）。本部へ伝えてください。');
+  const sameTeams = JSON.stringify(m.teams) === JSON.stringify(entry.teams);
+  if (m.res && sameTeams && resEqual(m.res, entry.res)) { qDel(entry.mid, entry.n); return { ok: true, at: m.rat || Date.now(), other: m.res.n !== entry.n && m.res.by !== entry.team ? m.res.by : '' }; }
+  if (m.res) return drop(`この試合には、別の結果がもう入っています（${esc(tn(m.res.by))}が入れました）。違っていたら本部へ伝えてください。入れようとした得点：${entry.res.s.map((x) => x.join('-')).join('、')}`);
+  if (JSON.stringify(m.teams) !== JSON.stringify(entry.teams)) return drop('この試合の対戦が変わりました。画面を確かめて、もう一度入れてください。');
+  if (m.none) return drop('この試合は「試合なし」になっています。本部へ伝えてください。');
+  if (m.lock) return drop(lockText(m) || 'いまは入力できません。');
+  if (!D.conf || D.conf.phase !== 'live') return drop('いまは結果の入力を受け付けていません。本部へ伝えてください。');
+  return { badpin: true };
+}
+/* 端末に残っている結果を送る（電波が戻ったとき・20秒ごと・「今すぐ送る」） */
+let flushing = false;
+async function flushQ(byHand) {
+  if (flushing || !D.B || !D.conf || D.conf.phase !== 'live') return;
+  const q = qAll(), keys = Object.keys(q); if (!keys.length) return;
+  if (!navigator.onLine && !byHand) return;
+  flushing = true;
+  try {
+    for (const k of keys) {
+      const e = qAll()[k]; // 送る直前に今の保存を読み直す（途中で消した・入れ替えたものを送らない）
+      if (!e || e.n !== q[k].n) continue;
+      if (Date.now() - e.at > 36 * 3600e3) continue; // 古いものは黙って消さない（画面に出したまま）
+      const r = await sendOne(e, getPin(e.team));
+      if (r.ok) toast(e.name + 'の結果が届きました');
+      else if (r.badpin) { if (byHand) toast('PINを入れ直してから送ります', true); if (byHand && e.team === D.me) { D.modal = { mid: e.mid, token: Math.random(), step: 'pin', base: findM(e.mid), res: e.res, resend: true }; drawModalResend(e); } }
+      else if (r.msg) toast(r.msg, true);
+      else if (byHand) toast('まだ届きません。電波の良い所で、もう一度押してください', true);
+    }
+  } finally { flushing = false; render(); }
+}
+/* PINを入れ直して、保存してある結果を送る */
+function drawModalResend(e) {
+  drawModal();
+  const ok = $('pinOk'); if (!ok) return;
+  const token = D.modal.token;
+  ok.onclick = async () => {
+    const v = $('pinI').value.trim(); if (!/^\d{6}$/.test(v)) { $('pinE').hidden = false; $('pinE').textContent = '6けたの数字を入れてください'; return; }
+    const now = qAll()[e.mid]; // 窓を開いたあとに保存が消えた・入れ替わったときは送らない
+    if (!now || now.n !== e.n) { toast('この結果はもう送られたか、入れ直されています', true); closeModal(); return; }
+    setPin(e.team, v); D.modal.step = 'sending'; D.modal.n = e.n; drawModal();
+    const r = await sendOne(e, v);
+    if (!D.modal || D.modal.token !== token) { if (r.ok) toast(e.name + 'の結果が届きました'); return; }
+    if (r.ok) { D.modal.step = 'done'; D.modal.at = r.at; } else if (r.badpin) { setPin(e.team, ''); D.modal.step = 'pin'; drawModalResend(e); const x = $('pinE'); if (x) { x.hidden = false; x.textContent = 'PINが違います'; } return; } else if (r.queued) D.modal.step = 'queued'; else { D.modal.step = 'error'; D.modal.msg = r.msg; }
+    drawModal();
+  };
+}
+$('ov').addEventListener('click', (e) => { if (e.target === $('ov') && D.modal && !['sending'].includes(D.modal.step)) closeModal(); });
+window.__t3d = { D, get B() { return D.B; }, qAll, sendOne, flushQ, T };
+boot();
+
+</script>
+</body>
+</html>

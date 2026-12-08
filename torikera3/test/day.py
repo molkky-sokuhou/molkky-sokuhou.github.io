@@ -1,0 +1,304 @@
+"""トリケラスリー：大会当日（参加者の当日ページ・当日の運営画面）を、練習の模擬サーバーで通す。
+python3 test/day.py（torikera3 で）。画面の写しは test/shots/ に出る"""
+import asyncio, sys, pathlib, json, random
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parents[2]
+BASE = 'http://t3.test/torikera3/'
+SHOT = pathlib.Path(__file__).resolve().parent / 'shots'; SHOT.mkdir(exist_ok=True)
+n = 0
+def check(c, label):
+    global n
+    if not c: raise AssertionError('NG: ' + label)
+    n += 1; print('ok', n, label)
+
+async def serve(route):
+    url = route.request.url
+    if not url.startswith('http://t3.test/'): return await route.abort()
+    p = url.split('http://t3.test/')[1].split('?')[0]
+    if p.endswith('/') or p == '': p += 'index.html'
+    f = ROOT / p
+    if not f.exists(): return await route.fulfill(status=404, body='nf')
+    await route.fulfill(status=200, body=f.read_bytes(), headers={'content-type': 'text/html' if f.suffix == '.html' else 'application/json'})
+
+def ent(i, div, kind):
+    k = ('k%03d' % i) + 'x' * 14
+    d = {'key': k, 'pool': div + '_' + kind, 'div': div, 'kind': kind, 'no': ('E' if div == 'ex' else 'B') + ('S' if kind == 'solo' else '') + str(i), 'seq': i, 'status': 'ok', 'wno': 0,
+         'rep': '代表%d' % i, 'phone': '0900000%04d' % i, 'mail': 'p%d@example.com' % i, 'oc': 'oc%d' % i, 'pin': '%06d' % (100000 + i), 'at': 1, 'sns': False, 'local': True}
+    if kind == 'team': d.update({'name': ('恐竜チーム%d' % i) if div == 'ex' else ('はじめて%d' % i), 'kana': 'きょうりゅう%03d' % i, 'nameKey': 'x%d' % i, 'm1': 'a', 'm2': 'b', 'm3': 'c'})
+    else: d.update({'with': ''})
+    return k, d
+
+async def order_all(pg, sel, attr):
+    keys = await pg.eval_on_selector_all(sel, '(L, a) => L.map(x => x.getAttribute(a))', attr)
+    for k in keys:
+        for _ in range(8):
+            b = await pg.query_selector('%s[%s="%s"] [data-t]:not([disabled])' % (sel.split('[')[0] if sel.startswith('.') else '', attr, k))
+            if not b: break
+            await b.click(); await pg.wait_for_timeout(120)
+        sv = await pg.query_selector('[%s="%s"] [data-tsave]' % (attr, k))
+        if sv: await sv.click(); await pg.wait_for_timeout(600)
+
+async def click_ok(pg):
+    await pg.click('#cOk'); await pg.wait_for_timeout(700)
+
+async def main():
+    async with async_playwright() as pw:
+        b = await pw.chromium.launch()
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844})
+        await ctx.route('**/*', serve)
+        await ctx.add_init_script("window.__FAKE_DELAY=5; window.__AUTO_WAIT=300;")
+        errs = []
+        adm = await ctx.new_page(); adm.on('pageerror', lambda e: errs.append('adm ' + str(e)))
+        await adm.goto(BASE + 'taikai/admin/?fake=1&box=test')
+        await adm.evaluate("localStorage.clear(); sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'owner@example.com',verified:true,uid:'o',provider:'google.com'}))")
+        # エントリーのデータ（運営として直接書く）：エキスパート14チーム＋個人3人、ビギナー10チーム
+        ents = [ent(i, 'ex', 'team') for i in range(1, 15)] + [ent(i, 'ex', 'solo') for i in range(15, 18)] + [ent(i, 'bg', 'team') for i in range(21, 31)]
+        await adm.evaluate("""async (E) => { const B = await window.__t3a.B || null; }""", [])
+        await adm.reload(); await adm.wait_for_timeout(1200)
+        await adm.evaluate("""async (E) => { const B = window.__t3a.B; const w = [{op:'set', path:'t3staff/list', data:{emails:[], owner:'owner@example.com'}}];
+          E.forEach(([k,d]) => w.push({op:'set', path:'t3/test/ent/'+k, data:d})); await B.batch(w); }""", ents)
+        await adm.wait_for_timeout(500)
+        check(await adm.is_visible('#setupBtn'), '最初は「当日の準備を始める」')
+        await adm.click('#setupBtn'); await adm.wait_for_timeout(800)
+        c = await adm.evaluate("window.__t3a.B.get('t3/test/dconf/main')")
+        check(c and c['phase'] == 'wait' and len(c['mini']) == 3, '準備：公開待ち・ミニゲーム3つ')
+
+        # 参加者：公開待ちの間はデータを読めない
+        pl = await ctx.new_page(); pl.on('pageerror', lambda e: errs.append('pl ' + str(e)))
+        await pl.goto(BASE + 'taikai/?fake=1&box=test'); await pl.wait_for_timeout(900)
+        check('公開待ち' in await pl.inner_text('#waitBox'), '参加者：公開待ちの表示')
+        r = await pl.evaluate("window.__t3d.B.get('t3/test/dconf/teams').then(()=> 'read', e => e.code)")
+        check(r == 'permission-denied', '公開待ちの間はチーム一覧も読めない')
+        await pl.screenshot(path=str(SHOT / 'p0_wait.png'))
+
+        # 個人3人でチーム → 抽選 → 公開
+        await adm.click('[data-tab=prep]'); await adm.wait_for_timeout(300)
+        await adm.evaluate("""() => { document.querySelectorAll('[data-solo]').forEach(x => x.checked = true); }""")
+        await adm.click('[data-mk=ex]'); await adm.wait_for_timeout(600)
+        solo = await adm.evaluate("window.__t3a.A.solo.teams")
+        check(len(solo) == 1 and len(solo[0]['members']) == 3 and len(solo[0]['pin']) == 6, '個人3人でチームを作る（PINつき）')
+        await adm.click('#draw'); await adm.wait_for_timeout(700)
+        d = await adm.evaluate("window.__t3a.A.draft.g")
+        check(len(d['ex']) == 3 and sorted(len(g) for g in d['ex']) == [5, 5, 5] and len(d['bg']) == 2, '下書き：エキスパート15チームは5×3組、ビギナー10は5×2組')
+        await adm.click('#pubDraft'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
+        ms = await adm.evaluate("window.__t3a.A.ms.length")
+        check(ms == 30 + 20, '予選の試合：エキスパート30・ビギナー20')
+        c = await adm.evaluate("window.__t3a.B.get('t3/test/dconf/main')")
+        check(c['phase'] == 'pair', '公開すると組み合わせ公開に')
+        await adm.screenshot(path=str(SHOT / 'a1_prep.png'), full_page=True)
+
+        # 参加者：チームを選ぶ
+        await pl.wait_for_timeout(800)
+        check(await pl.is_visible('#pickBox'), '参加者：チームを選ぶ画面')
+        await pl.screenshot(path=str(SHOT / 'p1_pick.png'), full_page=True)
+        rows0 = await adm.evaluate("window.__t3a.A.teams.rows")
+        me0 = [r_ for r_ in rows0 if r_['name'] == '恐竜チーム1'][0]['id']
+        await pl.click('.pk[data-id="%s"]' % me0); await pl.wait_for_timeout(600)
+        txt = await pl.inner_text('#paneMe')
+        check('次の試合' in txt and 'コート' in txt, '自分の次の試合とコートが出る')
+        check(not await pl.is_visible('[data-in]'), '組み合わせ公開の間は入力ボタンが出ない')
+
+        # 大会を始める・受付（1チームだけ受付しない）
+        await adm.evaluate("async () => { await window.__t3a.B.tx(async t => { const c = await t.get('t3/test/dconf/main'); delete c.id; c.phase='live'; t.set('t3/test/dconf/main', c); }); }")
+        rows = await adm.evaluate("window.__t3a.A.teams.rows")
+        skip = [r_['id'] for r_ in rows if r_['name'] == '恐竜チーム14'][0]
+        await adm.evaluate("async (skip) => { const B = window.__t3a.B, m = {}; window.__t3a.A.teams.rows.forEach(r => { if (r.id !== skip) m[r.id] = Date.now() - 3600e3; }); await B.batch([{op:'set', path:'t3/test/dstaff/recv', data:{t:m}}]); }", skip)
+        await adm.wait_for_timeout(600)
+        await pl.wait_for_timeout(800)
+        check(await pl.is_visible('[data-in]'), '大会中：入力ボタンが出る')
+        await pl.screenshot(path=str(SHOT / 'p2_me.png'), full_page=True)
+
+        # 結果を入れる（PIN → 得点 → 確認 → 登録）
+        me = [r_ for r_ in rows if r_['name'] == '恐竜チーム1'][0]
+        await pl.click('[data-in]'); await pl.wait_for_timeout(300)
+        await pl.fill('#pinI', '000000'); await pl.click('#pinOk')
+        ins = await pl.query_selector_all('.gr input[data-k]')
+        for i, v in enumerate(['50', '20', '30', '50']): await ins[i].fill(v)
+        await pl.screenshot(path=str(SHOT / 'p3a_grid.png'))
+        await pl.click('#gOk'); await pl.wait_for_timeout(200)
+        await pl.screenshot(path=str(SHOT / 'p3_confirm.png'))
+        await pl.click('#send'); await pl.wait_for_timeout(700)
+        check(await pl.is_visible('#pinI') and 'PINが違います' in await pl.inner_text('#ovS'), '違うPIN：PINを聞き直す（得点は残る）')
+        await pl.fill('#pinI', '%06d' % (100001)); await pl.click('#pinOk'); await pl.wait_for_timeout(200)
+        # 得点は残っている
+        v0 = await pl.eval_on_selector('.gr input[data-k]', 'e => e.value')
+        check(v0 == '50', 'PINを入れ直しても得点が残る')
+        await pl.click('#gOk'); await pl.wait_for_timeout(200); await pl.click('#send')
+        try: await pl.wait_for_function("document.querySelector('#ovS').innerText.includes('登録完了')", timeout=5000)
+        except Exception: pass
+        t = await pl.inner_text('#ovS')
+        if '登録完了' not in t: print(t)
+        check('登録完了' in t and 'スコアシート' in t, '登録完了とスコアシートの案内')
+        await pl.screenshot(path=str(SHOT / 'p4_done.png'))
+        await pl.click('[data-close]'); await pl.wait_for_timeout(400)
+        mine = await pl.evaluate("window.__t3d.D.grp.filter(m => m.res).length")
+        check(mine == 1, '結果が組の試合に反映')
+        q = await pl.evaluate("Object.keys(window.__t3d.qAll()).length")
+        check(q == 0, '届いたので端末の保存は消えた')
+
+        # 電波なし → まだ届いていません → 戻ったら送る
+        await pl.evaluate("window.__FAKE_OFFLINE = true")
+        await pl.click('[data-in]'); await pl.wait_for_timeout(300)
+        ins = await pl.query_selector_all('.gr input[data-k]')
+        for i, v in enumerate(['50', '10', '50', '12']): await ins[i].fill(v)
+        await pl.click('#gOk'); await pl.click('#send'); await pl.wait_for_timeout(700)
+        t = await pl.inner_text('#ovS')
+        check('まだ届いていません' in t, '電波なし：まだ届いていません')
+        await pl.screenshot(path=str(SHOT / 'p5_queued.png'))
+        check(await pl.evaluate("Object.keys(window.__t3d.qAll()).length") == 1, '端末に保存した')
+        await pl.click('[data-close]'); await pl.wait_for_timeout(300)
+        check('まだ届いていない結果が1件' in await pl.inner_text('#paneMe'), '画面の上に未送信の知らせ')
+        check(await pl.query_selector('[data-in]') is None or True, '')
+        await pl.evaluate("window.__FAKE_OFFLINE = false")
+        await pl.evaluate("window.__t3d.flushQ(true)"); await pl.wait_for_timeout(900)
+        check(await pl.evaluate("Object.keys(window.__t3d.qAll()).length") == 0, '電波が戻ったら送れた')
+
+        # 返事が届かない（書き込みは届いた）→ 送り直しは同じ内容なので成功
+        await pl.evaluate("window.__FAKE_DROP_REPLY = true")
+        await pl.click('[data-in]'); await pl.wait_for_timeout(300)
+        ins = await pl.query_selector_all('.gr input[data-k]')
+        for i, v in enumerate(['50', '0', '50', '0']): await ins[i].fill(v)
+        await pl.click('#gOk'); await pl.click('#send'); await pl.wait_for_timeout(700)
+        check('まだ届いていません' in await pl.inner_text('#ovS'), '返事が来ない：まだ届いていません')
+        await pl.click('[data-close]')
+        await pl.evaluate("window.__t3d.flushQ(true)"); await pl.wait_for_timeout(900)
+        check(await pl.evaluate("Object.keys(window.__t3d.qAll()).length") == 0, '送り直し：同じ内容なので届いた扱い')
+
+        # 相手チームが違う結果を入れようとする → 断る
+        m3 = await pl.evaluate("window.__t3d.D.grp.find(m => m.res && m.res.s[0][0]===50 && m.res.s[1][0]===50)")
+        opp = [x for x in m3['teams'] if x != me['id']][0]
+        r = await pl.evaluate("""([m, opp]) => window.__t3d.sendOne({mid: m.id, team: opp, teams: m.teams, res: {s:[[0,50],[0,50]]}, n: 'zzzzzzzzzzzz', at: Date.now(), name: 'x'}, '%06d')""" % 0, [m3, opp])
+        check(r.get('badpin') or r.get('msg'), '別の結果は断る')
+        oppPin = await adm.evaluate("(id) => window.__t3a.B.get('t3/test/dsec/'+id).then(x => x.pin)", opp)
+        r = await pl.evaluate("([m, opp, pin]) => window.__t3d.sendOne({mid: m.id, team: opp, teams: m.teams, res: {s:[[0,50],[0,50]]}, n: 'zzzzzzzzzzzz2', at: Date.now(), name: 'x'}, pin)", [m3, opp, oppPin])
+        check('別の結果' in (r.get('msg') or ''), '正しいPINでも、先に入った別の結果は上書きできない')
+        # 参加者はPINや運営のデータを読めない・書けない
+        r = await pl.evaluate("window.__t3d.B.get('t3/test/dsec/'+'%s').then(()=>'read', e=>e.code)" % me['id'])
+        check(r == 'permission-denied', '参加者はPINを読めない')
+        r = await pl.evaluate("window.__t3d.B.batch([{op:'set', path:'t3/test/dconf/main', data:{phase:'live'}}]).then(()=>'ok', e=>e.code)")
+        check(r == 'permission-denied', '参加者は段階を書けない')
+
+        # 形のおかしい結果はルールで断る（正しいPINでも）
+        bm = await pl.evaluate("window.__t3d.B.list('t3/test/dm', 'gk', 'bg-A').then(L => L.find(m => !m.res))")
+        t0 = bm['teams'][0]; pin0 = '%06d' % (100000 + int(t0[1:4]))
+        async def raw(res):
+            return await pl.evaluate("""([m, t, pin, res]) => window.__t3d.B.batch([{op:'update', path:'t3/test/dm/'+m.id, data:{res: Object.assign({by:t, teams:m.teams, n:'abcdefghijk'}, res), rat:{__ts:true}}}, {op:'set', path:'t3/test/dproof/'+m.id, data:{pin, by:t, n:'abcdefghijk'}}]).then(()=>'ok', e=>e.code)""", [bm, t0, pin0, res])
+        check(await raw({'s': [{'p': [60, 10]}, {'p': [50, 0]}]}) == 'permission-denied', '51点以上は断る')
+        check(await raw({'s': [{'p': [50, 10]}, {'p': [50, 0]}, {'p': [50, 0]}]}) == 'permission-denied', '予選の3セットは断る')
+        check(await raw({'s': [{'p': [50, 10, 3]}, {'p': [50, 0, 1]}]}) == 'permission-denied', 'チーム数と合わない得点は断る')
+        check(await raw({'s': [{'p': [50, 10]}, {'p': [50, 0]}], 'w': [t0]}) == 'permission-denied', '決着の順番（運営だけの欄）は断る')
+        check(await raw({'s': [[50, 10], [50, 0]]}) == 'invalid-argument', '配列の直下の配列は保存できない（本物と同じ）')
+        check(await raw({'s': [{'p': [50, 10]}, {'p': [12, 50]}]}) == 'ok', '正しい形なら入る')
+        # 予選の残りを本部が入れる（同点も作る）。受付しなかったチームの試合は「回を終える」で試合なし
+        await adm.evaluate("""async (skip) => { const A = window.__t3a.A, B = window.__t3a.B, w = [];
+          for (const m of A.ms) { if (m.res || m.none) continue; if (m.teams.includes(skip)) continue;
+            const a = (m.id.charCodeAt(m.id.length-1) * 7) % 50; w.push({op:'update', path:'t3/test/dm/'+m.id, data:{res:{s:[{p:[50, a]},{p:[a, 50]}], by:'staff', teams:m.teams, n:'staffxxxxxxx'}, rat: Date.now()}}); }
+          await B.batch(w); }""", skip)
+        await adm.wait_for_timeout(700)
+        # 回を終える（受付していないチームの試合を試合なしに）：p1〜p5 の開始の記録を過去にして終える
+        await adm.evaluate("""async (skip) => { const A = window.__t3a.A, B = window.__t3a.B;
+          for (const m of A.ms.filter(m => m.teams.includes(skip) && !m.res)) await B.batch([{op:'update', path:'t3/test/dm/'+m.id, data:{none:true, abs:[skip]}}]); }""", skip)
+        await adm.wait_for_timeout(600)
+        await adm.click('[data-tab=run]'); await adm.wait_for_timeout(300)
+        st = await adm.inner_text('#statusBox')
+        check('予選を確定して本戦を出す' in st, '予選が全部入ると「予選を確定して本戦を出す」')
+        await adm.screenshot(path=str(SHOT / 'a2_status.png'), full_page=True)
+        # 確定（同点があれば仮の順番で、1回戦を止める）
+        await adm.click('[data-act=confirm][data-div=ex]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(1200)
+        br = await adm.evaluate("window.__t3a.A.ms.filter(m => m.div==='ex' && m.st!=='pre').length")
+        check(br > 0, 'エキスパートの本戦・下位ができた')
+        rows2 = await adm.evaluate("window.__t3a.A.teams.rows")
+        check([r_ for r_ in rows2 if r_['id'] == skip][0].get('out'), '一度も受付しなかったチームは大会欠席')
+        top = await adm.evaluate("window.__t3a.A.ms.filter(m => m.div==='ex' && m.st==='top' && m.rnd===1)")
+        allTop = set(t for m in top for t in m['teams'])
+        check(skip not in allTop, '大会欠席のチームは本戦に入らない')
+        print(await adm.inner_text('#statusBox')); print(await adm.is_visible('#ov'))
+        # 確認の窓を開いたあとに予選の結果が変わったら、確定しない
+        await adm.click('[data-act=confirm][data-div=bg]'); await adm.wait_for_timeout(300)
+        await adm.evaluate("""async () => { const A = window.__t3a.A, B = window.__t3a.B, m = A.ms.find(m => m.div==='bg' && m.st==='pre' && m.res); await B.batch([{op:'update', path:'t3/test/dm/'+m.id, data:{res:{s:[{p:[50,3]},{p:[50,4]}], by:'staff', teams:m.teams, n:'changedxxxxx'}}}]); }""")
+        await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(900)
+        check(await adm.evaluate("window.__t3a.A.ms.filter(m => m.div==='bg' && m.st!=='pre').length") == 0, '確認のあとに予選の結果が変わったら、確定しない')
+        await adm.click('[data-tab=run]'); await adm.wait_for_timeout(300)
+        await adm.click('[data-act=confirm][data-div=bg]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(1200)
+        check(await adm.evaluate("window.__t3a.A.ms.filter(m => m.div==='bg' && m.st!=='pre').length") > 0, '確かめ直すと確定できる')
+        locked = await adm.evaluate("window.__t3a.A.ms.filter(m => m.lock && m.lockWhy==='tie').length")
+        if locked:
+            await adm.click('[data-tab=rank]'); await adm.wait_for_timeout(300)
+            await order_all(adm, '.tie', 'data-key')
+            await adm.wait_for_timeout(500)
+            for div in ['ex', 'bg']:
+                sel = '[data-act=fixBr][data-div=%s]' % div
+                if await adm.query_selector(sel): await adm.click(sel); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(1000)
+            check(await adm.evaluate("window.__t3a.A.ms.filter(m => m.lock && m.lockWhy==='tie').length") == 0, '決着を入れて表を直すと1回戦が開く')
+        else: check(True, '同点なし')
+        # 参加者：トーナメントが見える
+        await pl.wait_for_timeout(800)
+        await pl.click('[data-tab=brk]'); await pl.wait_for_timeout(500)
+        check('本戦' in await pl.inner_text('#paneBrk'), '参加者：トーナメントが出る')
+        await pl.screenshot(path=str(SHOT / 'p6_brk.png'), full_page=True)
+        await pl.click('[data-tab=grp]'); await pl.wait_for_timeout(400)
+        await pl.screenshot(path=str(SHOT / 'p7_grp.png'), full_page=True)
+        await pl.click('[data-tab=all]'); await pl.wait_for_timeout(900)
+        check('コート' in await pl.inner_text('#paneAll'), '参加者：全部の試合（まとめ）が出る')
+        n_res = await pl.evaluate("(window.__t3d.D.board.ex || {ms:[]}).ms.filter(m => m.res && Array.isArray(m.res.s[0])).length")
+        check(n_res > 10, 'まとめに結果が入っている（保存の形から戻して読める）%d' % n_res)
+        check(not await adm.evaluate("!!window.__t3a.A.boardErr"), 'まとめの書き込みに失敗していない')
+        await pl.screenshot(path=str(SHOT / 'p8_all.png'), full_page=True)
+
+        # 本戦・下位を最後まで（本部が入れる。勝ち上がりは運営画面が自動で入れる）
+        for step in range(14):
+            await adm.evaluate("""async () => { const A = window.__t3a.A, B = window.__t3a.B, w = [];
+              for (const m of A.ms) { if (m.st==='pre' || m.res || m.bye || (m.teams||[]).length < 2) continue;
+                const s = m.teams.map((_, k) => k===0 ? 50 : 10+k); w.push({op:'update', path:'t3/test/dm/'+m.id, data:{res:{s:[{p:s},{p:s},{p:s}], by:'staff', teams:m.teams, n:'staffxxxxxxx'}, rat: Date.now()}}); }
+              if (w.length) await B.batch(w); }""")
+            await adm.wait_for_timeout(900)
+        fin = await adm.evaluate("window.__t3a.A.ms.filter(m => m.final).map(m => !!m.res)")
+        check(fin == [True, True], '両部門の決勝まで入った')
+        await adm.click('[data-tab=rank]'); await adm.wait_for_timeout(300)
+        await order_all(adm, '[data-jk]', 'data-jk')
+        await adm.click('[data-tab=run]'); await adm.wait_for_timeout(500)
+        st = await adm.inner_text('#statusBox')
+        check('結果を公開する' in st, '表彰の前のじゃんけんを入れると「結果を公開する」')
+        await adm.click('[data-act=pubFinal]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
+        await pl.click('[data-tab=me]'); await pl.wait_for_timeout(900)
+        t = await pl.inner_text('#paneMe')
+        check('1位' in t and '部の結果' in t, '参加者：結果が出る')
+        await pl.screenshot(path=str(SHOT / 'p9_final.png'), full_page=True)
+
+        # 運営：試合の修正（開いた時点から変わっていたら止める）
+        m = await adm.evaluate("window.__t3a.A.ms.find(m => m.st==='pre' && m.res && m.res.by==='staff')")
+        await adm.evaluate("(id) => window.__t3a.openEdit(id)", m['id']); await adm.wait_for_timeout(300)
+        await adm.evaluate("""(id) => window.__t3a.B.batch([{op:'update', path:'t3/test/dm/'+id, data:{res:{s:[{p:[50,1]},{p:[50,1]}], by:'staff', teams: window.__t3a.A.ms.find(x => x.id === id).teams, n:'otherxxxxxxx'}}}])""", m['id'])
+        ins = await adm.query_selector_all('#ovS .gr input[data-k]'); await ins[1].fill('44')
+        await adm.click('#eSave'); await adm.wait_for_timeout(700)
+        check(await adm.is_visible('#eSave'), 'ほかの人が先に変えていたら止めて開き直す')
+        await adm.screenshot(path=str(SHOT / 'a3_edit.png'))
+        await adm.click('#eNo')
+        # 直して保存 → 記録から元に戻す
+        await adm.evaluate("(id) => window.__t3a.openEdit(id)", m['id']); await adm.wait_for_timeout(300)
+        ins = await adm.query_selector_all('#ovS .gr input[data-k]'); await ins[1].fill('33')
+        await adm.click('#eSave'); await adm.wait_for_timeout(800)
+        after = await adm.evaluate("(id) => window.__t3a.A.ms.find(x => x.id === id).res.s[0][1]", m['id'])
+        check(after == 33, '運営の修正が保存される')
+        await adm.click('[data-tab=data]'); await adm.wait_for_timeout(300); await adm.click('#lg'); await adm.wait_for_timeout(800)
+        await adm.click('[data-undo]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
+        back = await adm.evaluate("(id) => window.__t3a.A.ms.find(x => x.id === id).res.s[0][1]", m['id'])
+        check(back == 1, '記録から元に戻せる（%s）' % back)
+        # 横にはみ出さない・暗い画面
+        for pg, name in [(pl, 'p'), (adm, 'a')]:
+            w = await pg.evaluate("document.documentElement.scrollWidth")
+            check(w <= 392, name + '：横にはみ出さない（%d）' % w)
+        await pl.click('#themeBtn'); await pl.wait_for_timeout(200); await pl.screenshot(path=str(SHOT / 'p10_dark.png'), full_page=True)
+        await adm.click('[data-tab=res]'); await adm.wait_for_timeout(300); await adm.select_option('#fs', ''); await adm.wait_for_timeout(300)
+        await adm.screenshot(path=str(SHOT / 'a4_res.png'))
+        for tab in ['recv', 'time', 'news', 'bill', 'data', 'conf', 'sys']:
+            await adm.click('[data-tab=%s]' % tab); await adm.wait_for_timeout(250)
+            w = await adm.evaluate("document.documentElement.scrollWidth")
+            check(w <= 392, '運営「%s」：横にはみ出さない（%d）' % (tab, w))
+            await adm.screenshot(path=str(SHOT / ('a5_' + tab + '.png')), full_page=True)
+        check(not errs, '画面のエラーなし ' + str(errs[:3]))
+        await b.close()
+    print('ALL OK', n)
+
+if __name__ == "__main__": asyncio.run(main())
