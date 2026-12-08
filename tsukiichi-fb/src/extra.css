@@ -159,3 +159,6 @@ html, body { max-width: 100%; overflow-x: clip; }
 .rulestate.old { background: var(--warn-soft); border-color: var(--yellow); }
 #ph-sys .box, #ph-sys details, #ph-sys .field { min-width: 0; max-width: 100%; }
 #ph-sys input { min-width: 0; max-width: 100%; box-sizing: border-box; }
+
+/* 文字を入れている間（キーボードが出ている間）は下のメニューを隠す。閉じたら戻る */
+html.kbopen .bnav { display: none; }

@@ -201,7 +201,9 @@ details.rec .stats { display: flex; gap: 6px; flex-wrap: wrap; justify-content: 
 .flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: f; }
 .flow li { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; counter-increment: f; }
 .flow li::before { content: counter(f); width: 40px; height: 40px; border-radius: 50%; background: var(--red); color: #fff; display: grid; place-items: center; font-family: var(--f-display); font-size: 1.2rem; box-shadow: 2px 2px 0 var(--title-shadow); }
-.flow b { display: block; font-weight: 900; }
+.flow b { font-weight: 900; }
+.flow li > div > b:first-child { display: block; }
+#p-rules .box { scroll-margin-top: calc(var(--hdrH, 0px) + 10px); }
 .calc { display: grid; gap: 10px; background: var(--panel-2); border-radius: 12px; padding: 12px; }
 .calc input[type=range] { width: 100%; accent-color: var(--red); }
 .calc-out { font-weight: 900; font-size: 1.05rem; }
@@ -481,6 +483,7 @@ tr.cut td{border-bottom:3px double var(--red)}
 .pick button > span:last-child{font-size:14px;color:var(--sub);flex:none}
 .empty{padding:20px 0;color:var(--sub)}
 
+html.kbopen #tabs{display:none}
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--paper);
   border-top:2.5px solid var(--ink);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{min-height:62px;border:0;background:transparent;font-size:15px;font-weight:700;line-height:1.3;padding:6px 2px}
@@ -648,7 +651,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="../tsukiichi-fb/admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.11.26-30　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.08-31　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -860,8 +863,74 @@ function mk_haohStatus(rows, haoh, roster) {
     $('notice').hidden = !s['お知らせ'];
     $('insta').textContent = '@' + (s['インスタ'] || 'izumi_molkky');
     document.title = name;
+    phraseWrap($('where')); phraseWrap($('notice'));
   }
 
+
+  /* ---------- 日本語の改行（文節の切れ目に <wbr>。keep-all だけだと長い文が単語の途中で折れる） ---------- */
+  function phraseWrap(root) {
+    if (!root) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [], n;
+    while ((n = w.nextNode())) { if (!n.parentNode.closest('button,input,select,textarea,script,style')) list.push(n); }
+    list.forEach(function (t) {
+      // ひらがなの後ろに漢字・カタカナ・数字・「が来る所（お・ご で始まる語は切らない）
+      var v = t.nodeValue, parts = [], cur = '', H = /[ぁ-ゖ]/, N = /[一-龯々ァ-ヺー0-9０-９「（]/;
+      for (var i = 0; i < v.length; i++) {
+        var c = v.charAt(i);
+        if (cur && N.test(c) && H.test(cur.slice(-1)) && !/(^|[^ぁ-ゖ])[おご]$/.test(cur)) { parts.push(cur); cur = ''; }
+        cur += c;
+      }
+      parts.push(cur);
+      if (parts.length < 2) return;
+      var f = document.createDocumentFragment();
+      parts.forEach(function (x, i) { if (i) f.appendChild(document.createElement('wbr')); f.appendChild(document.createTextNode(x)); });
+      t.parentNode.replaceChild(f, t);
+    });
+  }
+  try { phraseWrap(document.getElementById('p-rules')); } catch (e) {}
+
+  /* ---------- 下のメニューを画面の下にとどめる（iPhone で文字を入れたあと・画面の帯が出入りしたあとに、メニューが浮いて見える件） ---------- */
+  (function () {
+    var NAV = '#tabs', vv = window.visualViewport, root = document.documentElement, t1 = 0, t2 = 0, raf = 0, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    function nav() { return document.querySelector(NAV); }
+    function typing() {
+      var a = document.activeElement; if (!a) return false;
+      if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+      return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/i.test(a.type || '');
+    }
+    function fit() {
+      raf = 0; var n = nav(); if (!n) return;
+      var k = typing() && TOUCH; root.classList.toggle('kbopen', k);
+      var d = 0;
+      if (vv && !typing() && !(vv.scale > 1.01)) { d = Math.round(vv.offsetTop + vv.height - window.innerHeight); if (Math.abs(d) < 2 || Math.abs(d) > 300) d = 0; }
+      n.style.transform = d ? 'translateY(' + d + 'px)' : '';
+    }
+    function soon() { if (!raf) raf = requestAnimationFrame(fit); }
+    function settle() {   // キーボードが閉じたあと：位置を計算し直させる
+      clearTimeout(t1); clearTimeout(t2);
+      t1 = setTimeout(function () { fit(); var n = nav(); if (n && !typing()) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; } }, 120);
+      t2 = setTimeout(fit, 450);
+    }
+    if (vv) { vv.addEventListener('resize', soon); vv.addEventListener('scroll', soon); }
+    window.addEventListener('scroll', soon, { passive: true });
+    document.addEventListener('focusin', soon);
+    document.addEventListener('focusout', function (e) { var a = e.target; soon(); if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) settle(); });
+    window.addEventListener('orientationchange', settle);
+    window.addEventListener('pageshow', settle);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) settle(); });
+  })();
+
+  /* ---------- ルールの目次：見出しが上の帯に隠れないように動かす ---------- */
+  function headerH() { var h = document.querySelector('header'); return h ? h.getBoundingClientRect().height : 0; }
+  function setHdrVar() { document.documentElement.style.setProperty('--hdrH', Math.round(headerH()) + 'px'); }
+  setHdrVar(); window.addEventListener('resize', setHdrVar);
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('.toc a[href^="#"]'); if (!a) return;
+    var el = document.getElementById(a.getAttribute('href').slice(1)); if (!el) return;
+    e.preventDefault(); setHdrVar();
+    var y = el.getBoundingClientRect().top + window.pageYOffset - headerH() - 10;
+    window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  });
 
   /* ---------- ルールの体験 ---------- */
   $('calcN').addEventListener('input', calcTeams);
@@ -1227,7 +1296,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.11.26-30', verBusy = false;
+  var PAGE_VER = '2026.12.08-31', verBusy = false;
   function checkVersion(force) {
     if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
     verBusy = true;
