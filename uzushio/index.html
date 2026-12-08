@@ -1840,7 +1840,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-8', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.08-9', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 6;
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -2641,7 +2641,7 @@ window.UZFB_OWN = true;
         : rulesState === 'timeout' ? 'Firebaseから15秒返事がありません。下の「もう一度確かめる」を押してください。'
         : rulesState ? '確かめられませんでした（' + esc(rulesState) + '）。開き直してください。' : '確かめています…';
       h += '<div class="card"><p style="margin-top:0">' + who + ' でログイン中</p><p>' + msg + '</p>'
-        + (u.email === OWNER && rulesState === 'denied' ? '<p class="small">Firebase のコンソールの「Firestore Database」→「ルール」で、中身を全部消してから下でコピーしたルールを貼り付け、「公開」を押してください。終わったら「もう一度確かめる」。</p><button class="btn wide" id="fbCopy">ルールの文字をコピー</button><button class="btn wide ghost" id="fbRe2">もう一度確かめる</button>' : '')
+        + (u.email === OWNER && rulesState === 'denied' ? '<button class="btn wide" id="fbPub">ルールを公開</button><p class="small muted">Googleの許可の画面が出たら「許可」を押してください。1分ほどで切り替わり、自動で開きます。</p><button class="btn wide ghost" id="fbRe2">もう一度確かめる</button>' : '')
         + (rulesState && rulesState !== 'denied' ? '<button class="btn wide" id="fbRe">もう一度確かめる</button>' : '')
         + '<p class="errmsg" id="fbMsg">' + esc(loginMsg) + '</p><button class="btn ghost" id="fbOut">ログアウト</button></div>';
     }
@@ -2649,7 +2649,7 @@ window.UZFB_OWN = true;
     var b = document.getElementById('fbIn');
     if (b) b.onclick = function () { loginMsg = ''; D.auth.signIn().then(function () { if (FAKE) checkStaff(D.auth.user()); }, function (e) { if (e && e.code === 'auth/popup-closed-by-user') return; loginMsg = 'ログインできませんでした（' + ((e && e.code) || e) + '）'; renderLoginBox(); }); };
     var o = document.getElementById('fbOut'); if (o) o.onclick = function () { U.signOut(); };
-    var pb = document.getElementById('fbPub'); if (pb) pb.onclick = publishRules;
+    var pb = document.getElementById('fbPub'); if (pb) { prep(); pb.onclick = function () { if (!CID || !GSI) { setMsg('準備しています…'); prep(); setTimeout(publishRules, 1200); } else publishRules(); }; }
     var cp = document.getElementById('fbCopy'); if (cp) cp.onclick = function () { var t = rulesText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { loginMsg = 'ルールをコピーしました。コンソールに貼り付けて「公開」を押してください'; renderLoginBox(); }, function () { var ta = document.createElement('textarea'); ta.value = t; ta.rows = 8; ta.style.width = '100%'; cp.after(ta); ta.select(); }); };
     var r2 = document.getElementById('fbRe2'); if (r2) r2.onclick = function () { loginMsg = ''; checkStaff(user); };
     var rb = document.getElementById('fbRe'); if (rb) rb.onclick = function () { checkStaff(user); };
@@ -4128,12 +4128,12 @@ window.UZFB_OWN = true;
   // システム：版・ルールの公開・運営メンバー・ログアウト（大会の設定とは分ける）
   function vSys() {
     after(function () { FB.sysCard($('sysBox')); $('outB').onclick = function () { FB.signOut(); }; bindRules(); });
-    return rulesCard() + '<div id="sysBox"></div><div class="btns"><button class="btn ghost" id="outB">ログアウト</button></div>';
+    return '<div id="sysBox"></div>' + rulesCard() + '<div class="btns"><button class="btn ghost" id="outB">ログアウト</button></div>';
   }
   // ルール：新しいプロジェクトのルールは画面から公開できないので、文字をコピーしてコンソールに貼る
   function rulesCard() {
     if (FB.isTest) return '';
-    return '<h3>ルール（最初の1回）</h3><div class="card"><p class="small muted" style="margin:0 0 8px">Firebase のコンソールの「Firestore Database」→「ルール」で、中身を全部消してから貼り付け、「公開」を押してください。</p><button class="btn" id="ruC">ルールの文字をコピー</button></div>';
+    return '<details class="card"><summary class="small" style="cursor:pointer">「ルールを公開し直す」がうまくいかないとき</summary><p class="small muted">Firebase のコンソールの「Firestore Database」→「ルール」に、下でコピーした文字を貼り付けて「公開」を押しても同じです。</p><button class="btn ghost sm" id="ruC">ルールの文字をコピー</button></details>';
   }
   function bindRules() {
     var rc = $('ruC'); if (rc) rc.onclick = function () { var t = FB.rules(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('ルールをコピーしました'); }, function () { openSheet('<textarea rows="10" style="width:100%;font-size:12px">' + esc(t) + '</textarea><div class="btns"><button class="btn" data-close>閉じる</button></div>'); }); };
