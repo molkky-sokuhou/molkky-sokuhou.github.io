@@ -930,8 +930,8 @@ var UZ = (function () {
   /* ---------- 入口 ---------- */
   var OBI_LOCKED = ['result', 'adminResult', 'clearResult', 'drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'reassignCourts', 'setTb'];
   var ACTIONS = {
-    entry: ['addEntry', 'entryFlag', 'rename', 'setSettings', 'reset', 'block', 'importResults', 'seasonFlag', 'addSeason', 'delSeason', 'dedupSeason'],
-    all: ['obiTakeover', 'obiMode', 'addEntry', 'entryFlag', 'rename', 'setSettings', 'reset', 'block', 'seasonFlag', 'addSeason', 'delSeason', 'dedupSeason', 'setTb', 'drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'adminResult', 'clearResult', 'setChallenger', 'reassignCourts', 'record'],
+    entry: ['addEntry', 'entryFlag', 'rename', 'setSettings', 'reset', 'block', 'purgeEntries', 'importResults', 'seasonFlag', 'addSeason', 'delSeason', 'dedupSeason'],
+    all: ['obiTakeover', 'obiMode', 'addEntry', 'entryFlag', 'rename', 'setSettings', 'reset', 'block', 'purgeEntries', 'seasonFlag', 'addSeason', 'delSeason', 'dedupSeason', 'setTb', 'drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'adminResult', 'clearResult', 'setChallenger', 'reassignCourts', 'record'],
     day: ['addEntry', 'entryFlag', 'rename', 'setSettings', 'reset', 'importEntries', 'setTb', 'drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'adminResult', 'clearResult', 'setChallenger', 'reassignCourts', 'record']
   };
   function api(store, action, payload, now, rnd, mode) {
@@ -974,6 +974,19 @@ var UZ = (function () {
         if (cm['OBI引き取り'] === '○' && v !== '渦潮で続行') throw err('この大会はOBIから引き取ったので、OBIには戻せません（次の大会のリセットで戻ります）');
         cm['OBI連携'] = v; store.setSettings(cm); return { ok: true };
       case 'importEntries': return importEntries(store, p.source, now);
+      // 不審な申込をまとめて消す（取消ではなく一覧から外す）。試合に入っている人・受付済みの人は消さない
+      case 'purgeEntries':
+        var ids = Array.isArray(p.ids) ? p.ids.map(String) : [];
+        if (!ids.length) throw err('消す申込を選んでください');
+        if (ids.length > 500) throw err('一度に消せるのは500件までです');
+        entries = store.get('entries');
+        var gone = entries.filter(function (x) { return ids.indexOf(x.id) >= 0; });
+        if (gone.length !== ids.length) throw err('選んだ申込の一部が見つかりません。開き直してから選び直してください');
+        var stuck = gone.filter(function (x) { return inMatch(x) || x.checkin; });
+        if (stuck.length) throw err('受付済み・試合が組まれている人は消せません：' + stuck.map(function (x) { return x.name; }).join('、'));
+        entries = entries.filter(function (x) { return ids.indexOf(x.id) < 0; });
+        computeStatus(entries, st, now); store.put('entries', entries);
+        return { ok: true, n: gone.length };
       case 'block':
         entries = store.get('entries'); e = entries.filter(function (x) { return x.id === p.id; })[0];
         if (!e) throw err('見つかりません');
@@ -1827,7 +1840,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-5', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.08-6', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 5;
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3424,7 +3437,9 @@ window.UZFB_OWN = true;
     var es = S.entries.slice(), c = S.counts, day = isDay();
     var shown = es.filter(function (e) { return recvF === 'all' ? e.status !== '取消' : recvF === 'not' ? e.status !== '取消' && e.status !== 'キャンセル待ち' && !e.checkin : recvF === 'wait' ? e.status === 'キャンセル待ち' : recvF === 'unv' ? e.status !== '取消' && !e.verified : e.status === '取消'; })
       .sort(function (a, b) { return (a.status === 'キャンセル待ち') - (b.status === 'キャンセル待ち') || (+a.wait || 0) - (+b.wait || 0) || a.name.localeCompare(b.name, 'ja'); });
-    var h = '<div class="stats"><div class="stat"><b>' + c.checkin + '</b><span>受付済み</span></div><div class="stat"><b>' + c.total + '<small style="font-size:13px">/' + c.cap + '</small></b><span>確定</span></div><div class="stat"><b>' + c.wait + '</b><span>待ち</span></div></div>'
+    var sus = suspects().filter(function (x) { return x.bad; }).length;
+    var h = (sus ? '<div class="hero" style="border-color:var(--bad)"><div class="k">不審な申込があります</div><p class="small" style="margin:4px 0 8px">気になる点のある申込が ' + sus + '件 あります。中身を見て、いたずらなら消してください。</p><button class="btn sm" id="susB2">確かめる</button></div>' : '')
+      + '<div class="stats"><div class="stat"><b>' + c.checkin + '</b><span>受付済み</span></div><div class="stat"><b>' + c.total + '<small style="font-size:13px">/' + c.cap + '</small></b><span>確定</span></div><div class="stat"><b>' + c.wait + '</b><span>待ち</span></div></div>'
       + '<div class="chips">' + [['all', 'すべて'], ['not', 'まだ来ていない'], ['unv', '参加未確認'], ['wait', '待ち'], ['cancel', '取消']].map(function (f) { return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (recvF === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>'
       + '<input type="search" id="rq" placeholder="名前で探す" value="' + esc(recvQ) + '" style="margin:0 0 8px"><div class="list">'
       + (shown.map(function (e) {
@@ -3433,7 +3448,7 @@ window.UZFB_OWN = true;
           + (e.status === '取消' ? '' : !day ? '<button class="btn sm ' + (e.verified ? '' : 'ghost') + '" data-v="' + e.id + '" data-on="' + (e.verified ? 1 : 0) + '">' + (e.verified ? '✓ 確認' : '確認') + '</button>' : '')
           + (e.status === '取消' || w ? '' : '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-c="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ 受付' : '受付') + '</button>') + '</div>';
       }).join('') || '<div class="row muted">いません</div>') + '</div>'
-      + '<div class="btns"><button class="btn ghost" id="addB">' + ic('plus') + (S.matches.some(function (m) { return m.stage === '予選'; }) ? '追加（組分けを消してから）' : day || hasStage('予選') ? '当日の飛び入りを追加' : '代わりに申し込む・飛び入りを追加') + '</button></div>';
+      + '<div class="btns"><button class="btn ghost" id="susB">不審な申込を確かめる</button><button class="btn ghost" id="addB">' + ic('plus') + (S.matches.some(function (m) { return m.stage === '予選'; }) ? '追加（組分けを消してから）' : day || hasStage('予選') ? '当日の飛び入りを追加' : '代わりに申し込む・飛び入りを追加') + '</button></div>';
     after(function (p) {
       var q = $('rq'), flt = function () { var v = recvQ.trim().toLowerCase(); Array.prototype.forEach.call(p.querySelectorAll('[data-q]'), function (r) { r.hidden = !!v && r.dataset.q.toLowerCase().indexOf(v) < 0; }); };
       q.oninput = function () { recvQ = q.value; flt(); }; flt();
@@ -3442,8 +3457,62 @@ window.UZFB_OWN = true;
       Array.prototype.forEach.call(p.querySelectorAll('[data-v]'), function (b) { b.onclick = function () { b.disabled = true; act('entryFlag', { id: b.dataset.v, field: 'verified', value: b.dataset.on !== '1' }); }; });
       Array.prototype.forEach.call(p.querySelectorAll('[data-ed]'), function (b) { b.onclick = function () { editEntry(b.dataset.ed); }; });
       $('addB').onclick = addEntrySheet;
+      $('susB').onclick = suspectSheet; if ($('susB2')) $('susB2').onclick = suspectSheet;
     });
     return h;
+  }
+  // ---- 不審な申込：気になる点を並べて、運営が見て選んで消す
+  // 強い印（これがあると「不審」）：短い間に続けて届いた・オープンチャット名の重なり・名前の形
+  // 弱い印（参考）：参加未確認・確認期限切れ・記録にない名前（初めての人は普通にいるので、これだけでは不審にしない）
+  function suspects() {
+    // 運営が入れた申込（代わりに申し込む・飛び入り）は対象にしない
+    var es = (S.entries || []).filter(function (e) { return e.note !== '運営登録' && e.note !== '当日追加'; }), known = {};
+    (S.season || []).forEach(function (r) { known[UZX.norm(r.name)] = 1; });
+    // 受付が開いた直後の30分は本物の申込が集中するので、「続けて届いた」の印は付けない
+    var opens = ['優先受付開始', 'エントリー開始', '四国外枠開放日'].map(function (k) { var m = String(S.settings[k] || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5]) : null; }).filter(function (x) { return x != null; });
+    var rush = function (t) { return opens.some(function (o) { return t >= o && t < o + 30 * 60e3; }); };
+    var at = function (e) { var t = Date.parse(e.ts); return isNaN(t) ? null : t; };
+    var odd = function (v) { v = String(v || ''); return /https?:|www\.|@|\.(com|net|jp|org|io)\b/i.test(v) || /\d{3,}/.test(v) || /(.)\1{3,}/.test(v) || /[<>{}\[\]\\$#%^*=|~`]/.test(v); };
+    var ocN = {}; es.forEach(function (e) { var k = UZX.norm(e.oc); if (k && e.status !== '取消') ocN[k] = (ocN[k] || 0) + 1; });
+    return es.filter(function (e) { return !e.checkin && !S.matches.some(function (m) { return m.p1 === e.id || m.p2 === e.id; }); }).map(function (e) {
+      var strong = [], weak = [], t = at(e);
+      if (t != null && !rush(t)) { var n = es.filter(function (x) { var u = at(x); return x !== e && u != null && Math.abs(u - t) <= 120e3; }).length; if (n >= 2) strong.push('2分以内に' + (n + 1) + '件'); }
+      if (UZX.norm(e.oc) && ocN[UZX.norm(e.oc)] > 1 && e.status !== '取消') strong.push('オープンチャット名が重なり');
+      if (odd(e.name)) strong.push('名前の形が不自然');
+      if (odd(e.oc)) strong.push('オープンチャット名の形が不自然');
+      if (e.overdue) weak.push('確認期限切れ'); else if (!e.verified) weak.push('参加未確認');
+      if (!known[UZX.norm(e.name)]) weak.push('記録にない名前');
+      return { e: e, strong: strong, weak: weak, bad: strong.length > 0, t: t };
+    });
+  }
+  var susAll = false, susPick = {};
+  function suspectSheet() {
+    var L = suspects().filter(function (x) { return susAll || x.bad; }).sort(function (a, b) { return (b.strong.length - a.strong.length) || ((a.t || 0) - (b.t || 0)); });
+    var tm = function (s) { return String(s || '').replace('T', ' ').slice(5, 19).replace('-', '/'); };
+    var nPick = function () { return L.filter(function (x) { return susPick[x.e.id]; }).length; };
+    openSheet('<h3>不審な申込</h3><p class="small muted" style="margin:0 0 8px">赤い印は、いたずらでよくある形です（受付開始の直後をのぞき、短い間に続けて届いた、オープンチャット名が他の人と同じ、名前に数字やURLなど）。灰色の印は参考です（初めての人や、まだ参加確認していない人にも付きます）。中身を見て、消す申込を選んでください。受付済みの人と、試合が組まれた人は出ません。</p>'
+      + '<div class="chips"><button type="button" data-sa="0" aria-pressed="' + !susAll + '">赤い印がある申込</button><button type="button" data-sa="1" aria-pressed="' + susAll + '">受付前の申込すべて</button></div>'
+      + '<div class="list">' + (L.map(function (x) {
+        var e = x.e;
+        return '<label class="row" style="cursor:pointer;align-items:flex-start"><input type="checkbox" data-sp="' + e.id + '"' + (susPick[e.id] ? ' checked' : '') + ' style="width:22px;height:22px;flex:none;margin:2px 0 0;accent-color:var(--bad)">'
+          + '<span class="nm" style="white-space:normal">' + esc(e.name) + (e.status === '取消' ? ' <span class="tag">取消</span>' : '') + '<small>' + esc(e.oc || '（オープンチャット名なし）') + '・' + esc(e.pref) + '・' + esc(tm(e.ts)) + '</small>'
+          + '<small>' + x.strong.map(function (r) { return '<span class="tag bad">' + esc(r) + '</span>'; }).join(' ') + (x.strong.length && x.weak.length ? ' ' : '') + x.weak.map(function (r) { return '<span class="tag">' + esc(r) + '</span>'; }).join(' ') + '</small></span></label>';
+      }).join('') || '<div class="row muted">' + (susAll ? '受付前の申込はありません' : '赤い印のある申込はありません') + '</div>') + '</div>'
+      + (L.length ? '<div class="btns"><button class="btn ghost sm" id="spAll">表示中を全部選ぶ</button><button class="btn ghost sm" id="spNone">選択を外す</button></div>' : '')
+      + '<p class="small muted">消した申込は一覧から外れ、枠が空きます（キャンセル待ちの人が繰り上がります）。取消とちがい、元に戻せません。同じ名前で二度と申し込ませたくないときは、名前を押して「今後も断る」を使ってください。</p>'
+      + '<p class="errmsg" id="spE"></p><div class="btns"><button class="btn ghost" data-close>閉じる</button><button class="btn danger" id="spX"' + (nPick() ? '' : ' disabled') + '>選んだ' + nPick() + '件を消す（2回押し）</button></div>');
+    var sh = $('sheet'), x = $('spX');
+    var upd = function () { var n = nPick(); x.disabled = !n; if (!x.dataset.arm) x.textContent = '選んだ' + n + '件を消す（2回押し）'; };
+    Array.prototype.forEach.call(sh.querySelectorAll('[data-sp]'), function (c) { c.onchange = function () { if (c.checked) susPick[c.dataset.sp] = 1; else delete susPick[c.dataset.sp]; upd(); }; });
+    Array.prototype.forEach.call(sh.querySelectorAll('[data-sa]'), function (b) { b.onclick = function () { susAll = b.dataset.sa === '1'; suspectSheet(); }; });
+    if ($('spAll')) $('spAll').onclick = function () { L.forEach(function (y) { susPick[y.e.id] = 1; }); suspectSheet(); };
+    if ($('spNone')) $('spNone').onclick = function () { susPick = {}; suspectSheet(); };
+    armed(x, function () {
+      var ids = L.filter(function (y) { return susPick[y.e.id]; }).map(function (y) { return y.e.id; });
+      if (!ids.length) return;
+      x.disabled = true; $('spE').textContent = '';
+      act('purgeEntries', { ids: ids }, ids.length + '件の申込を消しました').then(function () { susPick = {}; closeSheet(); }, function (er) { x.disabled = false; upd(); $('spE').textContent = er.message; });
+    });
   }
   function editEntry(id) {
     var e = S.entries.filter(function (x) { return x.id === id; })[0]; if (!e) return;
