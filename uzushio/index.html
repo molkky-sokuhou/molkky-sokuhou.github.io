@@ -770,6 +770,8 @@ var UZ = (function () {
     var fin = up.filter(function (m) { return num(m.round, 0) === R; })[0], third = matches.filter(function (m) { return m.stage === '3位決定'; })[0];
     var done = !!(fin && fin.winner && (!third || third.winner));
     var top = done ? po.filter(function (r) { return r.place && r.place <= 4; }).sort(function (a, b) { return a.place - b.place; }) : [];
+    // 4位までがそろってから確定（3位決定戦がない形でも、準決勝の敗者2人が3位タイで入るまで待つ）
+    if (done && top.length < Math.min(4, po.length)) { done = false; top = []; }
     var swOf = {}; sw.forEach(function (r) { swOf[r.id] = r; });
     var rec = function (id) { var r = swOf[id]; return r ? r.wins + '勝' + r.losses + '敗' : ''; };
     var rows = top.map(function (p) { var r = swOf[p.id] || {}; return { id: p.id, name: p.name, pref: p.pref, swiss: r.rank, rank: p.place, label: p.label, record: rec(p.id) }; });
@@ -1284,7 +1286,7 @@ var UZ = (function () {
       if (r.award) hist.push({ ts: ts, event: tag, kind: r.award, name: r.name, pref: r.pref, num: String(r.rank), detail: r.why + '（本戦 ' + r.record + '）' });
     });
     if (ki.done) hist.push({ ts: ts, event: tag, kind: '渦ノ関門', name: ki.challenger, pref: ki.challengerPref, num: String(ki.challengerSets), detail: '門番 ' + ki.gate + '（' + ki.gatePref + '）／挑戦者 ' + ki.challengerSets + '勝 → 四国外 +' + ki.challengerSets + '枠' });
-    fs.forEach(function (r, i) { hist.push({ ts: ts, event: tag, kind: '参加', name: r.name, pref: r.pref, num: String(i + 1), detail: '最終' + (i + 1) + '位' }); });
+    fs.forEach(function (r) { hist.push({ ts: ts, event: tag, kind: '参加', name: r.name, pref: r.pref, num: String(r.rank), detail: '最終' + r.label }); });
     store.put('history', hist);
     if (CUR_MODE === 'all') importResults(store, { history: hist }, now, [tag]);  // 1つにまとめた版は、年間記録にもすぐ反映
     return { ok: true, event: tag, kanmon: ki.done };
@@ -1852,7 +1854,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.09-2', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.09-3', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3242,7 +3244,7 @@ window.UZFB_OWN = true;
         + '<div class="list tw"><table><tr><th>位</th><th class="l">名前</th><th>勝</th><th>敗</th><th>差</th></tr>' + S.swiss.map(function (r) { return '<tr class="' + (r.rank <= 2 ? 't1' : up && r.rank <= up ? 't2' : '') + (r.id === id ? ' me' : '') + (up && r.rank === up && sz[1] ? '" style="border-bottom:2px solid var(--line)' : '') + '"><td>' + r.rank + '</td><td class="l">' + esc(r.name) + '</td><td>' + r.wins + '</td><td>' + r.losses + '</td><td>' + (r.diff > 0 ? '+' : '') + r.diff + '</td></tr>'; }).join('') + '</table></div>';
     }
     var gs = {}; S.prelim.forEach(function (r) { (gs[r.group] = gs[r.group] || []).push(r); });
-    h += '<h3>予選</h3><p class="small muted" style="margin:0 0 6px">勝ったセット数 ＞ 総得点。同点はモルックアウト。各組の1位は、本戦の全試合で先攻・後攻を選べます。</p>';
+    h += '<h3>予選</h3><p class="small muted" style="margin:0 0 6px">勝ったセット数 ＞ 引き分け数 ＞ 合計得点。同点はモルックアウト（3人組がある回は1セットあたりで比べます）。各組の1位は、本戦の全試合で先攻・後攻を選べます（組1位どうしは予選順位が上の人）。</p>';
     Object.keys(gs).sort().forEach(function (g) { h += '<div class="list tw"><table><tr><th class="l">' + esc(g) + '組</th><th>勝セット</th><th>得点</th></tr>' + gs[g].map(function (r, i) { return '<tr' + (r.id === id ? ' class="me"' : '') + '><td class="l">' + esc(r.name) + (i === 0 && !gs[g].some(function (x) { return x.tie; }) ? ' <span class="tag gold">先後</span>' : '') + (r.tie ? ' <span class="tag wait">同点</span>' : '') + '</td><td>' + r.setW + '</td><td>' + r.pts + '</td></tr>'; }).join('') + '</table></div>'; });
     return h;
   }
@@ -3262,7 +3264,7 @@ window.UZFB_OWN = true;
     B.push({ lunchAfter: '予選のあと' });
     for (var k = 1; k <= R; k++) { B.push({ label: '本戦 ' + k + '試合目', min: mSw, n: Math.floor(n / 2), f: (function (k) { return function (m) { return m.stage === '本戦' && +m.round === k; }; })(k) }); B.push({ lunchAfter: '本戦' + k + 'のあと' }); }
     // 上位・下位トーナメント：同じ回戦をいっしょに行う（不戦勝の試合は数えない）
-    var sz = S.tierSizes || [Math.min(4, n), 0], br = sz.filter(function (p) { return p >= 2; }).map(function (p) { var b = 1; while (b < p) b *= 2; return { p: p, B: b, R: Math.round(Math.log(b) / Math.log(2)) }; });
+    var sz = S.tierSizes && S.tierSizes[0] ? S.tierSizes : UZ.tierSizes(n), br = sz.filter(function (p) { return p >= 2; }).map(function (p) { var b = 1; while (b < p) b *= 2; return { p: p, B: b, R: Math.round(Math.log(b) / Math.log(2)) }; });
     var RT = br.reduce(function (a, x) { return Math.max(a, x.R); }, 0);
     for (var tr = 1; tr <= RT; tr++) (function (tr) {
       var cnt = 0; br.forEach(function (x, bi) { if (tr > x.R) return; cnt += tr === 1 ? x.p - x.B / 2 : x.B / Math.pow(2, tr); if (bi === 0 && tr === x.R && x.p >= 4) cnt++; });
@@ -4064,7 +4066,7 @@ window.UZFB_OWN = true;
       Array.prototype.forEach.call(p.querySelectorAll('[data-ck]'), function (b) { b.onclick = function () { b.disabled = true; var on = b.dataset.on !== '1'; act('entryFlag', { id: b.dataset.ck, field: 'checkin', value: on }).then(function () { if (on) pinToast(b.dataset.ck); }); }; });
       Array.prototype.forEach.call(p.querySelectorAll('[data-ed]'), function (b) { b.onclick = function () { xEdit(b.dataset.ed); }; });
       $('xAdd').onclick = xAddSheet;
-      if ($('xFull')) $('xFull').onclick = function () { var b = this; b.disabled = true; var ps = S.entries.filter(function (e) { return !e.cancel && e.sel !== '出場' && isFull(e.name); }); ps.reduce(function (pr, e) { return pr.then(function () { return act('entryFlag', { id: e.id, field: 'sel', value: '出場' }); }); }, Promise.resolve()).then(function () { toast(ps.length + '人を出場にしました'); }, function (er) { b.disabled = false; toast(er.message); }); };
+      if ($('xFull')) $('xFull').onclick = function () { var b = this; var ps = S.entries.filter(function (e) { return !e.cancel && e.sel !== '出場' && isFull(e.name); }), room = c.cap - c.sel; if (ps.length > room) { toast('出場の残りは' + room + '人です。フル参加の人を1人ずつ選んでください'); return; } b.disabled = true; ps.reduce(function (pr, e) { return pr.then(function () { return act('entryFlag', { id: e.id, field: 'sel', value: '出場' }); }); }, Promise.resolve()).then(function () { toast(ps.length + '人を出場にしました'); }, function (er) { b.disabled = false; toast(er.message); }); };
       if ($('xKc')) $('xKc').onclick = kiwamiCheckinSheet;
       $('xPin').onclick = pinSheet;
       Array.prototype.forEach.call(p.querySelectorAll('[data-pick]'), function (b) { b.onclick = function (ev) { ev.stopPropagation();
@@ -4177,7 +4179,7 @@ window.UZFB_OWN = true;
           // フル参加：その年の渦潮の回（渦ノ道・渦ノ極を除く）すべてに「参加」の記録がある人
           var strip = function (e) { return String(e).replace(/（.*）/, '').trim(); }, evs = {}, at = {};
           (u.season || []).forEach(function (r) { if (/^渦ノ/.test(r.event) || r.kind !== '参加') return; var e = strip(r.event); evs[e] = 1; var k = UZX.norm(r.name); (at[k] = at[k] || {})[e] = 1; });
-          var ek = Object.keys(evs), full = out.filter(function (nm) { var a = at[UZX.norm(nm)] || {}; return ek.length > 1 && ek.every(function (e) { return a[e]; }); });
+          var ek = Object.keys(evs), full = out.filter(function (nm) { var a = at[UZX.norm(nm)] || {}; return ek.length >= 1 && ek.every(function (e) { return a[e]; }); });
           p.querySelector('[data-k="出場できる人"]').value = out.join('\n');
           var fe = p.querySelector('[data-k="フル参加"]'); if (fe) fe.value = full.join('\n');
           $('sEligM').textContent = out.length + '人（渦潮の参加者から、渦ノ極に決まっている人を除きました）。フル参加（' + ek.length + '回すべて）は ' + full.length + '人。よければ「設定を保存」を押してください';
