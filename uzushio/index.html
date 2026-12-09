@@ -1915,7 +1915,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.09-7', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.09-8', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -2284,7 +2284,9 @@ window.UZFB_OWN = true;
       A = m[0]; S = m[1]; app = A.initializeApp(CONFIG, 'uzushio'); db = S.initializeFirestore(app, {}, DBID);
     });
     ready.catch(function () { U.failed = true; if (U.onChange) U.onChange(); });
-    if (U.view === 'admin') setTimeout(function () { loadAuth().catch(function () {}); }, 0);
+    // ログインの部品が読めなかったとき（電波が弱いなど）に「確かめています」のまま止まらないように、開き直しの案内を出す
+    if (U.view === 'admin') setTimeout(function () { loadAuth().catch(function () { U.authFailed = true; renderLoginBox(); }); }, 0);
+    if (U.view === 'admin') setTimeout(function () { if (!U.authKnown) { U.authSlow = true; renderLoginBox(); } }, 10000);
     var authReady = null;
     function loadAuth() {
       // ログインの部品は、データベースの部品と同時に読み込む（運営の画面だけ）
@@ -2731,7 +2733,10 @@ window.UZFB_OWN = true;
     var u = user, h = '<h2>運営の画面</h2>';
     if (FAKE) h += '<div class="note">練習です。データはこのブラウザの中だけに保存されます。</div>';
     if (U.failed) h += '<div class="pend ng"><b>Firebaseにつながりませんでした。</b><p>電波の良い場所で、ページを開き直してください。</p></div>';
-    if (!u && !U.authKnown && !FAKE) { h += '<div class="card"><p style="margin:0">ログインの状態を確かめています…</p></div>'; p.innerHTML = h; return; }
+    if (!u && !U.authKnown && !FAKE) {
+      h += '<div class="card"><p style="margin:0">ログインの状態を確かめています…</p>' + (U.authFailed || U.authSlow ? '<p class="small" style="margin:8px 0">' + (U.authFailed ? 'ログインの部品を読み込めませんでした。' : '時間がかかっています。') + '電波の良い場所で、開き直してください。</p><button class="btn sm" type="button" id="fbReload">開き直す</button>' : '') + '</div>';
+      p.innerHTML = h; var rb = document.getElementById('fbReload'); if (rb) rb.onclick = function () { location.reload(); }; return;
+    }
     if (!u) {
       h += '<p class="lead">申込の確認・当日の受付と進行・結果の修正・設定を行う画面です。運営のGoogleアカウントでログインしてください。</p><div class="card"><button class="btn wide" id="fbIn">' + (FAKE ? '練習の運営としてログイン' : 'Googleでログイン') + '</button><p class="errmsg" id="fbMsg">' + esc(loginMsg) + '</p></div>';
     } else {
@@ -3234,15 +3239,16 @@ window.UZFB_OWN = true;
     return h;
   }
   // 全シーズンの記録：過去のシーズンは開いたときだけ読む（pub/arc）
-  var ARC = null, arcErr = '', arcLoading = false;
+  var ARC = null, arcErr = '', arcLoading = false, arcSig = '';
   // 「渦潮に出た回数」に数える行：渦潮の回（渦ノ道・渦ノ極を除く）の、権利や関門ではない行（今シーズンの参加の記録と同じ）
   function countRow(r) { return r.kind !== '渦ノ関門' && r.kind !== '次回優先権' && !/^渦ノ/.test(String(r.event)); }
   function vAllSeasons(isAdm) {
     // 公開用の要約（シーズンごとの行数・最後の更新）と、読んだ中身が違えば読み直す。読み込み中は重ねて読まない
     var sig = function (a) { return JSON.stringify((a || []).map(function (x) { return [x.season, x.n != null ? x.n : (x.rows || []).length, x.last != null ? x.last : (x.rows || []).reduce(function (m, r) { return r.ts > m ? r.ts : m; }, '')]; })); };
-    if (ARC && sig(ARC) !== sig(S.archive)) ARC = null;
+    // 要約が変わったら1回だけ読み直す（読んだ中身と要約が食い違っていても、読み直しをくり返さない）
+    if (ARC && arcSig !== sig(S.archive)) ARC = null;
     if (!ARC) {
-      if (!arcErr && !arcLoading) { arcLoading = true; FB.loadArchive().then(function (a) { arcLoading = false; ARC = a; render(); }, function (e) { arcLoading = false; arcErr = (e && e.message) || '読み込めませんでした'; render(); }); }
+      if (!arcErr && !arcLoading) { arcLoading = true; arcSig = sig(S.archive); FB.loadArchive().then(function (a) { arcLoading = false; ARC = a; render(); }, function (e) { arcLoading = false; arcErr = (e && e.message) || '読み込めませんでした'; render(); }); }
       var sum = S.archive || [];
       return '<h2>全シーズン</h2>' + (arcErr ? '<div class="card"><p>' + esc(arcErr) + '</p><button class="btn sm" id="arcRe">もう一度読む</button></div>' : '<div class="card muted">過去のシーズン（' + sum.length + '）を読み込んでいます…</div>') + (function () { after(function () { var b = $('arcRe'); if (b) b.onclick = function () { arcErr = ''; render(); }; }); return ''; })();
     }
