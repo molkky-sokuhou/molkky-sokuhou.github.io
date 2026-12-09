@@ -1,16 +1,22 @@
 <div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 @@VER@@</span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
-<div id="prevBar" class="prev" hidden>プレビューの申し込みを管理しています（本番の申し込みではありません）</div>
+<div id="prevBar" class="prev" hidden>練習用の申し込みを管理しています（本番の申し込みではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">エントリー 運営画面</p></header>
-<nav class="sw" aria-label="運営画面の切り替え"><span class="pill"><a data-keepq href="./" aria-current="page">エントリー</a><a data-keepq href="../taikai/admin/">大会当日</a></span></nav>
+<nav class="sw" aria-label="運営画面の切り替え"><span class="pill"><a data-keepq href="./" aria-current="page">エントリー</a><a data-keepq href="../taikai/admin/">大会当日</a></span><span class="pill bx"><a data-box="live">本番</a><a data-box="test">練習</a></span></nav>
 <main id="main" class="adm">
   <section id="loginBox"></section>
   <div id="appBox" hidden>
     <section id="statusBox" class="astatus"></section>
+    <section id="testBox" class="testbox" hidden>
+      <p>練習では、受付の前でも本番と同じ画面で、申し込みから完了・申し込みの確認までを試せます。本番の枠の数や公開の一覧には入りません。</p>
+      <div class="row"><a class="btn main" href="../?box=test" target="_blank" rel="noopener">練習の申し込みページを開く</a></div>
+      <p class="note">メンバーに試してもらうときは、このリンクを送ってください：<br><code id="prevUrl"></code></p>
+      <p class="note">受付開始の前に、練習の申し込みをすべて消してください。本番の申し込みは消えません。</p>
+      <button type="button" class="btn sub" id="clearTest">練習の申し込みをすべて消す</button>
+    </section>
     <nav class="atabs" role="tablist">
       <button type="button" role="tab" data-tab="list" aria-selected="true">申込</button>
       <button type="button" role="tab" data-tab="add" aria-selected="false">代理登録</button>
       <button type="button" role="tab" data-tab="conf" aria-selected="false">設定</button>
-      <button type="button" role="tab" data-tab="prev" aria-selected="false">プレビュー</button>
       <button type="button" role="tab" data-tab="sys" aria-selected="false">システム</button>
     </nav>
     <section data-pane="list">
@@ -54,15 +60,6 @@
       <form id="ocf" class="af" novalidate><label class="fl">リンク（参加が確定した人の「申し込みの確認」にだけ出ます）<input name="url" inputmode="url"></label><button type="submit" class="btn main">保存</button></form>
       <h2 class="bar">運営メンバー</h2>
       <div id="staffBox"></div>
-    </section>
-    <section data-pane="prev" hidden>
-      <p>プレビューでは、受付の前でも本番と同じ画面で、申し込みから完了・申し込みの確認までを試せます。試した申し込みは本番とは別に保存され、枠の数や公開の一覧には入りません。</p>
-      <p><a class="btn main" href="../?box=test" target="_blank" rel="noopener">プレビューを開く</a></p>
-      <p class="note">メンバーに試してもらうときは、このリンクを送ってください：<br><code id="prevUrl"></code></p>
-      <div class="row"><a class="btn sub" href="./?box=test">プレビューの申し込みを管理する</a><a class="btn sub" href="./">本番の管理に戻る</a></div>
-      <h2 class="bar">片付け</h2>
-      <p class="note">受付開始の前に、プレビューの申し込みをすべて消してください。本番の申し込みは消えません。</p>
-      <button type="button" class="btn sub" id="clearTest">プレビューの申し込みをすべて消す</button>
     </section>
     <section data-pane="sys" hidden>
       <h2 class="bar" id="rulesH">データを守るルール</h2>

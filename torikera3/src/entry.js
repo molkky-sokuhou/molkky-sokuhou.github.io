@@ -479,7 +479,7 @@ function startWatch() {
 
 async function start() {
   initTheme();
-  if (BOX === 'test') { $('prevBar').hidden = false; document.title = '【プレビュー】' + document.title; }
+  if (BOX === 'test') { $('prevBar').hidden = false; document.title = '【練習】' + document.title; }
   E.fresh = { conf: false, pub: false, pools: {} };
   getLM(); // 1日たった確認リンク用のアドレスを消す
   /* 保存先を待たずに、受付の案内・残りの枠・一覧をすぐ出す（覚えた情報がなければ、受付設定の初期値で案内とカウントダウンを出す） */

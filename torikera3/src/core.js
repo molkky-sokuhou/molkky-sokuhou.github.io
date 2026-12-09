@@ -83,7 +83,9 @@ const ROOT = 't3/' + BOX;
   if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
 })();
 /* 運営画面の切り替え・行き来のリンクは、練習用（box=test）などの指定をそのまま引き継ぐ（本番を開いているときは本番のまま） */
-(() => { const q = new URLSearchParams(); ['box', 'emu', 'fake'].forEach((k) => { if (qs.get(k)) q.set(k, qs.get(k)); }); const s = q.toString(); if (s) document.querySelectorAll('a[data-keepq]').forEach((a) => { a.href = a.getAttribute('href') + '?' + s; }); })();
+(() => { const q = new URLSearchParams(); ['box', 'emu', 'fake'].forEach((k) => { if (qs.get(k)) q.set(k, qs.get(k)); }); const s = q.toString(); if (s) document.querySelectorAll('a[data-keepq]').forEach((a) => { a.href = a.getAttribute('href') + '?' + s; });
+  /* 本番｜練習の切り替え：同じ画面を、box だけ変えて開く */
+  document.querySelectorAll('a[data-box]').forEach((a) => { const u = new URLSearchParams(q); if (a.dataset.box === 'test') u.set('box', 'test'); else u.delete('box'); const t = u.toString(); a.href = location.pathname + (t ? '?' + t : ''); if (a.dataset.box === BOX) a.setAttribute('aria-current', 'page'); }); })();
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 /* 日本時間で表示する（端末の時刻の設定に左右されない） */
 function jst(ms) { const d = new Date(ms + 9 * 3600e3); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WD[d.getUTCDay()], h: d.getUTCHours(), mi: d.getUTCMinutes() }; }
@@ -661,7 +663,7 @@ function errText(e) {
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
   if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
-  if (c === 'nopool') return BOX === 'test' ? 'プレビューの準備ができていません。運営画面の「プレビュー」→「プレビューの申し込みを管理する」で「受付の準備をする」を押してください' : '受付の準備ができていません。運営にお知らせください';
+  if (c === 'nopool') return BOX === 'test' ? '練習の準備ができていません。エントリーの運営画面を「練習」に切り替えて「受付の準備をする」を押してください' : '受付の準備ができていません。運営にお知らせください';
   if (c === 'contended' || c === 'unavailable' || c === 'deadline-exceeded' || /network|offline|fetch/i.test((e && e.message) || '')) return 'NET';
   return '受け付けられませんでした（' + (c || (e && e.message) || '') + '）。もう一度お試しください';
 }

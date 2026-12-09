@@ -8,7 +8,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.75 "BIZ UDPGothi
 a{color:inherit}
 /* 運営画面の切り替え（エントリー｜大会当日）。いまの画面に色 */
 .sw{max-width:44rem;margin:-.5rem auto .25rem;padding:0 16px}
-.sw .pill{display:flex;max-width:20rem;border:2px solid var(--or);border-radius:999px;overflow:hidden}
+.sw{display:flex;gap:8px}
+.sw .pill{display:flex;flex:2;max-width:20rem;border:2px solid var(--or);border-radius:999px;overflow:hidden}
+.sw .pill.bx{flex:1;max-width:9rem;border-color:var(--ink)}
+.sw .pill.bx a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.testbox{border:2px dashed var(--ink);padding:.6rem .8rem;margin:.8rem 0}.testbox p{margin:.3rem 0}
 .sw a{flex:1;text-align:center;padding:.3rem .5rem;font-weight:700;text-decoration:none;min-height:40px;display:flex;align-items:center;justify-content:center}
 .sw a[aria-current=page]{background:var(--or);color:#1c1c1c}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--sheet);padding:4px 8px;z-index:9}

@@ -51,7 +51,7 @@ function renderStatus() {
     html = `<p class="big">受付の準備がまだです</p><p>受付開始の日時（${esc(fmtDT(DEFAULT_OPEN))}）と枠の数を、初めの値で作ります。あとから「設定」で変えられます。</p><button type="button" class="btn main" id="setup">受付の準備をする</button>`;
   } else {
     const gen = generalOf(c), pre = now < gen ? `徳島県民の先行受付中（一般受付は${fmtDT(gen)}から）` : '一般受付中';
-    const ph = BOX === 'test' ? 'プレビュー（受付開始・締め切りの日時は見ない）・' + pre : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（徳島県民の先行受付は${fmtDT(c.openAt)}から、一般受付は${fmtDT(gen)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : pre;
+    const ph = BOX === 'test' ? '練習（受付開始・締め切りの日時は見ない）・' + pre : c.stopped ? '受付を止めています' : now < c.openAt ? `受付前（徳島県民の先行受付は${fmtDT(c.openAt)}から、一般受付は${fmtDT(gen)}から）` : c.closeAt && now >= c.closeAt ? '締め切りました' : pre;
     const waiting = POOLS.filter((p) => A.pools[p].wait > 0 && A.pools[p].conf < A.pools[p].cap);
     html = `<p class="big">${esc(ph)}</p><div class="pgrid">${POOLS.map((p) => { const x = A.pools[p]; return `<div class="pc ${p.slice(0, 2)}"><b>${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}</b><span>確定 ${x.conf}／${x.cap}</span><span>待ち ${x.wait}</span><span>先行 確定 ${Math.min(x.conf, localCapOf(x, p))}／${localCapOf(x, p)}</span>${x.conf >= localCapOf(x, p) ? '<span><b>先行は<wbr>埋まった</b></span>' : ''}</div>`; }).join('')}</div>
       ${waiting.length ? `<p class="warn">空きがあり、キャンセル待ちの人がいます：${waiting.map((p) => esc(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)])).join('、')}。「申込」で先頭の人を繰り上げて、オープンチャットで連絡してください。</p>` : ''}
@@ -72,7 +72,7 @@ async function setup() {
       }
       plan.forEach(([path, data, op]) => (op === 'update' ? t.update(path, data) : t.set(path, data)));
     });
-    toast('受付の準備をしました（プレビューの準備も済みました）');
+    toast('受付の準備をしました（練習の準備も済みました）');
   } catch (e) { toast('準備できませんでした（' + ((e && e.code) || '') + '）。先に「システム」でルールを公開してください', true); }
 }
 /* 版1で作った枠には待ちの列（q）がない。申込の一覧から作る。版5より前の枠には先行の上限（localCap）がないので初期値で足す（1回だけ） */
@@ -319,7 +319,7 @@ async function saveCaps(ev) {
 
 /* ===== プレビューの片付け ===== */
 async function clearTest() {
-  dialog('<h2>プレビューの申し込みをすべて消しますか</h2><p class="note">本番の申し込みは消えません。</p>', async () => {
+  dialog('<h2>練習の申し込みをすべて消しますか</h2><p class="note">本番の申し込みは消えません。</p>', async () => {
     const tr = 't3/test/';
     /* メール・チーム名の重複よけは一覧で読めない（ルール）ので、申込から場所を割り出して消す */
     const w = [], ents = await B.list(tr + 'ent');
@@ -329,7 +329,7 @@ async function clearTest() {
     POOLS.forEach((p) => w.push({ op: 'set', path: tr + 'pools/' + p, data: { cap: DEFAULT_CAP[p], localCap: DEFAULT_LOCAL_CAP[p], seq: 0, conf: 0, wait: 0, wseq: 0, last: '', q: [] } }));
     w.push({ op: 'set', path: tr + 'conf/entry', data: { openAt: DEFAULT_OPEN, generalAt: DEFAULT_GENERAL, closeAt: 0, stopped: false } });
     for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
-    toast('プレビューの申し込みを消しました');
+    toast('練習の申し込みを消しました');
   }, '消す', true);
   /* 失敗したときに理由が英語で出ないように */
 }
@@ -469,7 +469,7 @@ function enterRulesOnly() {
 function setTab(t) { A.tab = t; document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false')); document.querySelectorAll('[data-pane]').forEach((s) => { s.hidden = s.dataset.pane !== t; }); }
 async function start() {
   initTheme();
-  if (BOX === 'test') { $('prevBar').hidden = false; $('toPart').href = '../?box=test'; }
+  if (BOX === 'test') { $('prevBar').hidden = false; $('testBox').hidden = false; $('toPart').href = '../?box=test'; }
   $('prevUrl').textContent = location.origin + location.pathname.replace(/admin\/?$/, '') + '?box=test';
   document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
   ['fDiv', 'fKind', 'fSt'].forEach((id) => { $(id).onchange = renderList; }); $('fQ').oninput = renderList;
