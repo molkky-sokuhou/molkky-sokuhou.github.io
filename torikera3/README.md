@@ -41,3 +41,9 @@
 - ルールの版8（大会当日を足した）。公開はエントリーの運営画面の「システム」で
 - 試験：`node test/engine_test.js`（計算）・`node test/rules_test.js`（ルールの模擬）・`python3 test/day.py`（通し）・`python3 test/day_big.py`（60・25チーム）。画面の写しは test/shots/（git に入れない）
 - チャッピーのレビュー：html-studio の 057〜062
+
+## エミュレーターで通す（本物の Firebase に書かずに、本物のルールで試す）
+- `?emu=1` を付けると、この端末の Firebase エミュレーター（127.0.0.1 の 8080・9099）につなぐ。運営のログインは試験用のアドレス（localStorage の `t3_emu_email`。なければ owner@example.com）
+- 手順（`test/emu/` で）：`npm i firebase-tools@13` → `npm pack firebase@13.2.0 && mkdir .fb && tar xzf firebase-13.2.0.tgz -C .fb`（`.fb/package/`）→ `node mkrules.js` → `npx firebase emulators:start --only firestore,auth --project torikera3-afec3`。別の窓で、リポジトリの一番上で `python3 -m http.server 5005 --bind 127.0.0.1`、`node emu_test.js`
+- 確かめること：運営の名簿・当日の準備→抽選・公開→大会中・参加者のPINと結果の形・2台の同時入力・運営2台の確定の止まり方・練習データを消す（23項目）
+- 申し込み（エントリーページから）はエミュレーターでは通らなかったので、運営として直接書いている（本物では通る。理由は未確認）
