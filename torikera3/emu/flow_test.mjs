@@ -1,7 +1,9 @@
-/* トリケラスリー 大会当日：Firebase の模擬環境（エミュレーター）で、本物のルールのまま通す。手順は README の「エミュレーターで通す」
-   ページは http://127.0.0.1:5005（リポジトリの一番上を python3 -m http.server で出す）、Firebase の部品は .fb/ から出す */
-const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
-const REPO = path.resolve(__dirname, '../../..'), FB = __dirname + '/.fb/package/', SITE = 'http://127.0.0.1:5005/torikera3/';
+/* トリケラスリー 大会当日：エミュレーターで、運営・参加者の画面を自動で通す（emu/README.md の「3. 画面の通し試験（自動）」）
+   ページは http://127.0.0.1:8000（リポジトリの一番上で python3 -m http.server 8000）。Firebase の部品（www.gstatic.com）は
+   ネットにつながらない場所でも動くように .fb/package/（npm pack firebase@13.2.0 を展開したもの）から出す */
+import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url)); const { chromium } = createRequire(import.meta.url)('playwright');
+const FB = __dirname + '/.fb/package/', SITE = 'http://127.0.0.1:8000/torikera3/';
 let n = 0, ng = 0; const T0 = Date.now(); const check = (c, l) => { l = '[' + Math.round((Date.now() - T0) / 1000) + 's] ' + l; if (c) { n++; console.log('ok', l); } else { ng++; console.log('NG', l); } };
 const serve = async (route) => {
   const u = new URL(route.request().url());

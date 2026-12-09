@@ -1,0 +1,156 @@
+rules_version = '2';
+// トリケラスリー2歩目 エントリー  ルールの版 8
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null && request.auth.token.email_verified == true; }
+    function google() { return signed() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function owner() { return google() && request.auth.token.email == 'owner@example.com'; }
+    function isStaff() { return owner() || (google() && request.auth.token.email in get(/databases/$(database)/documents/t3staff/list).data.emails); }
+    // 道筋は区切りごとに入れる。$( ) に「pub/xxx」のようなスラッシュ入りの文字を入れると1つの区切りになり、別の文書を見てしまう（版2までの不具合）
+    function P(box, col, id) { return /databases/$(database)/documents/t3/$(box)/$(col)/$(id); }
+    function s(v, n) { return v is string && v.size() <= n; }
+    function req(v, n) { return s(v, n) && v.size() > 0; }
+    function opt(d, k, n) { return s(d.get(k, ''), n); }
+    function openNow(box) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return box == 'test' || (request.time.toMillis() >= c.openAt && (c.closeAt == 0 || request.time.toMillis() < c.closeAt) && c.stopped != true);
+    }
+    // 一般受付（generalAt）の前は、徳島県民の条件にチェックした申し込みだけ（プレビューも同じ）。generalAt がなければ 2027-01-26 6:00
+    function localOk(box, d) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return d.local == true || request.time.toMillis() >= c.get('generalAt', 1800910800000);
+    }
+    // 先行受付中（一般受付の前）は、確定の数が先行の上限（localCap）に届くまで。キャンセル待ちにはしない（版5）
+    function preOk(box, d, b, room) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return request.time.toMillis() >= c.get('generalAt', 1800910800000)
+        || (room && b.conf < b.get('localCap', {'ex_team':27,'ex_solo':9,'bg_team':11,'bg_solo':5}[d.pool]));
+    }
+    function teamOk(d) {
+      return req(d.get('name', ''), 30) && req(d.get('kana', ''), 40) && req(d.get('m1', ''), 40) && req(d.get('m2', ''), 40) && req(d.get('m3', ''), 40) && opt(d, 'm4', 40)
+        && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
+    }
+    function soloOk(d) { return opt(d, 'with', 80) && !d.keys().hasAny(['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4']); }
+    function entOk(box, key, d) {
+      let pp = /databases/$(database)/documents/t3/$(box)/pools/$(d.pool);
+      let b = get(pp).data;
+      let a = getAfter(pp).data;
+      let bq = b.get('q', []);
+      let room = b.conf < b.cap && b.wait == 0;
+      return d.keys().hasOnly(['key','pool','div','kind','no','seq','status','wno','name','kana','nameKey','m1','m2','m3','m4','rep','phone','mail','oc','club','pref','with','sns','local','pin','at','dev'])
+        && d.keys().hasAll(['key','pool','div','kind','no','seq','status','wno','rep','phone','mail','oc','pin','at','sns','local'])
+        && d.pool in ['ex_team','ex_solo','bg_team','bg_solo']
+        && d.div == d.pool.split('_')[0] && d.kind == d.pool.split('_')[1]
+        && d.key == key && key.size() >= 16 && key.size() <= 40
+        && req(d.rep, 40) && req(d.phone, 20) && req(d.oc, 40) && opt(d, 'club', 40) && opt(d, 'pref', 10) && d.get('dev', '') == '' && d.sns is bool
+        && d.local is bool && localOk(box, d) && preOk(box, d, b, room)
+        && d.mail is string && d.mail.size() <= 120 && d.mail.lower() == d.mail && d.mail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && (!signed() || d.mail == request.auth.token.email)
+        && d.pin is string && d.pin.matches('^[0-9]{6}$')
+        && (d.kind == 'team' ? teamOk(d) : soloOk(d))
+        && d.seq == b.seq + 1 && a.seq == d.seq && a.last == key && a.cap == b.cap
+        && d.no == {'ex_team':'E','ex_solo':'ES','bg_team':'B','bg_solo':'BS'}[d.pool] + string(d.seq)
+        && (room
+          ? (d.status == 'ok' && d.wno == 0 && a.conf == b.conf + 1 && a.wait == b.wait && a.wseq == b.wseq && a.get('q', []) == bq)
+          : (d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
+        && d.at == request.time
+        && getAfter(P(box, 'pub', key)).data.no == d.no
+        && getAfter(P(box, 'mail', d.mail)).data.key == key
+        && (d.kind == 'solo' || getAfter(P(box, 'name', d.div + '_' + d.nameKey)).data.key == key);
+    }
+    function newEnt(box, key) { return key is string && !exists(P(box, 'ent', key)) && existsAfter(P(box, 'ent', key)); }
+    function pubOk(box, key, d) {
+      let e = getAfter(P(box, 'ent', key)).data;
+      return newEnt(box, key) && d.keys().hasOnly(['no','div','kind','status','wno','name','at'])
+        && d.no == e.no && d.div == e.div && d.kind == e.kind && d.status == e.status && d.wno == e.wno
+        && d.name == (e.kind == 'team' ? e.name : '') && d.at == request.time;
+    }
+    function confirmedApplicant(box) {
+      return signed() && get(P(box, 'pub', get(P(box, 'mail', request.auth.token.email)).data.key)).data.status == 'ok';
+    }
+    match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
+    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 8; }
+    match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
+    match /t3/{box}/pools/{p} {
+      allow read: if true;
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (openNow(box)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq','conf','wait','wseq','last','q'])
+        && newEnt(box, request.resource.data.last)
+        && getAfter(P(box, 'ent', request.resource.data.last)).data.pool == p);
+    }
+    match /t3/{box}/ent/{key} {
+      allow get, list: if isStaff() || (signed() && resource.data.mail == request.auth.token.email);
+      allow create: if isStaff() || (openNow(box) && entOk(box, key, request.resource.data));
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/pub/{key} {
+      allow read: if true;
+      allow create: if isStaff() || pubOk(box, key, request.resource.data);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/mail/{m} {
+      allow get: if true;
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
+        && getAfter(P(box, 'ent', request.resource.data.key)).data.mail == m);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/name/{n} {
+      allow get: if true;
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
+        && getAfter(P(box, 'ent', request.resource.data.key)).data.div + '_' + getAfter(P(box, 'ent', request.resource.data.key)).data.nameKey == n);
+      allow update, delete: if isStaff();
+    }
+    match /t3/{box}/sec/{d} { allow read: if isStaff() || confirmedApplicant(box); allow write: if isStaff(); }
+    match /t3/{box}/log/{id} { allow read, write: if isStaff(); }
+
+    // ===== 大会当日 =====
+    function dayPhase(box) { return get(P(box, 'dconf', 'main')).data.get('phase', 'wait'); }
+    function dayPub(box) { return exists(P(box, 'dconf', 'main')) && dayPhase(box) in ['pair', 'live', 'done']; }
+    // 得点：0〜50の整数。セットは { p:[チームごとの得点], d:[失格したチームの番号] }（Firestore は配列の直下に配列を置けない）
+    function iv(v) { return v is int && v >= 0 && v <= 50; }
+    function pOk(p, n) { return p is list && p.size() == n && iv(p[0]) && iv(p[1]) && (n < 3 || iv(p[2])); }
+    function ti(v, n) { return v is int && v >= 0 && v < n; }
+    function dOk(d, n) { return d is list && d.size() < n && (d.size() < 1 || ti(d[0], n)) && (d.size() < 2 || (ti(d[1], n) && d[1] != d[0])); }
+    function no2(p, n) { return !(p[0] == 50 && p[1] == 50) && (n < 3 || (!(p[0] == 50 && p[2] == 50) && !(p[1] == 50 && p[2] == 50))); }
+    function sOk(s, i, n) { return i >= s.size() || (s[i] is map && s[i].keys().hasOnly(['p', 'd']) && pOk(s[i].p, n) && no2(s[i].p, n) && (!('d' in s[i]) || dOk(s[i].d, n))); }
+    function setsOk(s, n) { return s is list && s.size() >= 1 && s.size() <= 8 && sOk(s, 0, n) && sOk(s, 1, n) && sOk(s, 2, n) && sOk(s, 3, n) && sOk(s, 4, n) && sOk(s, 5, n) && sOk(s, 6, n) && sOk(s, 7, n); }
+    function resOk(box, id) {
+      let b = resource.data;
+      let a = request.resource.data;
+      let r = a.res;
+      let pf = getAfter(P(box, 'dproof', id)).data;
+      return dayPhase(box) == 'live'
+        && b.get('res', null) == null && b.get('lock', false) != true && b.get('none', false) != true
+        && a.diff(b).affectedKeys().hasOnly(['res', 'rat'])
+        && r is map && r.keys().hasOnly(['s', 'p', 'end', 'by', 'teams', 'n'])
+        && r.keys().hasAll(['s', 'by', 'teams', 'n'])
+        && r.teams == b.teams && r.by in b.teams
+        && b.teams.size() >= 2 && b.teams.size() <= 3 && setsOk(r.s, b.teams.size())
+        && (b.get('fmt', '') != 'pre' || r.s.size() == 2) && (!(b.get('fmt', '') in ['f2', 't3f2']) || r.s.size() == 2 || (r.s.size() == 1 && r.get('end', false) == true))
+        && (!(b.get('fmt', '') in ['k2', 't3k2']) || r.s.size() >= 2 || r.get('p', false) == true || r.get('end', false) == true)
+        && (b.get('fmt', '') != 'k3' || r.s.size() >= 3 || r.get('p', false) == true || r.get('end', false) == true)
+        && (!('p' in r) || r.p is bool) && (!('end' in r) || r.end is bool) && !(r.get('p', false) == true && r.get('end', false) == true)
+        && r.n is string && r.n.size() >= 8 && r.n.size() <= 40
+        && a.rat == request.time
+        && !exists(P(box, 'dproof', id))
+        && pf.by == r.by && pf.n == r.n
+        && pf.pin == get(P(box, 'dsec', r.by)).data.pin;
+    }
+    match /t3/{box}/dconf/{d} { allow read: if d == 'main' || isStaff() || dayPub(box); allow write: if isStaff(); }
+    match /t3/{box}/dm/{id} {
+      allow read: if isStaff() || dayPub(box);
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || resOk(box, id);
+    }
+    match /t3/{box}/dproof/{id} {
+      allow read, update, delete: if isStaff();
+      allow create: if isStaff() || (request.resource.data.keys().hasOnly(['pin', 'by', 'n'])
+        && request.resource.data.pin is string && request.resource.data.pin.size() <= 10
+        && get(P(box, 'dm', id)).data.get('res', null) == null
+        && getAfter(P(box, 'dm', id)).data.res.by == request.resource.data.by);
+    }
+    match /t3/{box}/dsec/{t} { allow read, write: if isStaff(); }
+    match /t3/{box}/dstaff/{d} { allow read, write: if isStaff(); }
+  }
+}

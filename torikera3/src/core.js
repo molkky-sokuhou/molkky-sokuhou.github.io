@@ -37,9 +37,9 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const qs = new URLSearchParams(location.search);
 const BOX = qs.get('box') === 'test' ? 'test' : 'live';
 const FAKE = qs.get('fake') === '1' || !!window.__FAKE;
-/* ?emu=1：Firebase の模擬環境（エミュレーター。この端末の 127.0.0.1 で動かす）につなぐ。本物の Firebase には書かない。
-   ルールは本物と同じ。運営のログインは、試験用のアドレス（localStorage の t3_emu_email）で入る */
-const EMU = qs.get('emu') === '1' && !FAKE;
+/* ?emu=1：Google公式のエミュレーター（Firebase Emulator Suite）につなぐ。自分のパソコン（localhost）で開いたときだけ効く。
+   運営のログインもエミュレーターの偽アカウントでできるので、本物の運営名簿をゆるめずに通しの試験ができる（emu/README.md） */
+const EMU = qs.get('emu') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ROOT = 't3/' + BOX;
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 /* 日本時間で表示する（端末の時刻の設定に左右されない） */
@@ -263,14 +263,14 @@ async function fireBackend(opts) {
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
   const app = A.initializeApp(firebaseConfig);
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
-  if (EMU) F.connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  if (EMU) F.connectFirestoreEmulator(db, location.hostname, 8080);
   let U = null, auth = null, authP = null, authInit = false;
   const authSubs = new Set();
   function loadAuth() {
     if (!authP) {
       authP = import(FB_BASE + 'firebase-auth.js').then((m) => {
         U = m; auth = U.getAuth(app); auth.languageCode = 'ja';
-        if (EMU) U.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+        if (EMU) U.connectAuthEmulator(auth, 'http://' + location.hostname + ':9099', { disableWarnings: true });
         U.onAuthStateChanged(auth, () => { authInit = true; const u = api.user(); authSubs.forEach((f) => { try { f(u); } catch (e) {} }); });
         return auth;
       });
@@ -318,8 +318,8 @@ async function fireBackend(opts) {
     /* 読み込み済みで最初の知らせが済んでいたら、いまの状態をすぐ1回知らせる（運営画面は先に auth を読み込むため） */
     onAuth(cb) { authSubs.add(cb); if (!auth) setTimeout(() => { if (!auth) cb(null); }, 0); else if (authInit) setTimeout(() => cb(api.user()), 0); return () => authSubs.delete(cb); },
     /* ポップアップは押した直後に開かないと止められるので、auth を読み込み済みならすぐ開く（運営画面は最初に読み込む） */
-    googleLogin() { const go = () => {
-      if (EMU) { const email = localStorage.getItem('t3_emu_email') || 'owner@example.com'; return U.signInWithCredential(auth, U.GoogleAuthProvider.credential(JSON.stringify({ sub: 'emu-' + email, email, email_verified: true }))); } const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, p); }; return auth ? go() : loadAuth().then(go); },
+    /* エミュレーターで localStorage に t3_emu_email があれば、画面の自動試験（emu/flow_test.js）用に、その偽アカウントでそのまま入る */
+    googleLogin() { const go = () => { const em = EMU && localStorage.getItem('t3_emu_email'); if (em) return U.signInWithCredential(auth, U.GoogleAuthProvider.credential(JSON.stringify({ sub: 'emu-' + em, email: em, email_verified: true }))); const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, p); }; return auth ? go() : loadAuth().then(go); },
     async logout() { if (auth) return U.signOut(auth); },
     async sendLink(email, url) { await loadAuth(); return U.sendSignInLinkToEmail(auth, email, { url, handleCodeInApp: true }); },
     /* メールのリンクかどうか。auth を読み込む前は、URLに oobCode があるかで見る（あれば auth を読み込んで確かめ直す） */

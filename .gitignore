@@ -1,2 +1,5 @@
 torikera3/test/shots/
 __pycache__/
+torikera3/emu/node_modules/
+torikera3/emu/*.log
+torikera3/emu/.fb/

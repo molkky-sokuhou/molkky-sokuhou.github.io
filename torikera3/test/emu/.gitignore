@@ -1,5 +1,0 @@
-firestore.rules
-.fb/
-node_modules/
-*.log
-package*.json

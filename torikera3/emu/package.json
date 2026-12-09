@@ -1,0 +1,16 @@
+{
+  "name": "torikera3-emu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "emu": "firebase emulators:start --project demo-torikera3 --only firestore,auth",
+    "test:rules": "firebase emulators:exec --project demo-torikera3 --only firestore \"node --test rules.test.mjs\"",
+    "seed": "node seed.mjs"
+  },
+  "devDependencies": {
+    "firebase-tools": "^13.0.0",
+    "@firebase/rules-unit-testing": "^3.0.0",
+    "firebase": "^11.0.0",
+    "firebase-admin": "^12.0.0"
+  }
+}
