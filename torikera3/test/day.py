@@ -60,6 +60,7 @@ async def main():
           E.forEach(([k,d]) => w.push({op:'set', path:'t3/test/ent/'+k, data:d})); await B.batch(w); }""", ents)
         await adm.wait_for_timeout(500)
         check(await adm.is_visible('#setupBtn'), '最初は「当日の準備を始める」')
+        check(await adm.evaluate("!window.__t3a.A.entsSub"), '開いたときは申し込みの一覧を読まない（受付・準備・請求を開いたときに読む）')
         await adm.click('#setupBtn'); await adm.wait_for_timeout(800)
         c = await adm.evaluate("window.__t3a.B.get('t3/test/dconf/main')")
         check(c and c['phase'] == 'wait' and len(c['mini']) == 3, '準備：公開待ち・ミニゲーム3つ')

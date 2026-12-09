@@ -110,7 +110,7 @@ async function writePubSum() {
   try { await B.batch([{ op: 'set', path: ROOT + '/conf/pubsum', data: { rows, upto: atMs(upto), at: TS } }]); } catch (e) {}
 }
 async function fixQueues() {
-  if (qFixed || !A.entsLoaded || !POOLS.every((p) => A.pools[p])) return;
+  if (qFixed || !A.staff || !A.entsLoaded || !POOLS.every((p) => A.pools[p])) return;
   qFixed = true;
   const needL = POOLS.filter((p) => typeof A.pools[p].localCap !== 'number');
   if (needL.length) {
@@ -433,31 +433,39 @@ async function enter() {
   /* 運営かどうかは、運営だけが読める名簿が読めるかで確かめる（名簿がまだなければ、ルールの持ち主として作る） */
   let st = null;
   A.ownerOnly = false; $('appBox').classList.remove('rulesonly');
+  /* 速さのため、運営かどうかの確認と同時に、データの読み込みも始める（運営でなければ止める。画面は確認が済むまで出さない） */
+  startSubs();
   /* 返事が来ないまま待ち続けないよう、8秒で区切って1回だけ読み直す */
   for (let i = 0; ; i++) {
     try { st = await within(B.get('t3staff/list'), 8000); break; }
     catch (e) {
       if (seq !== A.authSeq) return;
       if (e && e.code === 'permission-denied') {
+        stopSubs();
         if (await isRememberedOwner()) return enterRulesOnly();
         A.staff = false; renderLogin(); $('appBox').hidden = true; return;
       }
-      if (i >= 1) return showStuck('サーバーに<wbr>つながりませんでした');
+      if (i >= 1) { stopSubs(); return showStuck('サーバーに<wbr>つながりませんでした'); }
     }
   }
   if (seq !== A.authSeq) return;
   if (!st) {
     try { await B.batch([{ op: 'set', path: 't3staff/list', data: { owner: A.me.email, emails: [A.me.email] } }]); st = { owner: A.me.email, emails: [A.me.email] }; }
-    catch (e) { A.staff = false; renderLogin(); $('appBox').hidden = true; return; }
+    catch (e) { stopSubs(); A.staff = false; renderLogin(); $('appBox').hidden = true; return; }
   }
   A.staff = st; renderLogin(); $('appBox').hidden = false; rememberOwner();
+  renderStatus(); renderConf(); renderList(); renderSys();
+  /* 確認より先に届いていた一覧で、運営だけがする片付け（待ちの列・公開一覧のまとめ）を始める */
+  fixQueues(); if (A.entMeta) schedulePubSum(A.entMeta);
+  checkRules();
+}
+function startSubs() {
   A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); }));
   POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); fixQueues(); })));
-  A.unsub.push(B.subCol(ROOT + '/ent', (rows, meta) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; renderList(); fixQueues(); schedulePubSum(meta); }, () => toast('申込を読めませんでした', true), true));
+  A.unsub.push(B.subCol(ROOT + '/ent', (rows, meta) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; A.entMeta = meta; renderList(); fixQueues(); schedulePubSum(meta); }, () => { if (A.staff) toast('申込を読めませんでした', true); }, true));
   A.unsub.push(B.subDoc(ROOT + '/conf/pubsum', (x) => { A.pubsum = x; }, () => {}));
   A.unsub.push(B.subDoc(ROOT + '/sec/oc', (x) => { A.oc = (x && x.url) || ''; renderStatus(); renderConf(); }));
   A.unsub.push(B.subDoc('t3/live/conf/deploy', (x) => { A.deploy = x || {}; renderSys(); }));
-  checkRules();
 }
 /* 持ち主だけ：ルールが古くて名簿が読めないとき、「システム」（ルールの公開）だけを出す */
 function enterRulesOnly() {

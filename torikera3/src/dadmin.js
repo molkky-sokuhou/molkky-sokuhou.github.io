@@ -28,9 +28,13 @@ async function boot() {
     A.unsub.forEach((f) => { try { f(); } catch (e) {} }); A.unsub = [];
     A.me = u; A.staff = null; A.pins = null;
     if (!u) { renderLogin(); return; }
+    /* 速さのため、運営かどうかの確認と、データの読み込みを同時に始める（運営でなければ読み込みを止める。画面は確認が済むまで出さない） */
+    const seq = (A.authSeq = (A.authSeq || 0) + 1);
+    startSubs();
     try { await within(B.get('t3staff/list'), 15000); A.staff = true; } catch (e) { A.staff = e && e.code === 'permission-denied' ? false : null; }
+    if (seq !== A.authSeq) return;
     renderLogin();
-    if (A.staff) enter();
+    if (A.staff) enter(); else { A.unsub.forEach((f) => { try { f(); } catch (e) {} }); A.unsub = []; A.entsSub = false; }
   });
   window.addEventListener('online', net); window.addEventListener('offline', net);
 }
@@ -44,8 +48,8 @@ function renderLogin() {
   $('login').onclick = () => B.googleLogin().catch((e) => toast('ログインできませんでした（' + ((e && e.code) || '') + '）', true));
   if ($('logout')) $('logout').onclick = () => B.logout();
 }
-function enter() {
-  $('appBox').hidden = false;
+function startSubs() {
+  A.entsSub = false; A.entsLoaded = false; A.ents = [];
   const sub = (path, f) => A.unsub.push(B.subDoc(path, (x) => { f(x); paint(); }, subErr));
   sub(P('dconf', 'main'), (x) => { A.conf = x; });
   sub(P('dconf', 'teams'), (x) => { A.teams = x; setTeams((x && x.rows) || []); });
@@ -56,13 +60,25 @@ function enter() {
   sub(P('dstaff', 'bill'), (x) => { A.bill = x || { rows: {} }; });
   sub(P('dstaff', 'draft'), (x) => { A.draft = x && x.g ? Object.assign({}, x, { g: decDraft(x.g) }) : x; });
   A.unsub.push(B.subCol(ROOT + '/dm', (rows) => { A.ms = rows.map(decM); paint(); schedAuto(); }, subErr));
+}
+/* 申し込みの一覧（電話・メール・PINを含む）は、使うタブ（受付・準備・請求）を開いたときに初めて読む（開くときの読み込みを減らす） */
+const ENT_TABS = ['recv', 'prep', 'bill'];
+function ensureEnts() {
+  if (A.entsSub || !A.staff) return;
+  A.entsSub = true;
+  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows; A.entsLoaded = true; paint(); }, subErr));
+}
+function entsReady() { if (A.entsLoaded) return true; ensureEnts(); toast('申し込みを読み込んでいます。少し待ってから、もう一度押してください', true); return false; }
+function enter() {
+  $('appBox').hidden = false;
+  if (A.entered) { paint(true); checkRules(); schedAuto(); return; }
+  A.entered = true; schedAuto();
   setInterval(schedAuto, 60000); // まとめの書き込みに失敗していても、1分ごとにやり直す
-  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows; paint(); }, subErr));
   checkRules();
   document.querySelectorAll('.atabs2 [data-tab]').forEach((b) => { b.onclick = () => { A.tab = b.dataset.tab; A.sel = null; paint(true); }; });
   setInterval(() => { if ($('ov').hidden && !isTyping()) paint(); }, 30000);
 }
-function subErr(e) { if (e && e.code === 'permission-denied') toast('読めないデータがあります。ルールの公開（システム）を確かめてください', true); }
+function subErr(e) { if (e && e.code === 'permission-denied' && A.staff === true) toast('読めないデータがあります。ルールの公開（システム）を確かめてください', true); }
 const isTyping = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') && $('pane').contains(a); };
 let paintT = null;
 function paint(force) {
@@ -70,6 +86,7 @@ function paint(force) {
   renderStatus();
   document.querySelectorAll('.atabs2 [data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === A.tab ? 'true' : 'false'));
   const f = { run: paneRun, recv: paneRecv, res: paneRes, rank: paneRank, time: paneTime, news: paneNews, prep: panePrep, bill: paneBill, data: paneData, conf: paneConf, sys: paneSys }[A.tab];
+  if (ENT_TABS.includes(A.tab) && !A.entsLoaded) { ensureEnts(); $('pane').innerHTML = '<p class="note">申し込みを読み込んでいます…</p>'; return; }
   const y = window.scrollY; f(); window.scrollTo(0, y);
 }
 /* ===== 数える ===== */
@@ -717,6 +734,7 @@ function randSolo(div) {
   confirmBox('残りを抽選で組む', `${free.length}人を3人ずつ組みます${free.length % 3 ? `（${free.length % 3}人余ります）` : ''}。`, () => updSolo((L) => { let n = L.filter((t) => t.div === div).length; const add = []; for (let i = 0; i + 3 <= free.length; i += 3) { n++; add.push({ id: 'S' + randKey(10), div, name: '個人チーム' + n, kana: 'こじんちーむ' + n, members: free.slice(i, i + 3), pin: randPin() }); } return L.concat(add); }, '組みました'));
 }
 function drawDraft() {
+  if (!entsReady()) return;
   const E = entrants(), g = {};
   DIVS2.forEach((div) => { g[div] = ENG.drawGroups(E.filter((x) => x.div === div).map((x) => x.id), div, Math.random); });
   run('下書きを作りました', () => B.batch([{ op: 'set', path: P('dstaff', 'draft'), data: { g: encDraft(g), at: Date.now(), by: A.me.email } }]));
@@ -731,6 +749,7 @@ function swapDraft(id) {
   run('入れ替えました', () => B.batch([{ op: 'set', path: P('dstaff', 'draft'), data: { g: encDraft(g), at: Date.now(), by: A.me.email } }]));
 }
 function publishDraft() {
+  if (!entsReady()) return;
   const E = entrants(), g = A.draft.g, c = A.conf || {};
   const ids = new Set(E.map((x) => x.id)), inDraft = new Set(DIVS2.flatMap((d) => (g[d] || []).flat()));
   const miss = E.filter((x) => !inDraft.has(x.id)), gone = [...inDraft].filter((x) => !ids.has(x));
@@ -763,6 +782,7 @@ function publishDraft() {
   });
 }
 async function showPins() {
+  if (!entsReady()) return;
   const E = entrants();
   $('pinBox').innerHTML = `<table class="tbl"><thead><tr><th>部門</th><th>組</th><th>チーム</th><th>PIN</th></tr></thead><tbody>${E.sort((a, b) => a.div.localeCompare(b.div) || (T.byId[a.id] || {}).no - (T.byId[b.id] || {}).no).map((x) => `<tr><td>${SHORT[x.div]}</td><td>${(T.byId[x.id] || {}).grp || ''}</td><td>${esc(x.name)}</td><td><b>${esc(x.pin)}</b></td></tr>`).join('')}</tbody></table><p class="note">本部の人だけが見てください。</p>`;
 }
