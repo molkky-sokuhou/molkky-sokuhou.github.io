@@ -185,7 +185,7 @@ footer .lnk{background:none;border:0;text-decoration:underline;cursor:pointer;pa
 var UZ = (function () {
   var SHIKOKU = ['徳島', '香川', '愛媛', '高知'];
   var PREFS = ['徳島', '香川', '愛媛', '高知', '四国外'];
-  var TIERS = ['決勝'];  // 本戦（スイスドロー）上位4名で行う決勝トーナメント
+  var TIERS = ['決勝', '下位'];  // 本戦（スイスドロー）の順位で、上位トーナメント（stage '決勝'）と下位トーナメント（stage '下位'）。2027シーズンから
 
   var COMMON = {
     '大会名': '徳島モルックシングルス大会「渦潮」',
@@ -213,9 +213,9 @@ var UZ = (function () {
   // OBI（外部のスコア入力システム）との連携。OBI連携：空＝使わない／OBI＝OBIで進行中／渦潮で続行＝OBIから引き取った
   Object.assign(DEFAULTS.all, { 'OBI連携': '', 'OBIの大会URL': '', '連携キー': '', 'OBI最終受信': '', 'OBI引き取り': '', 'OBI受信番号': '', 'OBI大会ID': '', 'OBI ID対応': '' });
   // 当日の時間の目安（運営画面で＋−して変える）
-  Object.assign(DEFAULTS.all, { '試合開始': '9:20', '予選1試合（分）': '30', '本戦1試合（分）': '40', '入れ替え（分）': '5', '昼休み（分）': '0', '昼休みの位置': '予選のあと' });
+  Object.assign(DEFAULTS.all, { '試合開始': '9:20', '予選1試合（分）': '30', '本戦1試合（分）': '40', '入れ替え（分）': '5', '昼休み（分）': '0', '昼休みの位置': '予選のあと', '上位トーナメントの人数': '' });
   var CUR_MODE = 'all';
-  var CAN_BE_EMPTY = ['当日用のシートURL', 'ブロック名', 'オープンチャット名', '運営パスコード', '入力パスコード', '優先権者', 'オープンチャットURL', 'お知らせ', '関門挑戦者', '関門結果', 'エントリーのシートURL', '指定枠', 'OBI連携', 'OBIの大会URL', '連携キー', 'OBI最終受信', '昼休みの位置', 'OBI引き取り', 'OBI受信番号', 'OBI大会ID', 'OBI ID対応'];
+  var CAN_BE_EMPTY = ['当日用のシートURL', 'ブロック名', 'オープンチャット名', '運営パスコード', '入力パスコード', '優先権者', 'オープンチャットURL', 'お知らせ', '関門挑戦者', '関門結果', 'エントリーのシートURL', '指定枠', 'OBI連携', 'OBIの大会URL', '連携キー', 'OBI最終受信', '昼休みの位置', 'OBI引き取り', 'OBI受信番号', 'OBI大会ID', 'OBI ID対応', '上位トーナメントの人数'];
   var SECRET = ['オープンチャットURL', 'オープンチャット名', '当日用のシートURL', '運営パスコード', '入力パスコード', 'エントリーのシートURL', 'ブロック名', '連続受付の上限（10分）', '連携キー', 'OBI ID対応'];
   if (!Object.assign) Object.assign = function (t) { for (var i = 1; i < arguments.length; i++) for (var k in arguments[i]) t[k] = arguments[i][k]; return t; };
 
@@ -508,7 +508,8 @@ var UZ = (function () {
     });
     var rows = Object.keys(rec).map(function (k) { return rec[k]; });
     rows.forEach(function (r) { r.buch = r.opps.reduce(function (s, o) { return s + (rec[o] ? rec[o].wins : 0); }, 0); r.diff = r.setW - r.setL; });
-    rows.sort(function (a, b) { return b.wins - a.wins || b.diff - a.diff || b.buch - a.buch || a.pre - b.pre; });
+    // 2027シーズン：対戦相手の勝数合計は使わない（勝数 ＞ 得失セット差 ＞ 予選順位）
+    rows.sort(function (a, b) { return b.wins - a.wins || b.diff - a.diff || a.pre - b.pre; });
     rows.forEach(function (r, i) { r.rank = i + 1; });
     return rows;
   }
@@ -541,6 +542,7 @@ var UZ = (function () {
     }
     return rec(order);
   }
+  function groupFirsts(pre) { var best = {}, out = {}; pre.forEach(function (r) { if (!best[r.group] || r.rank < best[r.group].rank) best[r.group] = r; }); for (var g in best) out[best[g].id] = 1; return out; }
   function startSwissRound(store) {
     var entries = store.get('entries'), matches = store.get('matches'), st = settingsOf(store, "day");
     var pre = prelimStandings(entries, matches);
@@ -572,10 +574,13 @@ var UZ = (function () {
       pairs = pairSwiss(ids, winsOf, playedPairs(matches));
       if (!pairs) pairs = pairSwiss(ids, winsOf, {});
     }
+    // 予選の各組1位は、本戦の全試合で先攻・後攻を選べる（組1位どうしは予選順位が上の人）
+    var gTop = groupFirsts(pre);
     pairs.forEach(function (pr, i) {
       var a = pr[0], b = pr[1];
       if (preRank[b] < preRank[a]) { var t = a; a = b; b = t; }
-      matches.push({ id: '本戦' + round + '-' + (i + 1), stage: '本戦', round: round, no: i + 1, group: '', court: courtLabel(i, courts), p1: a, p2: b, sets: '', winner: '', mo: '', by: '', ts: '', src1: '', src2: '' });
+      var ch = gTop[a] ? a : gTop[b] ? b : '';
+      matches.push({ id: '本戦' + round + '-' + (i + 1), stage: '本戦', round: round, no: i + 1, group: '', court: courtLabel(i, courts), p1: a, p2: b, sets: '', winner: '', mo: '', by: '', ts: '', src1: '', src2: '', ch: ch });
     });
     if (bye) matches.push({ id: '本戦' + round + '-不戦勝', stage: '本戦', round: round, no: 99, group: '', court: '', p1: bye, p2: 'BYE', sets: JSON.stringify([[50, 0], [50, 0]]), winner: bye, mo: '', by: '不戦勝', ts: '', src1: '', src2: '' });
     store.put('matches', matches);
@@ -598,7 +603,15 @@ var UZ = (function () {
   }
 
   /* ---------- 潮ごとのトーナメント ---------- */
-  function tierSizes(n) { return [Math.min(4, n)]; }
+  // 上位・下位トーナメントの人数（2026-12-09 丸岡さんの決定：18人→10人・8人、24人→12人ずつ）
+  // 自動：上位は最大12人、下位は8人を目安（max(半分, n−8) を上位に）。「上位トーナメントの人数」を設定すればそれを使う
+  function tierSizes(n, st) {
+    if (n < 8) return [n, 0];
+    var v = num(st && st['上位トーナメントの人数'], 0);
+    var up = v >= 4 && v <= n ? v : Math.min(12, Math.max(Math.ceil(n / 2), n - 8));
+    if (n - up < 2) up = n;
+    return [up, n - up];
+  }
   function seedOrder(B) { var s = [1]; while (s.length < B) { var m = s.length * 2 + 1, t = []; s.forEach(function (x) { t.push(x, m - x); }); s = t; } return s; }
   function makeTiers(store) {
     var entries = store.get('entries'), matches = store.get('matches'), st = settingsOf(store, "day");
@@ -607,7 +620,7 @@ var UZ = (function () {
     gapCheck(store);
     if (matches.some(function (m) { return TIERS.indexOf(m.stage) >= 0; })) throw err('決勝トーナメントはもう作られています');
     var rank = swissStandings(entries, matches).map(function (r) { return r.id; });
-    var sizes = tierSizes(rank.length), idx = 0, courts = num(st['コート数'], 12), all = [];
+    var sizes = tierSizes(rank.length, st), idx = 0, courts = num(st['コート数'], 12), all = [];
     TIERS.forEach(function (t, ti) {
       var ps = rank.slice(idx, idx + sizes[ti]); idx += sizes[ti];
       if (!ps.length) return;
@@ -744,31 +757,30 @@ var UZ = (function () {
     return out;
   }
 
-  // 最終順位：1〜4位は決勝トーナメント、5位以下は本戦（スイスドロー）の順位
-  // 最終順位を人数で3つに分ける（上位・中位・下位。割り切れない分は上から1人ずつ）
-  // 上位：1〜4位は渦ノ極、5位以下は渦ノ道 ／ 中位：その中の上位4名に次回の優先エントリー権
+  // 最終順位（2027シーズン）：1〜4位は上位トーナメントの結果、5位以下は本戦（スイスドロー）の順位
+  // 渦ノ極の出場権：上位トーナメントの4位まで ＋ 本戦の1位・2位（重なっても繰り上げなし）。優先エントリー権・渦ノ道への振り分けはなし
   function groups3(n) { var b = Math.floor(n / 3), r = n % 3; return [b + (r >= 1 ? 1 : 0), b + (r >= 2 ? 1 : 0), b]; }
-  function awardRanges(n) {
-    var g = groups3(n), top = g[0], midStart = Math.max(top, Math.min(4, n)), midEnd = Math.min(top + g[1], midStart + 4);
-    return { groups: g, kiwami: [1, Math.min(4, n)], michi: top > 4 ? [5, top] : null, prio: midEnd > midStart ? [midStart + 1, midEnd] : null };
-  }
-  function awardOf(pos, ar) {
-    if (pos <= ar.kiwami[1]) return '渦ノ極';
-    if (ar.michi && pos >= ar.michi[0] && pos <= ar.michi[1]) return '渦ノ道';
-    if (ar.prio && pos >= ar.prio[0] && pos <= ar.prio[1]) return '次回優先権';
-    return '';
-  }
+  var SWISS_KIWAMI = 2;
+  function awardRanges(n) { return { groups: groups3(n), kiwami: [1, Math.min(4, n)], swiss: SWISS_KIWAMI, michi: null, prio: null }; }
   function finalStandings(entries, matches) {
     var sw = swissStandings(entries, matches); if (!sw.length) return [];
     var po = (tierResults(entries, matches)[TIERS[0]] || []), pl = {};
     po.forEach(function (r) { pl[r.id] = r; });
-    var n4 = Math.min(4, sw.length), top = sw.slice(0, n4), rest = sw.slice(n4);
-    var done = po.length && po.every(function (r) { return r.place && r.place <= 4 && (r.place !== 3 || r.label === '3位' || r.label === '3位タイ'); }) && po.filter(function (r) { return r.place === 1; }).length === 1;
-    var topRows = top.map(function (r) { var p = pl[r.id]; return { id: r.id, name: r.name, pref: r.pref, swiss: r.rank, rank: p && p.place ? p.place : null, label: p && p.label ? p.label : '決勝トーナメント', record: r.wins + '勝' + r.losses + '敗' }; });
-    if (done) topRows.sort(function (a, b) { return a.rank - b.rank; });
-    var rows = topRows.concat(rest.map(function (r) { return { id: r.id, name: r.name, pref: r.pref, swiss: r.rank, rank: r.rank, label: r.rank + '位', record: r.wins + '勝' + r.losses + '敗' }; }));
-    var ar = awardRanges(rows.length);
-    rows.forEach(function (r, i) { r.award = awardOf(i + 1, ar); r.final = !!done; });
+    var up = matches.filter(function (m) { return m.stage === TIERS[0]; }), R = up.length ? num(up[0].rounds, 1) : 0;
+    var fin = up.filter(function (m) { return num(m.round, 0) === R; })[0], third = matches.filter(function (m) { return m.stage === '3位決定'; })[0];
+    var done = !!(fin && fin.winner && (!third || third.winner));
+    var top = done ? po.filter(function (r) { return r.place && r.place <= 4; }).sort(function (a, b) { return a.place - b.place; }) : [];
+    var swOf = {}; sw.forEach(function (r) { swOf[r.id] = r; });
+    var rec = function (id) { var r = swOf[id]; return r ? r.wins + '勝' + r.losses + '敗' : ''; };
+    var rows = top.map(function (p) { var r = swOf[p.id] || {}; return { id: p.id, name: p.name, pref: p.pref, swiss: r.rank, rank: p.place, label: p.label, record: rec(p.id) }; });
+    var inTop = {}; top.forEach(function (p) { inTop[p.id] = 1; });
+    sw.filter(function (r) { return !inTop[r.id]; }).forEach(function (r) { var pos = rows.length + 1; rows.push({ id: r.id, name: r.name, pref: r.pref, swiss: r.rank, rank: done ? pos : r.rank, label: (done ? pos : r.rank) + '位', record: rec(r.id) }); });
+    rows.forEach(function (r) {
+      var byT = done && inTop[r.id], byS = r.swiss && r.swiss <= SWISS_KIWAMI;
+      r.award = done && (byT || byS) ? '渦ノ極' : '';
+      r.why = byT ? '上位トーナメント' + r.label + (byS ? '・本戦' + r.swiss + '位' : '') : byS ? '本戦' + r.swiss + '位' : '';
+      r.final = done;
+    });
     return rows;
   }
 
@@ -917,7 +929,7 @@ var UZ = (function () {
     base.entries = entries.map(pub);
     base.matches = matches.map(function (m) { var c = {}; for (var k2 in m) c[k2] = m[k2]; return c; });
     base.prelim = prelimStandings(entries, matches); base.swiss = swissStandings(entries, matches); base.swissRound = swissRoundsDone(matches);
-    base.tierSizes = tierSizes(attendees(entries).length); base.tiers = tierResults(entries, matches);
+    base.tierSizes = tierSizes(base.swiss.length || attendees(entries).length, st); base.tiers = tierResults(entries, matches);
     base.kanmon = kanmonInfo(entries, matches, st);
     base.final = finalStandings(entries, matches);
     base.ranges = awardRanges(base.final.length || attendees(entries).length);
@@ -1269,7 +1281,7 @@ var UZ = (function () {
     var hist = store.get('history').filter(function (h) { return !(h.event === tag && RESULT_KINDS.indexOf(h.kind) >= 0); });
     fs.forEach(function (r, i) {
       if (r.rank === 1) hist.push({ ts: ts, event: tag, kind: '優勝', name: r.name, pref: r.pref, num: '1', detail: '渦者（本戦 ' + r.record + '）' });
-      if (r.award) hist.push({ ts: ts, event: tag, kind: r.award, name: r.name, pref: r.pref, num: String(i < 4 ? r.rank : r.swiss), detail: r.label + '（本戦 ' + r.record + '）' });
+      if (r.award) hist.push({ ts: ts, event: tag, kind: r.award, name: r.name, pref: r.pref, num: String(r.rank), detail: r.why + '（本戦 ' + r.record + '）' });
     });
     if (ki.done) hist.push({ ts: ts, event: tag, kind: '渦ノ関門', name: ki.challenger, pref: ki.challengerPref, num: String(ki.challengerSets), detail: '門番 ' + ki.gate + '（' + ki.gatePref + '）／挑戦者 ' + ki.challengerSets + '勝 → 四国外 +' + ki.challengerSets + '枠' });
     fs.forEach(function (r, i) { hist.push({ ts: ts, event: tag, kind: '参加', name: r.name, pref: r.pref, num: String(i + 1), detail: '最終' + (i + 1) + '位' }); });
@@ -1421,7 +1433,7 @@ var UZX = (function () {
       'エントリー開始': kind === 'michi' ? '' : '2100-01-01 00:00', '優先受付開始': '', 'エントリー締切': kind === 'michi' ? '' : '2100-01-01 00:00',
       'コート数': kind === 'michi' ? '8' : '9', '試合開始': kind === 'michi' ? '9:00' : '11:00', '入れ替え（分）': '3', '渦潮の置き場所': 'test'
     };
-    if (kind === 'michi') { s['定員'] = '24'; s['出場できる人'] = ''; s['1試合（分）'] = '15'; }
+    if (kind === 'michi') { s['定員'] = '24'; s['出場できる人'] = ''; s['フル参加'] = ''; s['1試合（分）'] = '15'; }   // フル参加：その年の渦潮に全部出た人。渦ノ道に優先して出られる（2027シーズンから）
     else { s['日程案'] = ''; s['予選1試合（分）'] = '30'; s['決勝T1試合（分）'] = '40'; s['決勝（分）'] = '55'; s['3位決定戦'] = ''; s['渦ノ道の置き場所'] = 'michi-test'; s['入れ替え（分）'] = '5'; }
     return s;
   }
@@ -1840,7 +1852,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.09-1', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.09-2', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -2893,7 +2905,7 @@ window.UZFB_OWN = true;
     if (m.stage === '予選') return '予選 ' + m.group + '組';
     if (m.stage === '本戦') return '本戦 ' + m.round + '試合目';
     if (m.stage === '3位決定') return '3位決定戦';
-    if (m.stage === '決勝') { var R = +(m.rounds || 2); return +m.round === R ? '決勝' : +m.round === R - 1 ? '準決勝' : '決勝T ' + m.round + '回戦'; }
+    if (m.stage === '決勝' || m.stage === '下位') { var R = +(m.rounds || 2), r = +m.round, nm = r === R ? '決勝' : r === R - 1 ? '準決勝' : r === R - 2 ? '準々決勝' : r + '回戦'; return m.stage === '下位' ? '下位T ' + nm : r === R ? '決勝' : '上位T ' + nm; }
     if (m.stage === '関門') return '渦ノ関門';
     return m.stage;
   }
@@ -3166,6 +3178,7 @@ window.UZFB_OWN = true;
     if (next) {
       var opp = nameOf(next.p1 === id ? next.p2 : next.p1);
       h += '<div class="hero"><div class="k">' + esc(stageName(next)) + '</div><div style="display:flex;align-items:flex-end;gap:14px"><div><div class="k">コート</div><div class="v court">' + esc(next.court || '-') + '</div></div><div style="flex:1"><div class="k">相手</div><div class="v">' + esc(opp) + '</div></div></div>'
+        + (next.ch ? '<p class="small" style="margin:8px 0 0">先攻・後攻は <b>' + (next.ch === id ? 'あなた' : esc(nameOf(next.ch)) + 'さん') + '</b> が選びます（予選の組1位）</p>' : '')
         + (queued(next.id) ? '<p class="small" style="color:var(--wait);font-weight:700;margin:8px 0 0">結果はこの端末に保存中（まだ届いていません）</p>' : '<button class="btn wide" style="margin-top:10px" data-in="' + next.id + '">' + ic('pen') + '結果を入力する</button>') + '</div>';
     } else {
       var waiting = ms.some(function (m) { return !m.winner; });
@@ -3199,7 +3212,7 @@ window.UZFB_OWN = true;
     if (!ks.length) return h + '<h2>試合</h2><div class="card muted">組み合わせが出ると、ここに出ます。</div>';
     var cur = ks.filter(function (k) { return S.matches.some(function (m) { return stageKeyOf(m) === k && !m.winner && m.p1 && m.p2 && !isBye(m); }); })[0] || ks[ks.length - 1];
     if (ks.indexOf(stageSel) < 0) stageSel = cur;
-    var lab = function (k) { return k === '決勝T' ? '決勝T' : /^本戦\d+$/.test(k) ? '本戦' + k.slice(2) : k === '決勝' ? '決勝T' : k === '関門' ? '関門' : k; };
+    var lab = function (k) { return k === '決勝T' ? '決勝T' : /^本戦\d+$/.test(k) ? '本戦' + k.slice(2) : k === '決勝' ? '上位T' : k === '下位' ? '下位T' : k === '関門' ? '関門' : k; };
     h += '<div class="chips">' + ks.map(function (k) { return '<button type="button" data-st="' + k + '" aria-pressed="' + (k === stageSel) + '">' + lab(k) + (k === cur ? ' ●' : '') + '</button>'; }).join('') + '</div>';
     var ms = S.matches.filter(function (m) { return stageKeyOf(m) === stageSel; });
     var left = ms.filter(function (m) { return !m.winner && !isBye(m) && m.p1 && m.p2; }).length;
@@ -3208,26 +3221,29 @@ window.UZFB_OWN = true;
       var gs = {}; ms.forEach(function (m) { (gs[m.group] = gs[m.group] || []).push(m); });
       Object.keys(gs).sort().forEach(function (g) { h += '<h3>' + esc(g) + '組</h3><div class="list">' + gs[g].map(mrow).join('') + '</div>'; });
     } else {
-      var rs = {}; ms.forEach(function (m) { var k = stageName(m); (rs[k] = rs[k] || []).push(m); });
+      // トーナメントのシード（不戦勝）は並べず、1行の説明にする
+      var seeds = ms.filter(function (m) { return (m.stage === '決勝' || m.stage === '下位') && isBye(m); });
+      if (seeds.length) h += '<p class="small muted" style="margin:0 0 6px">シード：' + seeds.map(function (m) { return esc(nameOf(m.p1 === 'BYE' ? m.p2 : m.p1)); }).join('・') + '（1回戦なし）</p>';
+      var rs = {}; ms.filter(function (m) { return seeds.indexOf(m) < 0; }).forEach(function (m) { var k = stageName(m); (rs[k] = rs[k] || []).push(m); });
       Object.keys(rs).forEach(function (k) { h += (Object.keys(rs).length > 1 ? '<h3>' + esc(k) + '</h3>' : '') + '<div class="list">' + rs[k].map(mrow).join('') + '</div>'; });
     }
     after(function (m) { bindRows(m); Array.prototype.forEach.call(m.querySelectorAll('[data-st]'), function (b) { b.onclick = function () { stageSel = b.dataset.st; render(); }; }); });
     return h;
   }
   function vRank() {
-    var id = myId(), rg = S.ranges || { kiwami: [1, 4] }, h = '<h2>順位</h2>';
+    var id = myId(), sz = S.tierSizes || [0, 0], h = '<h2>順位</h2>';
     if (!S.prelim.length) return h + '<div class="card muted">予選が始まると出ます。</div>';
-    var band = function (p) { return p <= rg.kiwami[1] ? 't1' : rg.michi && p <= rg.michi[1] ? 't2' : rg.prio && p >= rg.prio[0] && p <= rg.prio[1] ? 't3' : ''; };
     if (S.final && S.final.length && S.final[0].final) {
-      h += '<h3>最終順位</h3><div class="list tw"><table><tr><th>順位</th><th class="l">名前</th><th>本戦</th><th class="l">次へ</th></tr>' + S.final.map(function (r, i) { return '<tr class="' + band(i + 1) + (r.id === id ? ' me' : '') + '"><td>' + esc(r.label) + '</td><td class="l">' + esc(r.name) + (r.rank === 1 ? ' <span class="tag gold">渦者</span>' : '') + '</td><td>' + esc(r.record) + '</td><td class="l">' + esc(r.award || '') + '</td></tr>'; }).join('') + '</table></div>';
+      h += '<h3>最終順位</h3><p class="small muted" style="margin:0 0 6px">1〜4位は上位トーナメント、5位からは本戦の順位。渦ノ極へは上位トーナメントの4位までと、本戦の1・2位。</p><div class="list tw"><table><tr><th>順位</th><th class="l">名前</th><th>本戦</th><th class="l">次へ</th></tr>' + S.final.map(function (r) { return '<tr class="' + (r.award ? 't1' : '') + (r.id === id ? ' me' : '') + '"><td>' + esc(r.label) + '</td><td class="l">' + esc(r.name) + (r.rank === 1 ? ' <span class="tag gold">渦者</span>' : '') + '</td><td>' + esc(r.record) + '</td><td class="l">' + esc(r.award || '') + '</td></tr>'; }).join('') + '</table></div>';
     }
     if (S.swiss.length) {
-      h += '<h3>本戦 <span class="muted small">' + S.swissRound.current + '/' + (+S.settings['スイス回数'] || 4) + '試合目</span></h3><p class="small muted" style="margin:0 0 6px">勝数 ＞ 得失セット差 ＞ 相手の勝数合計 ＞ 予選順位。上位' + rg.kiwami[1] + '名が決勝トーナメント・渦ノ極へ。</p>'
-        + '<div class="list tw"><table><tr><th>位</th><th class="l">名前</th><th>勝</th><th>敗</th><th>差</th><th>相手</th></tr>' + S.swiss.map(function (r) { return '<tr class="' + band(r.rank) + (r.id === id ? ' me' : '') + '"><td>' + r.rank + '</td><td class="l">' + esc(r.name) + '</td><td>' + r.wins + '</td><td>' + r.losses + '</td><td>' + (r.diff > 0 ? '+' : '') + r.diff + '</td><td>' + r.buch + '</td></tr>'; }).join('') + '</table></div>';
+      var up = sz[0] || 0;
+      h += '<h3>本戦 <span class="muted small">' + S.swissRound.current + '/' + (+S.settings['スイス回数'] || 4) + '試合目</span></h3><p class="small muted" style="margin:0 0 6px">勝数 ＞ 得失セット差 ＞ 予選順位。1・2位は渦ノ極へ。' + (up ? '1〜' + up + '位が上位トーナメント' + (sz[1] ? '、' + (up + 1) + '位からが下位トーナメント' : '') + '。' : '') + '</p>'
+        + '<div class="list tw"><table><tr><th>位</th><th class="l">名前</th><th>勝</th><th>敗</th><th>差</th></tr>' + S.swiss.map(function (r) { return '<tr class="' + (r.rank <= 2 ? 't1' : up && r.rank <= up ? 't2' : '') + (r.id === id ? ' me' : '') + (up && r.rank === up && sz[1] ? '" style="border-bottom:2px solid var(--line)' : '') + '"><td>' + r.rank + '</td><td class="l">' + esc(r.name) + '</td><td>' + r.wins + '</td><td>' + r.losses + '</td><td>' + (r.diff > 0 ? '+' : '') + r.diff + '</td></tr>'; }).join('') + '</table></div>';
     }
     var gs = {}; S.prelim.forEach(function (r) { (gs[r.group] = gs[r.group] || []).push(r); });
-    h += '<h3>予選</h3><p class="small muted" style="margin:0 0 6px">勝ったセット数 ＞ 総得点。同点はモルックアウト。</p>';
-    Object.keys(gs).sort().forEach(function (g) { h += '<div class="list tw"><table><tr><th class="l">' + esc(g) + '組</th><th>勝セット</th><th>得点</th></tr>' + gs[g].map(function (r) { return '<tr' + (r.id === id ? ' class="me"' : '') + '><td class="l">' + esc(r.name) + (r.tie ? ' <span class="tag wait">同点</span>' : '') + '</td><td>' + r.setW + '</td><td>' + r.pts + '</td></tr>'; }).join('') + '</table></div>'; });
+    h += '<h3>予選</h3><p class="small muted" style="margin:0 0 6px">勝ったセット数 ＞ 総得点。同点はモルックアウト。各組の1位は、本戦の全試合で先攻・後攻を選べます。</p>';
+    Object.keys(gs).sort().forEach(function (g) { h += '<div class="list tw"><table><tr><th class="l">' + esc(g) + '組</th><th>勝セット</th><th>得点</th></tr>' + gs[g].map(function (r, i) { return '<tr' + (r.id === id ? ' class="me"' : '') + '><td class="l">' + esc(r.name) + (i === 0 && !gs[g].some(function (x) { return x.tie; }) ? ' <span class="tag gold">先後</span>' : '') + (r.tie ? ' <span class="tag wait">同点</span>' : '') + '</td><td>' + r.setW + '</td><td>' + r.pts + '</td></tr>'; }).join('') + '</table></div>'; });
     return h;
   }
 
@@ -3245,8 +3261,14 @@ window.UZFB_OWN = true;
     for (var r = 1; r <= rounds; r++) B.push({ label: '予選 ' + r + '試合目', min: mPre, n: perPre, f: (function (r) { return function (m) { return m.stage === '予選' && +m.round === r; }; })(r) });
     B.push({ lunchAfter: '予選のあと' });
     for (var k = 1; k <= R; k++) { B.push({ label: '本戦 ' + k + '試合目', min: mSw, n: Math.floor(n / 2), f: (function (k) { return function (m) { return m.stage === '本戦' && +m.round === k; }; })(k) }); B.push({ lunchAfter: '本戦' + k + 'のあと' }); }
-    B.push({ label: '準決勝', min: mSw, n: 2, f: function (m) { return m.stage === '決勝' && +m.round === 1; } });
-    B.push({ label: '決勝・3位決定戦', min: mSw, n: 2, f: function (m) { return (m.stage === '決勝' && +m.round === 2) || m.stage === '3位決定'; } });
+    // 上位・下位トーナメント：同じ回戦をいっしょに行う（不戦勝の試合は数えない）
+    var sz = S.tierSizes || [Math.min(4, n), 0], br = sz.filter(function (p) { return p >= 2; }).map(function (p) { var b = 1; while (b < p) b *= 2; return { p: p, B: b, R: Math.round(Math.log(b) / Math.log(2)) }; });
+    var RT = br.reduce(function (a, x) { return Math.max(a, x.R); }, 0);
+    for (var tr = 1; tr <= RT; tr++) (function (tr) {
+      var cnt = 0; br.forEach(function (x, bi) { if (tr > x.R) return; cnt += tr === 1 ? x.p - x.B / 2 : x.B / Math.pow(2, tr); if (bi === 0 && tr === x.R && x.p >= 4) cnt++; });
+      var uR = br[0] ? br[0].R : 0;
+      B.push({ label: tr === uR ? '決勝・3位決定戦' : tr === uR - 1 ? '準決勝' : tr === uR - 2 ? '準々決勝' : 'トーナメント ' + tr + '回戦', min: mSw, n: Math.max(1, cnt), f: function (m) { return ((m.stage === '決勝' || m.stage === '下位') && +m.round === tr) || (m.stage === '3位決定' && +m.round === tr); } });
+    })(tr);
     B.push({ label: '渦ノ関門', min: mSw, n: 1, f: function (m) { return m.stage === '関門'; } });
     var lunch = Math.max(0, +st['昼休み（分）'] || 0), lpos = st['昼休みの位置'] || '予選のあと';
     var started = S.matches.length > 0, now = started ? jstMin(new Date().toISOString()) : null;
@@ -3428,7 +3450,7 @@ window.UZFB_OWN = true;
   function vProg() {
     var st = S.settings, sw = S.swissRound, R = +st['スイス回数'] || 4;
     var pre = S.matches.filter(function (m) { return m.stage === '予選'; }), hasPre = pre.length > 0, preDone = hasPre && pre.every(function (m) { return m.winner || isBye(m); });
-    var hasTier = S.matches.some(function (m) { return m.stage === '決勝' || m.stage === '3位決定'; }), fin = S.final && S.final[0] && S.final[0].final;
+    var hasTier = S.matches.some(function (m) { return m.stage === '決勝' || m.stage === '下位' || m.stage === '3位決定'; }), fin = S.final && S.final[0] && S.final[0].final;
     var ties = preDone && !sw.current && !hasTier ? S.prelim.filter(function (r) { return r.tie; }) : [];
     var att = S.counts.checkin;
     var cur = !hasPre ? 0 : !preDone ? 1 : !hasTier ? 2 : !fin ? 3 : !(S.kanmon && S.kanmon.done) ? 4 : 5;
@@ -3447,12 +3469,12 @@ window.UZFB_OWN = true;
       card = '<div class="hero"><div class="k">いま</div><div class="v">本戦 ' + sw.current + ' / ' + R + '試合目' + (sw.current && !roundDone ? ' のこり ' + ls2.length : '') + '</div>'
         + (ties.length ? '<p style="color:var(--bad);font-weight:700;margin:4px 0">予選に完全な同点が ' + ties.length + '名います。下でモルックアウトの順番を入れてから本戦を組みます。</p>' : '')
         + (roundDone && sw.current < R ? '<button class="btn wide big-act" id="aSwiss"' + (ties.length ? ' disabled' : '') + '>本戦 ' + (sw.current + 1) + '試合目を組む<small>勝数の近い人どうし・再戦なし</small></button>' : '')
-        + (roundDone && sw.current >= R ? '<button class="btn wide big-act" id="aTier">決勝トーナメントを作る<small>本戦の上位' + (S.tierSizes || [4]).join('・') + '名で準決勝・3位決定戦・決勝</small></button>' : '')
+        + (roundDone && sw.current >= R ? (function () { var z = S.tierSizes || [0, 0]; return '<button class="btn wide big-act" id="aTier">決勝トーナメントを作る<small>本戦1〜' + z[0] + '位で上位トーナメント' + (z[1] ? '、' + (z[0] + 1) + '〜' + (z[0] + z[1]) + '位で下位トーナメント' : '') + '（本戦の順位が上の人がシード）</small></button>' + stepRow('上位トーナメント', String(z[0]), '人', 'tierUp'); })() : '')
         + '<div class="btns">' + (sw.current ? '<button class="btn ghost sm" id="aUndo">直前の組み合わせを取り消す（2回押し）</button>' : '') + '</div>'
         + '<div class="stepper" style="margin-top:8px"><span>本戦の試合数</span><span class="seg" style="margin:0;flex:none"><button type="button" data-rounds="4" aria-pressed="' + (R === 4) + '">4</button><button type="button" data-rounds="3" aria-pressed="' + (R === 3) + '">3（雨天）</button></span></div></div>' + wait(ls2);
       if (ties.length) card += '<h3>同点の順番（予選）</h3><div class="card"><p class="small muted">モルックアウトで勝った人ほど小さい数字を入れます。</p>' + ties.map(function (r) { return '<label class="f" style="display:flex;gap:10px;align-items:center"><span style="flex:1">' + r.rank + '位 ' + esc(r.name) + '</span><input type="number" style="width:90px;margin:0" data-tb="' + r.id + '" value="' + (r.tb === 999 ? '' : r.tb) + '"></label>'; }).join('') + '<button class="btn sm" id="aTb">同点の順番を保存</button></div>';
     } else if (cur === 3) {
-      var lt = left(function (m) { return m.stage === '決勝' || m.stage === '3位決定'; });
+      var lt = left(function (m) { return m.stage === '決勝' || m.stage === '下位' || m.stage === '3位決定'; });
       card = '<div class="hero"><div class="k">いま</div><div class="v">決勝トーナメント のこり ' + lt.length + '試合</div><div class="btns"><button class="btn ghost sm" id="aUndo">決勝トーナメントを取り消す（2回押し）</button></div></div>' + wait(lt);
     } else {
       var k = S.kanmon || {};
@@ -3489,6 +3511,7 @@ window.UZFB_OWN = true;
       Array.prototype.forEach.call(p.querySelectorAll('[data-sk]'), function (b) { b.onclick = function () {
         var k = b.dataset.sk, d = +b.dataset.d, v = {};
         if (k === 'court') { v['コート数'] = String(Math.max(1, Math.min(60, (+st['コート数'] || 12) + d))); }
+        else if (k === 'tierUp') { var nn = S.swiss.length, cu = (S.tierSizes || [4])[0] + d; if (cu < 4 || cu > nn) { toast('上位トーナメントは4〜' + nn + '人です'); return; } v['上位トーナメントの人数'] = String(cu); }
         else if (k === '試合開始') v[k] = hm(Math.max(0, parseHM(st[k], 560) + d * 5));
         else v[k] = String(Math.max(k === '入れ替え（分）' || k === '昼休み（分）' ? 0 : 5, (+st[k] || 0) + d * 5));
         act('setSettings', { values: v });
@@ -4010,6 +4033,7 @@ window.UZFB_OWN = true;
     };
   }
   // ---- 運営：申込・出場者
+  function isFull(name) { var n = UZX.norm(name); return list2(S.settings['フル参加']).some(function (x) { return UZX.norm(x) === n; }); }
   var xf = 'all';
   function xRecv() {
     var c = S.counts, M = FB.kind === 'michi', day = S.drawn;
@@ -4020,9 +4044,12 @@ window.UZFB_OWN = true;
     h += (es.map(function (e) {
       var sel = M && !day && !e.cancel ? '<button class="btn sm ' + (e.sel === '出場' ? '' : 'ghost') + '" data-sel="' + e.id + '" data-v="' + (e.sel === '出場' ? '申込' : '出場') + '">' + (e.sel === '出場' ? '✓ 出場' : '出場') + '</button>' : '';
       var ck = !e.cancel && (!M || e.sel === '出場') ? (day ? (e.checkin ? '<span class="tag ok">受付' + (FB.pinOf(e.id) ? ' ' + FB.pinOf(e.id) : '') + '</span>' : '') : null) : null; ck = ck !== null ? ck : !day && !e.cancel && (!M || e.sel === '出場') ? '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-ck="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ ' + (FB.pinOf(e.id) || '受付') : '受付') + '</button>' : '';
-      return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e)) + sel + ck + '</div>';
+      return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M && isFull(e.name) ? '<span class="tag gold">フル参加</span>' : '') + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e)) + sel + ck + '</div>';
     }).join('') || '<div class="row muted">いません</div>') + '</div>';
-    if (M) h += '<p class="small muted">名前を押すと、お気持ちを読めます。</p>';
+    if (M) {
+      var fullWait = !day ? S.entries.filter(function (e) { return !e.cancel && e.sel !== '出場' && isFull(e.name); }) : [];
+      h += '<p class="small muted">名前を押すと、お気持ちを読めます。<span class="tag gold">フル参加</span>の人は優先して出場できます。</p>' + (fullWait.length ? '<div class="btns"><button class="btn sm" id="xFull">フル参加の' + fullWait.length + '人を出場にする</button></div>' : '');
+    }
     if (!M && S.poll && S.poll.tally) {
       var best = Math.max.apply(null, S.poll.tally.map(function (t) { return t.ok; }));
       h += '<h3>日程調整 <span class="muted small">' + S.poll.answered + '/' + S.poll.total + '人が回答</span></h3><div class="list">' + S.poll.tally.map(function (t, i) {
@@ -4037,6 +4064,7 @@ window.UZFB_OWN = true;
       Array.prototype.forEach.call(p.querySelectorAll('[data-ck]'), function (b) { b.onclick = function () { b.disabled = true; var on = b.dataset.on !== '1'; act('entryFlag', { id: b.dataset.ck, field: 'checkin', value: on }).then(function () { if (on) pinToast(b.dataset.ck); }); }; });
       Array.prototype.forEach.call(p.querySelectorAll('[data-ed]'), function (b) { b.onclick = function () { xEdit(b.dataset.ed); }; });
       $('xAdd').onclick = xAddSheet;
+      if ($('xFull')) $('xFull').onclick = function () { var b = this; b.disabled = true; var ps = S.entries.filter(function (e) { return !e.cancel && e.sel !== '出場' && isFull(e.name); }); ps.reduce(function (pr, e) { return pr.then(function () { return act('entryFlag', { id: e.id, field: 'sel', value: '出場' }); }); }, Promise.resolve()).then(function () { toast(ps.length + '人を出場にしました'); }, function (er) { b.disabled = false; toast(er.message); }); };
       if ($('xKc')) $('xKc').onclick = kiwamiCheckinSheet;
       $('xPin').onclick = pinSheet;
       Array.prototype.forEach.call(p.querySelectorAll('[data-pick]'), function (b) { b.onclick = function (ev) { ev.stopPropagation();
@@ -4106,11 +4134,11 @@ window.UZFB_OWN = true;
     var st = S.settings, M = FB.kind === 'michi', h = '<h2>設定</h2>';
     var urls = [['参加者の画面', FB.url('')], ['運営の画面（運営だけ）', FB.url('admin')]];
     h += '<h3>共有</h3><div class="list">' + urls.map(function (x, i) { return '<div class="row"><span class="nm" style="white-space:normal">' + x[0] + '<br><span class="url">' + esc(x[1]) + '</span></span><button class="btn ghost sm" data-qr="' + i + '">QR</button><button class="btn ghost sm" data-cp="' + i + '">コピー</button></div>'; }).join('') + '</div>';
-    var keys = ['回', '開催日', '会場', 'お知らせ', '試合開始', 'エントリー開始', 'エントリー締切'].concat(M ? ['定員', '出場できる人', '渦潮の置き場所'] : ['日程案', '渦潮の置き場所', '渦ノ道の置き場所']);
-    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': M ? '渦ノ道の申込と、渦ノ極の日程調整で共通' : '日程調整の受付。渦ノ道の申込と共通', 'エントリー締切': '渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道のシステム', '試合開始': '例 9:00' };
+    var keys = ['回', '開催日', '会場', 'お知らせ', '試合開始', 'エントリー開始', 'エントリー締切'].concat(M ? ['定員', '出場できる人', 'フル参加', '渦潮の置き場所'] : ['日程案', '渦潮の置き場所', '渦ノ道の置き場所']);
+    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': M ? '渦ノ道の申込と、渦ノ極の日程調整で共通' : '日程調整の受付。渦ノ道の申込と共通', 'エントリー締切': '渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', 'フル参加': 'その年の渦潮に全部出た人。渦ノ道に優先して出られます（上の「渦潮の年間記録から作る」でいっしょに入ります）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道のシステム', '試合開始': '例 9:00' };
     h += '<form id="sF"><div class="card">' + keys.map(function (k) {
       var v = st[k] == null ? '' : st[k], hint = HN[k] ? ' <small>' + HN[k] + '</small>' : '';
-      if (k === 'お知らせ' || k === '出場できる人' || k === '日程案') return '<label class="f">' + k + hint + '<textarea data-k="' + k + '" rows="' + (k === 'お知らせ' ? 3 : 5) + '">' + esc(v) + '</textarea></label>' + (k === '出場できる人' ? '<button class="btn ghost sm" type="button" id="sElig">渦潮の年間記録から作る</button><p class="small muted" id="sEligM" style="margin:6px 0 12px">' + list2(v).length + '人</p>' : '');
+      if (k === 'お知らせ' || k === '出場できる人' || k === 'フル参加' || k === '日程案') return '<label class="f">' + k + hint + '<textarea data-k="' + k + '" rows="' + (k === 'お知らせ' ? 3 : 5) + '">' + esc(v) + '</textarea></label>' + (k === '出場できる人' ? '<button class="btn ghost sm" type="button" id="sElig">渦潮の年間記録から作る</button><p class="small muted" id="sEligM" style="margin:6px 0 12px">' + list2(v).length + '人</p>' : '');
       if (k === 'エントリー開始' || k === 'エントリー締切') return '<label class="f">' + k + '<input type="datetime-local" data-k="' + k + '" data-dt="1" value="' + esc(String(v).replace(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2}).*$/, function (_, y, mo, d, hh, mi) { return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2) + 'T' + ('0' + hh).slice(-2) + ':' + mi; })) + '"></label>';
       if (k === '開催日') return '<label class="f">' + k + '<input type="date" data-k="' + k + '" value="' + esc(v) + '"></label>';
       return '<label class="f">' + k + hint + '<input type="text" data-k="' + k + '" value="' + esc(v) + '"></label>';
@@ -4146,8 +4174,13 @@ window.UZFB_OWN = true;
         FB.peek((p.querySelector('[data-k="渦潮の置き場所"]') || {}).value || 'test').then(function (u) {
           var ki = {}; (u.season || []).forEach(function (r) { if (r.kind === '渦ノ極' && r.status !== '辞退') ki[UZX.norm(r.name)] = 1; });
           var seen = {}, out = []; (u.season || []).forEach(function (r) { var k = UZX.norm(r.name); if (r.kind === '参加' && !ki[k] && !seen[k]) { seen[k] = 1; out.push(r.name); } });
+          // フル参加：その年の渦潮の回（渦ノ道・渦ノ極を除く）すべてに「参加」の記録がある人
+          var strip = function (e) { return String(e).replace(/（.*）/, '').trim(); }, evs = {}, at = {};
+          (u.season || []).forEach(function (r) { if (/^渦ノ/.test(r.event) || r.kind !== '参加') return; var e = strip(r.event); evs[e] = 1; var k = UZX.norm(r.name); (at[k] = at[k] || {})[e] = 1; });
+          var ek = Object.keys(evs), full = out.filter(function (nm) { var a = at[UZX.norm(nm)] || {}; return ek.length > 1 && ek.every(function (e) { return a[e]; }); });
           p.querySelector('[data-k="出場できる人"]').value = out.join('\n');
-          $('sEligM').textContent = out.length + '人（渦潮の参加者から、渦ノ極に決まっている人を除きました）。よければ「設定を保存」を押してください';
+          var fe = p.querySelector('[data-k="フル参加"]'); if (fe) fe.value = full.join('\n');
+          $('sEligM').textContent = out.length + '人（渦潮の参加者から、渦ノ極に決まっている人を除きました）。フル参加（' + ek.length + '回すべて）は ' + full.length + '人。よければ「設定を保存」を押してください';
         }, function (e) { $('sEligM').textContent = e.message; });
       };
       Array.prototype.forEach.call(p.querySelectorAll('[data-cp]'), function (b) { b.onclick = function () { var u = urls[+b.dataset.cp][1]; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('コピーしました'); }, function () { window.prompt('コピーしてください', u); }); }; });
