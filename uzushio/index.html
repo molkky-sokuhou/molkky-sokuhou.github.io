@@ -1300,9 +1300,9 @@ var UZ = (function () {
     if (!src || !src.history) throw err('当日用のデータを読めませんでした');
     var season = store.get('season'), have = {}, cur = store.settings(), ts = isoNow(now), added = [], outAdd = 0, latestPrio = null, updated = [];
     // 締めたシーズン（過去のシーズン）の回は、年間記録に取り込み直さない
-    var arcEv = {}; store.get('archive').forEach(function (a) { (a.rows || []).forEach(function (r) { arcEv[r.event] = 1; }); });
-    var events = []; src.history.forEach(function (h) { if (RESULT_KINDS.indexOf(h.kind) >= 0 && events.indexOf(h.event) < 0 && !arcEv[h.event]) events.push(h.event); });
-    (sync || events).filter(function (ev) { return !arcEv[ev]; }).forEach(function (ev) {
+    var ARC = store.get('archive'), isArc = function (ev) { return arcIndexOf(ARC, ev) >= 0; };
+    var events = []; src.history.forEach(function (h) { if (RESULT_KINDS.indexOf(h.kind) >= 0 && events.indexOf(h.event) < 0 && !isArc(h.event)) events.push(h.event); });
+    (sync || events).filter(function (ev) { return !isArc(ev); }).forEach(function (ev) {
       var keep = {}; src.history.forEach(function (h) { if (h.event === ev) keep[h.kind + '|' + h.name] = 1; });
       season = season.filter(function (r) {
         if (r.event !== ev || r.src === '手入力' || RESULT_KINDS.indexOf(r.kind) < 0 || keep[r.kind + '|' + r.name]) return true;
@@ -1359,9 +1359,10 @@ var UZ = (function () {
     if (!rows.length) throw err('名前が1つも入っていません');
     var kinds = {}; rows.forEach(function (r) { kinds[r.kind] = 1; });
     // 締めたシーズンの大会（その回がもう過去のシーズンにある／締めた直後の渦ノ道・渦ノ極）は、過去のシーズンの方へ載せる
-    var arc = store.get('archive'), cur0 = store.get('season'), into = -1;
-    arc.forEach(function (a, i) { if ((a.rows || []).some(function (r) { return r.event === ev; })) into = i; });
-    if (into < 0 && arc.length && !cur0.length && /^渦ノ/.test(ev)) into = arc.length - 1;
+    // どのシーズンかは大会名の年（「2026シーズン」「渦ノ極 2026」）で決める。登録の順番や、今のシーズンが空かどうかには左右されない
+    var arc = store.get('archive'), cur0 = store.get('season'), into = arcIndexOf(arc, ev);
+    // 載せる先のシーズンを運営が選んだとき（渦ノ道・渦ノ極から載せる画面）はそれに従う：'' は今のシーズン、それ以外は過去のシーズンの名前
+    if (p.season != null) { into = -1; if (p.season) { arc.forEach(function (a, i) { if (a.season === p.season) into = i; }); if (into < 0) throw err('「' + p.season + '」という過去のシーズンがありません'); } }
     if (into >= 0) {
       var ar = arc[into].rows.filter(function (x) { return !(x.event === ev && kinds[x.kind] && x.src === '手入力'); }), ts0 = isoNow(now);
       rows.forEach(function (r) { ar.push({ id: uid('S'), ts: ts0, event: ev, kind: r.kind, name: String(r.name).trim().slice(0, 20), pref: String(r.pref || '').trim().slice(0, 10), num: String(r.num || ''), detail: String(r.detail || '').slice(0, 60), status: (r.kind === '渦ノ極' || r.kind === '渦ノ道') ? (r.status === '辞退' ? '辞退' : '出場予定') : '', note: '', src: '手入力' }); });
@@ -1382,6 +1383,13 @@ var UZ = (function () {
   /* ---------- シーズンの締め（過去のシーズンの記録） ----------
      store 'archive'：[{ season: '2026シーズン', closed: 日時, rows: [年間記録の行] }]。公開用には要約（archiveSummary）だけを載せ、
      全部の行は別の公開文書（uz/{box}/pub/arc）に置いて、見たいときだけ読む */
+  function eventYear(ev) { var m = String(ev || '').match(/(\d{4})シーズン/) || String(ev || '').match(/(20\d{2})/); return m ? m[1] : ''; }
+  // その大会が入る過去のシーズン（なければ -1）：年が同じシーズン。年のない大会名は、同じ名前がある過去のシーズン
+  function arcIndexOf(arc, ev) {
+    var y = eventYear(ev), at = -1;
+    arc.forEach(function (a, i) { if (y ? a.year === y : (a.rows || []).some(function (r) { return r.event === ev; })) at = i; });
+    return at;
+  }
   function seasonLabel(rows, now) {
     var cnt = {}, best = '', bn = 0;
     rows.forEach(function (r) { var m = String(r.event).match(/(\d{4})シーズン/) || String(r.event).match(/(20\d{2})/); if (m) { cnt[m[1]] = (cnt[m[1]] || 0) + 1; if (cnt[m[1]] > bn) { bn = cnt[m[1]]; best = m[1]; } } });
@@ -1393,7 +1401,9 @@ var UZ = (function () {
     if (!p.force && !rows.some(function (r) { return r.kind === '渦王' || r.kind === '極渦王'; })) throw err('渦王（渦ノ極の優勝）が決まってから締めます');
     var arc = store.get('archive'), name = String(p.name || '').trim().slice(0, 30) || seasonLabel(rows, now), base = name, i = 2;
     while (arc.some(function (a) { return a.season === name; })) name = base + '（' + (i++) + '）';
-    arc.push({ season: name, closed: isoNow(now), rows: rows });
+    var yr = seasonLabel(rows, now).replace('シーズン', '');
+    if (arc.some(function (a) { return a.year === yr; })) yr = '';   // 同じ年をもう締めている（手で2回締めたなど）：年での振り分けは最初のシーズンだけ
+    arc.push({ season: name, year: yr, closed: isoNow(now), rows: rows });
     store.put('archive', arc); store.put('season', []);
     return { ok: true, season: name, count: rows.length };
   }
@@ -1408,7 +1418,7 @@ var UZ = (function () {
     return (arc || []).map(function (a) {
       var rs = a.rows || [], ppl = {};
       rs.forEach(function (r) { if (r.kind !== '渦ノ関門') ppl[norm(r.name)] = 1; });
-      return { season: a.season, closed: a.closed, people: Object.keys(ppl).length,
+      return { season: a.season, closed: a.closed, people: Object.keys(ppl).length, n: rs.length, last: rs.reduce(function (m, r) { return r.ts > m ? r.ts : m; }, ''),
         kings: rs.filter(function (r) { return r.kind === '渦王' || r.kind === '極渦王'; }).map(function (r) { return r.name; }),
         champs: rs.filter(function (r) { return r.kind === '優勝'; }).map(function (r) { return { event: r.event, name: r.name }; }) };
     });
@@ -1462,7 +1472,7 @@ var UZ = (function () {
     };
   }
 
-  return { archiveSummary: archiveSummary, rrPairs: rrPairs, api: api, allDefaults: allDefaults, memoryStore: memoryStore, awardRanges: awardRanges, groups3: groups3, DEFAULTS: DEFAULTS, withDefaults: withDefaults, PREFS: PREFS, TIERS: TIERS, groupSizes: groupSizes, tierSizes: tierSizes, seedOrder: seedOrder, pairSwiss: pairSwiss, err: err };
+  return { eventYear: eventYear, archiveSummary: archiveSummary, rrPairs: rrPairs, api: api, allDefaults: allDefaults, memoryStore: memoryStore, awardRanges: awardRanges, groups3: groups3, DEFAULTS: DEFAULTS, withDefaults: withDefaults, PREFS: PREFS, TIERS: TIERS, groupSizes: groupSizes, tierSizes: tierSizes, seedOrder: seedOrder, pairSwiss: pairSwiss, err: err };
 })();
 
 /* ===== 渦ノ道・渦ノ極 の大会の処理（UZX）=====
@@ -1905,7 +1915,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.09-5', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.09-6', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3215,7 +3225,7 @@ window.UZFB_OWN = true;
   function seasonCloseCard(rows) {
     var arc = S.archive || [], last = arc[arc.length - 1], hasKing = rows.some(function (r) { return r.kind === '渦王' || r.kind === '極渦王'; });
     var h = '';
-    if (!rows.length && last) h = '<div class="hero ok"><div class="k">シーズンの締め</div><div class="v" style="font-size:20px">' + esc(last.season) + 'は締めました</div><p class="small muted" style="margin:4px 0 8px">渦王が決まったので、記録は「全シーズン」に移しました。ここからは新しいシーズンの記録です。</p><button class="btn ghost sm" id="scBack">' + esc(last.season) + 'を今のシーズンに戻す（2回押し）</button></div>';
+    if (!rows.length && last) h = '<div class="hero ok"><div class="k">シーズンの締め</div><div class="v" style="font-size:20px">' + esc(last.season) + 'は締めました</div><p class="small muted" style="margin:4px 0 8px">記録は「全シーズン」に移しました。ここからは新しいシーズンの記録です。</p><button class="btn ghost sm" id="scBack">' + esc(last.season) + 'を今のシーズンに戻す（2回押し）</button></div>';
     else if (rows.length) h = '<div class="card"><p class="small muted" style="margin:0 0 8px">渦ノ極の結果（渦王）を載せると、このシーズンの記録は自動で「全シーズン」に移ります。' + (hasKing ? '渦王は載っていますが、まだ締めていません。' : '') + '</p><button class="btn ghost sm" id="scClose">今のシーズンを締める（2回押し）</button></div>';
     after(function () {
       armed($('scBack'), function () { act('reopenSeason', {}, '今のシーズンに戻しました'); });
@@ -3224,11 +3234,15 @@ window.UZFB_OWN = true;
     return h;
   }
   // 全シーズンの記録：過去のシーズンは開いたときだけ読む（pub/arc）
-  var ARC = null, arcErr = '';
+  var ARC = null, arcErr = '', arcLoading = false;
+  // 「渦潮に出た回数」に数える行：渦潮の回（渦ノ道・渦ノ極を除く）の、権利や関門ではない行（今シーズンの参加の記録と同じ）
+  function countRow(r) { return r.kind !== '渦ノ関門' && r.kind !== '次回優先権' && !/^渦ノ/.test(String(r.event)); }
   function vAllSeasons(isAdm) {
-    if (ARC && ARC.length !== (S.archive || []).length) ARC = null;
+    // 公開用の要約（シーズンごとの行数・最後の更新）と、読んだ中身が違えば読み直す。読み込み中は重ねて読まない
+    var sig = function (a) { return JSON.stringify((a || []).map(function (x) { return [x.season, x.n != null ? x.n : (x.rows || []).length, x.last != null ? x.last : (x.rows || []).reduce(function (m, r) { return r.ts > m ? r.ts : m; }, '')]; })); };
+    if (ARC && sig(ARC) !== sig(S.archive)) ARC = null;
     if (!ARC) {
-      if (!arcErr) FB.loadArchive().then(function (a) { ARC = a; render(); }, function (e) { arcErr = (e && e.message) || '読み込めませんでした'; render(); });
+      if (!arcErr && !arcLoading) { arcLoading = true; FB.loadArchive().then(function (a) { arcLoading = false; ARC = a; render(); }, function (e) { arcLoading = false; arcErr = (e && e.message) || '読み込めませんでした'; render(); }); }
       var sum = S.archive || [];
       return '<h2>全シーズン</h2>' + (arcErr ? '<div class="card"><p>' + esc(arcErr) + '</p><button class="btn sm" id="arcRe">もう一度読む</button></div>' : '<div class="card muted">過去のシーズン（' + sum.length + '）を読み込んでいます…</div>') + (function () { after(function () { var b = $('arcRe'); if (b) b.onclick = function () { arcErr = ''; render(); }; }); return ''; })();
     }
@@ -3239,10 +3253,10 @@ window.UZFB_OWN = true;
     // 通算：シーズンをまたいで、出場回数・渦者・渦王の数
     var P = {}, order = [];
     seasons.forEach(function (sn) { sn.rows.forEach(function (r) {
-      var k = UZX.norm(r.name); if (!k || r.kind === '渦ノ関門') return;
+      var k = UZX.norm(r.name); if (!k || r.kind === '渦ノ関門' || r.kind === '次回優先権') return;
       if (!P[k]) { P[k] = { name: r.name, pref: r.pref, ev: {}, champ: 0, king: 0, kiwami: {} }; order.push(k); }
       var x = P[k]; if (r.pref && r.pref !== '世界') x.pref = r.pref;
-      if (!/^渦ノ/.test(ev(r.event))) x.ev[sn.season + '|' + ev(r.event).trim()] = 1;
+      if (countRow(r)) x.ev[sn.season + '|' + ev(r.event).trim()] = 1;
       if (r.kind === '優勝') x.champ++; if (r.kind === '渦王' || r.kind === '極渦王') x.king++;
       if (r.kind === '渦ノ極' && r.status !== '辞退') x.kiwami[sn.season] = 1;
     }); });
@@ -3251,12 +3265,12 @@ window.UZFB_OWN = true;
     var h = '<h2>全シーズン</h2>';
     if (!isAdm) {   // 参加者：参加の記録だけ（実績は運営画面。今シーズンの「参加の記録」と同じ考え方）
       seasons.forEach(function (sn) {
-        var evs = {}, ppl = {}; sn.rows.forEach(function (r) { if (r.kind === '渦ノ関門') return; ppl[UZX.norm(r.name)] = 1; if (!/^渦ノ/.test(ev(r.event))) evs[ev(r.event).trim()] = 1; });
+        var evs = {}, ppl = {}; sn.rows.forEach(function (r) { if (!countRow(r)) return; ppl[UZX.norm(r.name)] = 1; evs[ev(r.event).trim()] = 1; });
         h += '<div class="row"><span class="nm">' + esc(sn.season) + '<small>渦潮 ' + Object.keys(evs).length + '回</small></span><b>' + Object.keys(ppl).length + '名</b></div>';
       });
       h = '<h2>全シーズン</h2><div class="list">' + h.replace('<h2>全シーズン</h2>', '') + '</div>';
-      h += '<h3>通算の参加の記録 <span class="muted small">' + list.length + '名</span></h3><p class="small muted" style="margin:0 0 8px">全シーズンの渦潮に出た回数。</p><div class="list">'
-        + list.slice().sort(function (a, b) { return (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); }).map(function (x, i) { return '<div class="row"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(x.name) + '<small>' + esc(x.pref) + '</small></span><b>' + x.n + '回</b></div>'; }).join('') + '</div>';
+      h += '<h3>通算の参加の記録 <span class="muted small">' + list.filter(function (x) { return x.n > 0; }).length + '名</span></h3><p class="small muted" style="margin:0 0 8px">全シーズンの渦潮に出た回数。</p><div class="list">'
+        + list.filter(function (x) { return x.n > 0; }).sort(function (a, b) { return (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); }).map(function (x, i) { return '<div class="row"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(x.name) + '<small>' + esc(x.pref) + '</small></span><b>' + x.n + '回</b></div>'; }).join('') + '</div>';
       h += '<p class="small"><button class="btn ghost sm" id="arcRe2">読み直す</button></p>';
       after(function () { var b = $('arcRe2'); if (b) b.onclick = function () { ARC = null; arcErr = ''; render(); }; });
       return h;
@@ -4158,11 +4172,23 @@ window.UZFB_OWN = true;
   function xToSeasonSheet() {
     var rows = xSeasonRows(), box = S.settings['渦潮の置き場所'] || 'live';
     var y = String(S.settings['開催日'] || '').slice(0, 4), def = /渦ノ/.test(S.settings['回'] || '') ? S.settings['回'] : KN + (y ? ' ' + y : '');
-    openSheet('<h3>渦潮の記録に載せる</h3><label class="f">大会の名前 <small>選手の記録にこの名前で出ます</small><input type="text" id="tsEv" value="' + esc(def) + '"></label><div class="list">' + rows.map(function (r) { return '<div class="row"><span class="nm">' + esc(r.name) + '</span><span class="small">' + esc(r.detail) + '</span></div>'; }).join('') + '</div><p class="small muted">載せる先：渦潮（' + esc(box) + '）</p><p class="errmsg" id="tsE"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="tsB">載せる</button></div>');
+    openSheet('<h3>渦潮の記録に載せる</h3><label class="f">大会の名前 <small>選手の記録にこの名前で出ます</small><input type="text" id="tsEv" value="' + esc(def) + '"></label><div class="f" style="font-weight:700">どのシーズンの記録か<div id="tsSea" class="small muted" style="margin-top:6px">渦潮の記録を確かめています…</div></div><div class="list">' + rows.map(function (r) { return '<div class="row"><span class="nm">' + esc(r.name) + '</span><span class="small">' + esc(r.detail) + '</span></div>'; }).join('') + '</div><p class="small muted">載せる先：渦潮（' + esc(box) + '）。今のシーズンに渦王を載せると、そのシーズンを締めます。</p><p class="errmsg" id="tsE"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="tsB" disabled>載せる</button></div>');
+    // 載せる先のシーズンを選ぶ（締めたあとに渦ノ道を載せる・新しいシーズンが始まってから載せる、でも迷わないように）。初めは大会名の年が同じ過去のシーズン、なければ今のシーズン
+    var sea = null;
+    FB.peek(box).then(function (u) {
+      var arc = u.archive || [], y2 = UZ.eventYear(def), pick = '';
+      arc.forEach(function (a) { if (y2 && a.season.indexOf(y2) >= 0) pick = a.season; });
+      var opts = [['', '今のシーズン' + ((u.season || []).length ? '（記録 ' + u.season.length + '行）' : '（まだ記録なし）')]].concat(arc.slice().reverse().map(function (a) { return [a.season, a.season + '（締めたシーズン）']; }));
+      sea = pick;
+      $('tsSea').outerHTML = '<div class="seg" id="tsSea" style="flex-wrap:wrap">' + opts.map(function (o) { return '<button type="button" data-sea2="' + esc(o[0]) + '" aria-pressed="' + (o[0] === pick) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
+      Array.prototype.forEach.call(document.querySelectorAll('[data-sea2]'), function (b2) { b2.onclick = function () { sea = b2.dataset.sea2; Array.prototype.forEach.call(document.querySelectorAll('[data-sea2]'), function (x) { x.setAttribute('aria-pressed', String(x === b2)); }); }; });
+      $('tsB').disabled = false;
+    }, function (e) { $('tsSea').textContent = '渦潮の記録を読めませんでした：' + e.message; });
     $('tsB').onclick = function () {
       var ev2 = $('tsEv').value.trim(), b = this; if (!ev2) { $('tsE').textContent = '大会の名前を入れてください'; return; }
+      if (sea == null) return;
       b.disabled = true;
-      FB.callOn(box, 'addSeason', { event: ev2, rows: rows }).then(function (r) { if (!r.ok) { b.disabled = false; $('tsE').textContent = r.error; return; } closeSheet(); toast(rows.length + '人の成績を渦潮の記録に載せました' + (r.data && r.data.closed ? '。渦王が決まったので、' + r.data.closed + 'を締めました' : r.data && r.data.archived ? '（' + r.data.archived + 'の記録へ）' : '')); });
+      FB.callOn(box, 'addSeason', { event: ev2, rows: rows, season: sea }).then(function (r) { if (!r.ok) { b.disabled = false; $('tsE').textContent = r.error; return; } closeSheet(); toast(rows.length + '人の成績を渦潮の記録に載せました' + (r.data && r.data.closed ? '。渦王が決まったので、' + r.data.closed + 'を締めました' : r.data && r.data.archived ? '（' + r.data.archived + 'の記録へ）' : '')); });
     };
   }
   // ---- 運営：申込・出場者
