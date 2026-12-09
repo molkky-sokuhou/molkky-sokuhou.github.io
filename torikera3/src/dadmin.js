@@ -635,15 +635,59 @@ function paneTime() {
   el.innerHTML = `<h2 class="bar">タイムスケジュール</h2><p class="note">いまの時刻の動かし方が、そのままバーに出ます（点線の枠は、はじめの予定）。参加者の画面にも同じものが出ます。</p>${ganttHTML(c, DIVS2)}
     <h2 class="bar">時刻を動かす</h2><p class="note">当日は予定より早く進むことが多いので、いまの進み具合から時刻を動かします。動かすと参加者の画面に新しい時刻と「時間が変わりました」が出ます。「固定」した時刻は、前を動かしても動きません。</p>
     ${BOX === 'test' ? `<p class="note">練習の大会日：${esc(fmtDTY(dayStartOf(c)))} <button type="button" class="btn sub" id="today">今日を大会日にする</button></p>` : ''}
-    ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => `<tr><td>${esc(s.label)}${s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small></td><td><div class="row" style="margin:0">${!s.started ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button><button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && !s.ended ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button><button type="button" class="tbtn" data-dur="${div}|${s.key}">長さ</button>${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`).join('')}`;
+    ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2>${grpHTML(div, c)}<h3 class="rh">回ごとに動かす</h3><p class="note">入れ替えや昼休みは、トラブルなどで回ごとに変わるので、ここで1つずつ動かします。</p><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => `<tr><td>${esc(s.label)}${s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small></td><td><div class="row" style="margin:0">${!s.started ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button><button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && !s.ended ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button><button type="button" class="tbtn" data-dur="${div}|${s.key}">長さ</button>${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`).join('')}`;
   if ($('today')) $('today').onclick = () => updConf((n) => { n.day = dayStartOf(null); n.sch = {}; n.timeAt = Date.now(); }, '今日を大会日にしました');
   const ed = (attr, fn) => el.querySelectorAll('[' + attr + ']').forEach((b) => { b.onclick = () => { const [div, key, v] = b.getAttribute(attr).split('|'); fn(div, key, v); }; });
-  ed('data-sh', (div, key, v) => { const d = ENG.SLOT[div][key], full = div + '.' + key; updConf((n) => { n.sch = n.sch || {}; n.sch.gap = n.sch.gap || {}; const cur = n.sch.gap[full] != null ? n.sch.gap[full] : (d.gap || 0); if (d.after) n.sch.gap[full] = cur + Number(v); else { n.sch.fix = n.sch.fix || {}; n.sch.fix[full] = (n.sch.fix[full] != null ? n.sch.fix[full] : d.at) + Number(v); } n.timeAt = Date.now(); }, '時刻を動かしました'); });
+  ed('data-gs', (div, g, v) => setGrpDur(div, g, (cur) => cur + Number(v)));
+  ed('data-gi', (div, g) => { const L = grpLeft(div, g, c), S = $('ovS'); if (!L.left.length) return; $('ov').hidden = false; S.innerHTML = `<h2>${esc(ENG.GRP[div][g])}の長さ</h2><p class="note">まだ始まっていない回（${L.left.map((x) => esc(shortSlot(x))).join('・')}）に入ります。</p><label class="fl">1回の長さ（分）<input id="durI" inputmode="numeric" value="${L.left[0].dur}"></label><div class="row"><button type="button" class="btn sub" id="cNo">やめる</button><button type="button" class="btn main" id="cOk">保存する</button></div>`; $('cNo').onclick = closeOv; $('cOk').onclick = () => { const v = Number($('durI').value); if (!(v > 0 && v < 300)) { toast('1〜299の数を入れてください', true); return; } closeOv(); setGrpDur(div, g, () => v); }; });
+  ed('data-sh', (div, key, v) => { const d = ENG.SLOT[div][key], full = div + '.' + key; updConf((n) => { freezePast(n, div, key); n.sch = n.sch || {}; n.sch.gap = n.sch.gap || {}; const cur = n.sch.gap[full] != null ? n.sch.gap[full] : (d.gap || 0); if (d.after) n.sch.gap[full] = cur + Number(v); else { n.sch.fix = n.sch.fix || {}; n.sch.fix[full] = (n.sch.fix[full] != null ? n.sch.fix[full] : d.at) + Number(v); } n.timeAt = Date.now(); }, '時刻を動かしました'); });
   ed('data-now', (div, key) => startNow(div, key));
   ed('data-end', (div, key) => updConf((n) => { n.sch.act[div + '.' + key].e = serverNow(); n.timeAt = Date.now(); }, '終わった時刻を記録しました'));
   ed('data-undo', (div, key) => updConf((n) => { delete n.sch.act[div + '.' + key]; n.timeAt = Date.now(); }, '記録を消しました'));
   ed('data-fix', (div, key) => { const s = slotOfKey(div, key, c); updConf((n) => { n.sch = n.sch || {}; n.sch.fix = n.sch.fix || {}; const full = div + '.' + key; if (n.sch.fix[full] != null) delete n.sch.fix[full]; else n.sch.fix[full] = s.start; n.timeAt = Date.now(); }, '変えました'); });
-  ed('data-dur', (div, key) => { const s = slotOfKey(div, key, c), S = $('ovS'); $('ov').hidden = false; S.innerHTML = `<h2>${esc(s.label)}の長さ</h2><label class="fl">分<input id="durI" inputmode="numeric" value="${s.dur}"></label><div class="row"><button type="button" class="btn sub" id="cNo">やめる</button><button type="button" class="btn main" id="cOk">保存する</button></div>`; $('cNo').onclick = closeOv; $('cOk').onclick = () => { const v = Number($('durI').value); if (!(v > 0 && v < 300)) return; closeOv(); updConf((n) => { n.sch = n.sch || {}; n.sch.dur = n.sch.dur || {}; n.sch.dur[div + '.' + key] = v; n.timeAt = Date.now(); }, '長さを変えました'); }; });
+  ed('data-dur', (div, key) => { const s = slotOfKey(div, key, c), S = $('ovS'); $('ov').hidden = false; S.innerHTML = `<h2>${esc(s.label)}の長さ</h2><label class="fl">分<input id="durI" inputmode="numeric" value="${s.dur}"></label><div class="row"><button type="button" class="btn sub" id="cNo">やめる</button><button type="button" class="btn main" id="cOk">保存する</button></div>`; $('cNo').onclick = closeOv; $('cOk').onclick = () => { const v = Number($('durI').value); if (!(v > 0 && v < 300)) return; closeOv(); updConf((n) => { freezePast(n, div, key); n.sch = n.sch || {}; n.sch.dur = n.sch.dur || {}; n.sch.dur[div + '.' + key] = v; n.timeAt = Date.now(); }, '長さを変えました'); }; });
+}
+
+/* 同じ試合形式の回をまとめて：まだ始まっていない回だけ長さを変える。
+   終わった回・進んでいる回は変えない（変えると、そこから後ろが全部ずれるため） */
+function shortSlot(x) { return (TT_SHORT[x.full.split('.')[0]] || {})[x.key] || x.label; }
+function grpLeft(div, g, c) {
+  const now = (serverNow() - dayStartOf(c)) / 60000, L = slotsOf(div, c).filter((x) => x.g === g);
+  const past = (x) => x.started || x.ended || x.start <= now;
+  return { all: L, left: L.filter((x) => !past(x)), done: L.filter(past) };
+}
+function grpHTML(div, c) {
+  const G = ENG.GRP[div] || {};
+  return `<h3 class="rh">試合の長さをまとめて変える</h3><p class="note">同じ試合形式の回は、まとめて長さを変えられます。<b>もう始まった回・終わった回は変わりません</b>（終わった時刻はそのまま残し、後ろの時刻だけが動きます）。</p>
+    ${Object.keys(G).map((g) => {
+      const L = grpLeft(div, g, c), durs = [...new Set(L.left.map((x) => x.dur))];
+      return `<div class="gbox"><p><b>${esc(G[g])}</b><br><small>${L.left.length ? `まだの回：${L.left.map((x) => esc(shortSlot(x))).join('・')}` : 'すべて始まっています（変えられる回はありません）'}</small></p>
+        ${L.left.length ? `<div class="row" style="margin:0"><span class="gnow">1回 ${durs.join('・')}分</span><button type="button" class="tbtn" data-gs="${div}|${g}|-5">−5分</button><button type="button" class="tbtn" data-gs="${div}|${g}|5">＋5分</button><button type="button" class="tbtn" data-gi="${div}|${g}">分を入れる</button></div>` : ''}</div>`;
+    }).join('')}`;
+}
+/* 予定の時刻を過ぎたのに「始めた・終えた」を押していない回を、いまの予定の時刻で記録して止める。
+   こうしておくと、前の回の長さを変えても、過ぎた回の時刻は動かない */
+function freezePast(n, div, except) {
+  const now = serverNow(), cur = slotsOf(div, A.conf);
+  n.sch = n.sch || {}; n.sch.act = n.sch.act || {};
+  cur.forEach((x) => {
+    if (x.key === except || x.ended) return;
+    const a = n.sch.act[x.full] || {}, s0 = msOf(A.conf, x.start), e0 = msOf(A.conf, x.end);
+    if (e0 <= now) n.sch.act[x.full] = Object.assign({ s: s0 }, a, { e: a.e || e0 });
+    else if (s0 <= now && !a.s) n.sch.act[x.full] = Object.assign({}, a, { s: s0 });
+  });
+}
+function setGrpDur(div, g, f) {
+  const L = grpLeft(div, g, A.conf);
+  if (!L.left.length) { toast('まだ始まっていない回がありません', true); return; }
+  const v = f(L.left[0].dur);
+  if (!(v >= 5 && v < 300)) { toast('長さは5分以上にしてください', true); return; }
+  updConf((n) => {
+    freezePast(n, div, null);
+    n.sch.dur = n.sch.dur || {};
+    L.left.forEach((x) => { n.sch.dur[x.full] = v; });
+    n.timeAt = Date.now();
+  }, `${ENG.GRP[div][g]}を${v}分にしました（${L.left.length}回）`);
 }
 
 /* ===== お知らせ・ミニゲーム ===== */
@@ -902,5 +946,5 @@ function paneSys() {
   });
 }
 $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeOv(); });
-window.__t3a = { A, get B() { return B; }, ENG, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv };
+window.__t3a = { A, get B() { return B; }, ENG, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv, slotsOf, updConf, nowMin: () => (serverNow() - dayStartOf(A.conf)) / 60000 };
 boot();

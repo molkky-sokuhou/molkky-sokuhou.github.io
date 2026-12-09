@@ -190,7 +190,7 @@ function ganttHTML(conf, divs) {
     const note = (diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : '') + (dl ? (diff ? '・' : '') + '長さ' + (dl > 0 ? '+' : '') + dl + '分' : '');
     const ln = lane === 1 ? 'l1' : lane === 2 ? 'l2' : '';
     return (p && (diff || dl) ? `<u class="tplan ${ln}" style="top:${y(p.start)};height:${h(p.start, p.end)}"></u>` : '')
-      + `<div class="tk ${cls} ${ln} ${on ? 'on' : ''} ${s.ended ? 'done' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${note}</em>` : ''}</div>`;
+      + `<div class="tk ${cls} ${ln} ${on ? 'kon' : ''} ${s.ended ? 'kend' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${ln && diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : note}</em>` : ''}</div>`;
   };
   /* 同じ時間に重なる枠は左右に分ける（下位・ビギナーの下位は右） */
   const laneOf = (d, x) => { const ov = cur[d].some((o) => o !== x && o.key !== 'lunch' && x.key !== 'lunch' && o.start < x.end && x.start < o.end); return ov ? (ttKind(x.key) === 'low' ? 2 : 1) : 0; };

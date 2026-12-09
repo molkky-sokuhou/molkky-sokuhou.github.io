@@ -442,22 +442,27 @@ const ENG = (() => {
     recv: { at: 555, dur: 30, label: '受付' },
     open: { at: 590, dur: 25, label: '開会式' },
     ex: {
-      p1: { after: 'open', gap: 0, dur: 25, label: '予選 第1試合' }, p2: { after: 'p1', gap: 5, dur: 25, label: '予選 第2試合' }, p3: { after: 'p2', gap: 5, dur: 25, label: '予選 第3試合' },
-      p4: { after: 'p3', gap: 5, dur: 25, label: '予選 第4試合' }, p5: { after: 'p4', gap: 5, dur: 25, label: '予選 第5試合' },
+      p1: { g: 'pre', after: 'open', gap: 0, dur: 25, label: '予選 第1試合' }, p2: { g: 'pre', after: 'p1', gap: 5, dur: 25, label: '予選 第2試合' }, p3: { g: 'pre', after: 'p2', gap: 5, dur: 25, label: '予選 第3試合' },
+      p4: { g: 'pre', after: 'p3', gap: 5, dur: 25, label: '予選 第4試合' }, p5: { g: 'pre', after: 'p4', gap: 5, dur: 25, label: '予選 第5試合' },
       lunch: { after: 'p5', gap: 0, dur: 30, label: '昼休憩・本戦の組み合わせ発表' },
-      r1: { after: 'lunch', gap: 0, dur: 40, label: '本戦 1回戦／下位 1回戦' }, r2: { after: 'r1', gap: 5, dur: 40, label: '本戦 2回戦／下位 2回戦' },
-      qf: { after: 'r2', gap: 5, dur: 35, label: '本戦 準々決勝' }, lsf: { after: 'r2', gap: 5, dur: 40, label: '下位 準決勝' },
-      sf: { after: 'qf', gap: 5, dur: 50, label: '本戦 準決勝' }, lfin: { after: 'lsf', gap: 5, dur: 40, label: '下位 決勝' },
+      r1: { g: 'k40', after: 'lunch', gap: 0, dur: 40, label: '本戦 1回戦／下位 1回戦' }, r2: { g: 'k40', after: 'r1', gap: 5, dur: 40, label: '本戦 2回戦／下位 2回戦' },
+      qf: { after: 'r2', gap: 5, dur: 35, label: '本戦 準々決勝' }, lsf: { g: 'k40', after: 'r2', gap: 5, dur: 40, label: '下位 準決勝' },
+      sf: { after: 'qf', gap: 5, dur: 50, label: '本戦 準決勝' }, lfin: { g: 'k40', after: 'lsf', gap: 5, dur: 40, label: '下位 決勝' },
       fin: { after: 'sf', gap: 5, dur: 70, label: '本戦 決勝（時間制限なし）' }, award: { after: 'fin', gap: 5, dur: 20, label: '表彰式・閉会式' }
     },
     bg: {
       lec: { after: 'open', gap: 0, dur: 30, label: 'ルールとマナーのレクチャー' },
-      p1: { after: 'lec', gap: 0, dur: 25, label: '予選 第1回' }, p2: { after: 'p1', gap: 5, dur: 25, label: '予選 第2回' }, p3: { after: 'p2', gap: 5, dur: 25, label: '予選 第3回' },
-      p4: { after: 'p3', gap: 5, dur: 25, label: '予選 第4回' },
+      p1: { g: 'pre', after: 'lec', gap: 0, dur: 25, label: '予選 第1回' }, p2: { g: 'pre', after: 'p1', gap: 5, dur: 25, label: '予選 第2回' }, p3: { g: 'pre', after: 'p2', gap: 5, dur: 25, label: '予選 第3回' },
+      p4: { g: 'pre', after: 'p3', gap: 5, dur: 25, label: '予選 第4回' },
       lunch: { after: 'p4', gap: 0, dur: 30, label: '昼休憩・本戦の組み合わせ発表' },
-      r1: { after: 'lunch', gap: 0, dur: 30, label: '本戦 準決勝／下位 1回戦' }, r2: { after: 'r1', gap: 5, dur: 30, label: '本戦 決勝／下位 準決勝' },
-      r3: { after: 'r2', gap: 5, dur: 30, label: '下位 決勝' }
+      r1: { g: 't30', after: 'lunch', gap: 0, dur: 30, label: '本戦 準決勝／下位 1回戦' }, r2: { g: 't30', after: 'r1', gap: 5, dur: 30, label: '本戦 決勝／下位 準決勝' },
+      r3: { g: 't30', after: 'r2', gap: 5, dur: 30, label: '下位 決勝' }
     }
+  };
+  /* 同じ試合形式でまとめて長さを変えられる回（入れ替え・昼休みは回ごとに変える） */
+  const GRP = {
+    ex: { pre: '予選（第1〜5試合）', k40: '40分の回（本戦1・2回戦、下位トーナメント）' },
+    bg: { pre: '予選（第1〜4回）', t30: '本戦・下位トーナメント（3つの回）' }
   };
   /* sch：{ gap:{'ex.p2':分}, dur:{'ex.p2':分}, fix:{'ex.p2':分}, act:{'ex.p2':{s:ミリ秒, e:ミリ秒}} }。dayStart：大会当日0時（日本時間）のミリ秒 */
   function times(div, sch, dayStart) {
@@ -475,7 +480,7 @@ const ENG = (() => {
       else if (d.at != null) start = d.at;
       else { const p = get(d.after); start = p.end + ((sch.gap || {})[full] != null ? sch.gap[full] : d.gap); }
       const end = act.e ? toMin(act.e) : start + dur;
-      out[k] = { key: k, full, label: d.label, start, end, dur, started: !!act.s, ended: !!act.e, fixed: (sch.fix || {})[full] != null };
+      out[k] = { key: k, full, g: d.g || '', label: d.label, start, end, dur, started: !!act.s, ended: !!act.e, fixed: (sch.fix || {})[full] != null };
       return out[k];
     };
     ['recv', 'open'].concat(keys).forEach(get);
@@ -483,6 +488,6 @@ const ENG = (() => {
   }
   function hm(min) { min = Math.round(min); return Math.floor(min / 60) + ':' + String(((min % 60) + 60) % 60).padStart(2, '0'); }
 
-  return { DIVN, FMT, GL, POOL, ALL, POOL_ROUNDS, grpName, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, times, hm, roundName };
+  return { DIVN, FMT, GL, POOL, ALL, POOL_ROUNDS, grpName, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, GRP, times, hm, roundName };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

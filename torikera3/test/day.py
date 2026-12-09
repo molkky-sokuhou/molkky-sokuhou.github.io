@@ -334,9 +334,23 @@ async def main():
         await adm.click('[data-sh="bg|p2|5"]'); await adm.wait_for_timeout(700)
         await adm.screenshot(path=str(SHOT / 'a6_timeline.png'), full_page=True)
         check('10分おそい' in await adm.inner_text('#pane'), '運営：動かした時刻がバーに出る')
+        # 同じ試合形式をまとめて：終わった回・進んでいる回は動かさず、まだの回だけ長さが変わる
+        # 時計に左右されないよう、いまが大会日の13:30（本戦1回戦の途中）になるように大会日を合わせ直す
+        await adm.evaluate("window.__t3a.updConf(n => { n.day = Date.now() - 810 * 60000; n.sch = {}; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
+        before = await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])")
+        nowm = await adm.evaluate("window.__t3a.nowMin()")
+        await adm.click('[data-gs="ex|k40|-5"]'); await adm.wait_for_timeout(700)
+        after = await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])")
+        B = {k: (a, e, d) for k, a, e, d in before}; A2 = {k: (a, e, d) for k, a, e, d in after}
+        pastk = [k for k, (a, e, d) in B.items() if a <= nowm]
+        futk = [k for k in ['r1', 'r2', 'lsf', 'lfin'] if B[k][0] > nowm]
+        check(all(abs(A2[k][0] - B[k][0]) < 0.01 for k in pastk) and all(abs(A2[k][1] - B[k][1]) < 0.01 for k in pastk if B[k][1] <= nowm), 'まとめて変える：始まった回・終わった回の時刻は動かない')
+        check(all(A2[k][2] == B[k][2] - 5 for k in futk), 'まとめて変える：まだの回だけ5分短くなる %s' % futk)
+        check(all(A2[k][2] == B[k][2] for k in ['qf', 'sf', 'fin']), 'まとめて変える：ほかの試合形式は変わらない')
+        await adm.screenshot(path=str(SHOT / 'a7_grp.png'), full_page=True)
         await pl.click('#ttOpen'); await pl.wait_for_timeout(500)
         tt = await pl.inner_text('#ttBox')
-        check('タイムスケジュール' in tt and '10分おそい' in tt, '参加者：タイムスケジュールに動いた時刻が出る')
+        check('タイムスケジュール' in tt and '5分早い' in tt and '長さ-5分' in tt, '参加者：タイムスケジュールに動いた時刻が出る')
         await pl.screenshot(path=str(SHOT / 'p12_timeline.png'), full_page=True)
         await pl.click('[data-tab=me]'); await pl.wait_for_timeout(300)
         check('この試合の決まり' in await pl.inner_text('#paneMe'), '試合のカードに、その試合の決まり')
