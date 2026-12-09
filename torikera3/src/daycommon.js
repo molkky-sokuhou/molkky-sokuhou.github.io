@@ -201,14 +201,14 @@ function ganttHTML(conf, divs) {
   const PX = 1.7; // 1分あたりの高さ
   const y = (m) => ((m - lo) * PX).toFixed(1) + 'px', h = (a, b) => (Math.max(0, b - a) * PX).toFixed(1) + 'px';
   const hours = []; for (let t = lo; t <= hi; t += 60) hours.push(t);
-  const block = (s, p, cls, label, lane, plane) => {
+  const block = (s, p, cls, label, lane, plane, clash) => {
     const diff = p ? Math.round(s.start - p.start) : 0, dl = p ? Math.round((s.end - s.start) - (p.end - p.start)) : 0;
     const on = now >= s.start && now < s.end && !s.ended, small = (s.end - s.start) * PX < 36;
     const note = (diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : '') + (dl ? (diff ? '・' : '') + '長さ' + (dl > 0 ? '+' : '') + dl + '分' : '');
     const ln = lane === 1 ? 'l1' : lane === 2 ? 'l2' : '';
     const pl = plane === 1 ? 'l1' : plane === 2 ? 'l2' : '';
     return (p && (diff || dl) ? `<u class="tplan ${pl}" style="top:${y(p.start)};height:${h(p.start, p.end)}"></u>` : '')
-      + `<div ${note ? `title="${note}"` : ''} class="tk ${cls} ${ln} ${on ? 'kon' : ''} ${s.ended ? 'kend' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${ln && diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : note}</em>` : ''}</div>`;
+      + `<div data-k="${s.key || ''}" ${note ? `title="${note}"` : ''} class="tk ${cls} ${ln} ${clash ? 'kclash' : ''} ${on ? 'kon' : ''} ${s.ended ? 'kend' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${note}</em>` : ''}${clash ? '<em>時間が重なっています</em>' : ''}</div>`;
   };
   /* 同じ時間に重なる枠は左右に分ける（下位・ビギナーの下位は右） */
   /* 重なる枠に左右のレーンを割り当てる（本戦などは左、下位は右を先に使う）。どれとも重ならない枠は幅いっぱい */
@@ -218,7 +218,9 @@ function ganttHTML(conf, divs) {
     order.forEach((x) => {
       if (!L.some((o) => o !== x && ov(o, x))) { asg[x.key] = 0; return; }
       const pref = ttKind(x.key) === 'low' ? [2, 1] : [1, 2];
-      asg[x.key] = pref.find((n) => !order.some((o) => o !== x && asg[o.key] === n && ov(o, x))) || pref[0];
+      const free = pref.find((n) => !order.some((o) => o !== x && asg[o.key] === n && ov(o, x)));
+      asg[x.key] = free || pref[0];
+      if (!free) asg['!' + x.key] = 1; /* 3つ以上が同じ時間に重なった：枠を赤くして知らせる */
     });
     return asg;
   };
@@ -227,17 +229,17 @@ function ganttHTML(conf, divs) {
   const laneOf = (d, x) => LC[d][x.key] || 0;
   const col = (d) => {
     const L = cur[d].filter((x) => x.key !== 'award');
-    let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x), LP[d][x.key] || 0)).join('');
+    let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x), LP[d][x.key] || 0, LC[d]['!' + x.key])).join('');
     if (d === 'bg' && award) { const last = L[L.length - 1]; if (last && award.start - last.end >= 30) html += `<div class="tk t-free" style="top:${y(last.end)};height:${h(last.end, award.start)}"><b>交流戦・観戦</b><span>${ENG.hm(last.end)}〜</span></div>`; }
     return `<div class="tcol c-${d}">${html}</div>`;
   };
-  const span = (s, p, label) => `<div class="tspan">${block(s, p, 't-cer', label, 0)}</div>`;
+  const span = (s, p, label, clash) => `<div class="tspan">${block(s, p, 't-cer', label, 0, 0, clash)}</div>`;
   const cer = [{ s: { start: S.recv.at, end: S.recv.at + S.recv.dur }, l: '受付' }, { s: { start: S.open.at, end: S.open.at + S.open.dur }, l: '開会式' }];
   const ordered = order.filter((d) => divs.includes(d));
   return `<div class="ttv"><div class="tth"><span></span>${ordered.map((d) => `<b class="h-${d}">${SHORT[d]}</b>`).join('')}</div>
     <div class="ttg" style="height:${h(lo, hi)}"><div class="ttime">${hours.map((t) => `<i style="top:${y(t)}">${t / 60}:00</i>`).join('')}</div>
     <div class="tcols n${ordered.length}">${hours.map((t) => `<hr style="top:${y(t)}">`).join('')}${ordered.map(col).join('')}
-    ${cer.map((c) => span(c.s, null, c.l)).join('')}${award ? span(award, awardP, '表彰式・閉会式') : ''}
+    ${cer.map((c) => span(c.s, null, c.l)).join('')}${award ? span(award, awardP, '表彰式・閉会式', ordered.some((d) => cur[d].some((x) => x.key !== 'award' && x.end > award.start + 0.01))) : ''}
     ${now >= lo && now <= hi ? `<b class="tnow" style="top:${y(now)}"><span>いま</span></b>` : ''}</div></div>
     <p class="note gleg"><u class="tplan"></u>はじめの予定　<b class="tnowl"></b>いま</p></div>`;
 }
