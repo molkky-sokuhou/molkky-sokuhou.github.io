@@ -164,3 +164,41 @@ body.lock{overflow:hidden}
 .mlist summary{list-style:none}.mlist summary::-webkit-details-marker{display:none}
 .mlist summary::after{content:'ルール ＋';font-size:.8rem;font-weight:700;color:var(--sub);margin-left:auto}
 .mlist details[open] summary::after{content:'閉じる －'}
+/* 試合の決まり */
+.reg{margin:.4rem 0;border-top:1px dashed var(--line);padding-top:.3rem}
+.reg summary{cursor:pointer;font-size:.95rem;line-height:1.5;list-style-position:outside}
+.reg .rgl{display:inline-block;font-size:.8rem;font-weight:700;border:1px solid var(--sub);color:var(--sub);padding:0 .3rem;margin-right:.4rem}
+.reg ul{margin:.3rem 0 0;padding-left:1.1rem;font-size:.95rem}
+.reg li{margin:.15rem 0}
+.sheet.navy .reg .rgl{border-color:#d9e2f2;color:#d9e2f2}
+.rgs{margin:.1rem 0 .3rem;font-size:.9rem;color:var(--sub)}
+/* タイムスケジュール（横のバー） */
+.ttbtn{margin-top:.3rem}
+.gantt{margin:.5rem 0 1rem}
+.gr2{display:grid;grid-template-columns:6.2rem 1fr;align-items:center;min-height:2.6rem;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent)}
+.gr2.on{background:color-mix(in srgb,var(--yel) 30%,transparent)}
+.gr2.done .glb{color:var(--sub)}
+.gr2.done .gbar{opacity:.45}
+.glb{line-height:1.25;padding:.2rem .3rem .2rem 0}
+.glb b{display:block;font-size:.9rem}
+.glb small{font-size:.8rem;color:var(--sub)}
+.glb em{display:block;font-style:normal;font-size:.78rem;font-weight:700}
+.glb em.early{color:var(--ok)}.glb em.late{color:var(--bad)}
+.gtrk{position:relative;height:2.2rem;display:block}
+.gtrk i.gl{position:absolute;top:0;bottom:0;border-left:1px dotted color-mix(in srgb,var(--sub) 45%,transparent)}
+.gax .gtrk{height:1.3rem}
+.gax i{position:absolute;top:0;transform:translateX(-50%);font-style:normal;font-size:.75rem;color:var(--sub);white-space:nowrap}
+.gax i.fst{transform:none}.gax i.lst{transform:translateX(-100%)}
+.gbar{position:absolute;top:.45rem;height:1.3rem;border-radius:2px;text-decoration:none;transition:left .6s ease,width .6s ease}
+.gplan{position:absolute;top:.3rem;height:1.6rem;border:2px dashed var(--sub);border-radius:2px;text-decoration:none;opacity:.7}
+.gnow{position:absolute;top:-2px;bottom:-2px;width:0;border-left:2px solid var(--bad);z-index:2}
+.k-pre{background:#5b8def}.k-top{background:var(--or)}.k-low{background:#9a7bd1}.k-fin{background:#d94a3a}.k-rest{background:#b9b3a3}.k-lec{background:#3aa57a}.k-cer{background:#8a8a8a}
+.gh2{margin:.6rem 0 .1rem;font-weight:900}
+.dv2.ex{color:var(--ex)}.dv2.bg{color:var(--bgc)}
+.gleg{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:center}
+.gleg .gbar,.gleg .gplan{position:static;display:inline-block;width:1.4rem;height:.8rem;margin-right:.2rem;vertical-align:middle}
+.gleg .gnow{position:static;display:inline-block;height:1rem;margin-right:.2rem;vertical-align:middle}
+@media (prefers-reduced-motion:reduce){.gbar{transition:none}}
+.ylinks{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin:.6rem 0}
+.sheet.navy .rgs{color:#d9e2f2}
+.ttbox{margin:0 0 1rem}

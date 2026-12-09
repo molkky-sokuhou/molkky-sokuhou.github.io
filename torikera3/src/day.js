@@ -62,6 +62,7 @@ function showWait() {
   const w = $('waitBox'); w.hidden = false;
   w.innerHTML = `<div class="state"><p class="big">公開待ち</p><p>このページは、大会の前日ごろに<wbr>公開します。<wbr>いまは準備中で、<wbr>エラーでは<wbr>ありません。</p><p class="note">大会は2027年3月27日（土）、北島町の北公園です。お知らせはオープンチャットで行います。</p></div>`;
   renderNotice(); renderClock();
+  { w.insertAdjacentHTML('beforeend', `<details class="reg"><summary>当日のタイムスケジュール（予定）</summary>${ganttHTML(D.conf || {}, ['ex', 'bg'])}</details><p class="ylinks"><a href="../youkou-ex.html">エキスパートの部の要項</a><a href="../youkou-bg.html">ビギナーの部の要項</a></p>`); }
 }
 /* 自分の組・自分の部門のトーナメントだけを受け取る */
 function resubMine() {
@@ -99,7 +100,19 @@ function renderClock() {
     if (next) s += `<p class="cnext">${cur ? '' : head}次：${esc(next.label)}　${ENG.hm(next.start)}から（${leftText(next.start - m)}）</p>`;
     return s;
   }).join('');
-  el.hidden = !out; el.innerHTML = out + (D.conf.timeAt && Date.now() - D.conf.timeAt < 30 * 60000 ? `<p class="tchg">時間が変わりました（${fmtTime(D.conf.timeAt)}）</p>` : '');
+  el.hidden = false;
+  el.innerHTML = out + (D.conf.timeAt && Date.now() - D.conf.timeAt < 30 * 60000 ? `<p class="tchg">時間が変わりました（${fmtTime(D.conf.timeAt)}）</p>` : '')
+    + `<button type="button" class="tbtn ttbtn" id="ttOpen" aria-expanded="${D.tt ? 'true' : 'false'}">${D.tt ? 'タイムスケジュールを閉じる' : 'タイムスケジュールを見る'}</button>`;
+  $('ttOpen').onclick = () => { D.tt = !D.tt; renderClock(); if (D.tt) $('ttBox').scrollIntoView({ block: 'nearest' }); };
+  renderTT();
+}
+/* タイムスケジュール：自分の部門を上に。運営が時刻を動かすと、ここのバーも動く */
+function renderTT() {
+  const box = $('ttBox'); if (!box) return;
+  box.hidden = !D.tt || !D.conf;
+  if (box.hidden) return;
+  const me = T.byId[D.me], divs = me ? [me.div, me.div === 'ex' ? 'bg' : 'ex'] : ['ex', 'bg'];
+  box.innerHTML = `<h2 class="bar">タイムスケジュール</h2><p class="note">本部が時刻を動かすと、ここも変わります。点線の枠は、はじめの予定です。</p>${ganttHTML(D.conf, divs)}`;
 }
 
 /* ===== 画面 ===== */
@@ -165,7 +178,7 @@ function matchCard(m, big) {
   const vs = m.teams.length ? opp.map((t) => esc(tn(t))).join('・') : '（相手は前の試合で決まります）';
   return `<article class="mc ${big ? 'big' : ''} ${m.res || m.none ? 'fin' : ''}">
     <p class="mh"><span class="mn">${esc(mName(m))}</span>${s ? `<span class="mt">${ENG.hm(s.start)}〜</span>` : ''}${m.court ? `<span class="ct">コート <b>${m.court}</b></span>` : ''}</p>
-    <p class="vs">相手：<b>${vs}</b></p>
+    <p class="vs">相手：<b>${vs}</b></p>${regHTML(m, false)}
     ${big && s && !m.res && !m.none ? `<p class="soon">${startText(s)}</p>` : ''}
     ${res}${lk ? `<p class="lk">${lk}</p>` : ''}${sending}${qn}${btn}</article>`;
 }
@@ -312,7 +325,7 @@ function renderBrk() {
   const part = (L, title) => {
     if (!L.length) return '';
     const rounds = [...new Set(L.map((m) => m.rnd))].sort((a, b) => a - b);
-    return `<h2 class="bar">${title}</h2>` + rounds.map((r) => { const R = L.filter((m) => m.rnd === r).sort((a, b) => a.k - b.k), s = slotOfKey(div, R[0].slot, D.conf); return `<h3 class="rh">${esc(R[0].name || '')}${s ? ' <small>' + ENG.hm(s.start) + '〜</small>' : ''}</h3><ul class="ml">${R.filter((m) => !m.bye).map(lineOf).join('')}${R.filter((m) => m.bye && m.teams.length).map((m) => `<li class="${m.teams.includes(D.me) ? 'mine' : ''}"><span class="c"></span><span class="t">${esc(tn(m.teams[0]))}</span><span class="r"><small>シード</small></span></li>`).join('')}</ul>`; }).join('');
+    return `<h2 class="bar">${title}</h2>` + rounds.map((r) => { const R = L.filter((m) => m.rnd === r).sort((a, b) => a.k - b.k), s = slotOfKey(div, R[0].slot, D.conf); const rgs = [...new Set(R.filter((x) => !x.bye).map((x) => (regOf(x) || {}).s).filter(Boolean))]; return `<h3 class="rh">${esc(R[0].name || '')}${s ? ' <small>' + ENG.hm(s.start) + '〜</small>' : ''}</h3>${rgs.map((x) => `<p class="rgs">${esc(x)}</p>`).join('')}<ul class="ml">${R.filter((m) => !m.bye).map(lineOf).join('')}${R.filter((m) => m.bye && m.teams.length).map((m) => `<li class="${m.teams.includes(D.me) ? 'mine' : ''}"><span class="c"></span><span class="t">${esc(tn(m.teams[0]))}</span><span class="r"><small>シード</small></span></li>`).join('')}</ul>`; }).join('');
   };
   const a = part(top, (div === 'ex' ? '本戦（決勝トーナメント）' : '本戦（3チーム戦）')), b = part(low, '下位トーナメント');
   el.innerHTML = (inLow ? b + a : a + b) || '<p class="note">読み込んでいます…</p>';
@@ -329,7 +342,8 @@ function closeModal() { D.modal = null; $('ov').hidden = true; document.body.cla
 function drawModal() {
   const M = D.modal, m = M && (findM(M.mid) || M.base); if (!M) return;
   const ov = $('ov'), S = $('ovS'); ov.hidden = false; document.body.classList.add('lock');
-  const head = `<p class="oh">${esc(mName(m))}${m.court ? '・コート ' + m.court : ''}</p><h2 id="ovT">${m.teams.map((t) => esc(tn(t))).join(' <i>対</i> ')}</h2>`;
+  const rg = regOf(m);
+  const head = `<p class="oh">${esc(mName(m))}${m.court ? '・コート ' + m.court : ''}</p><h2 id="ovT">${m.teams.map((t) => esc(tn(t))).join(' <i>対</i> ')}</h2>${rg && (M.step === 'grid' || M.step === 'pin') ? regHTML(m, false) : ''}`;
   const close = `<button type="button" class="btn sub wide" data-close>${M.step === 'done' ? '大会ページに戻る' : '閉じる'}</button>`;
   let body = '';
   if (M.step === 'pin') {

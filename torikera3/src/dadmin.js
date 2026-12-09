@@ -467,6 +467,7 @@ function openEdit(id) {
   const S = $('ovS'); $('ov').hidden = false;
   const oc = ENG.outcome(m, rankOf);
   S.innerHTML = `<p class="oh">${esc(SHORT[m.div])}｜${esc(slotName(m))}${gShow(m.grp) ? '｜' + m.grp + '組' : ''}</p><h2>${(m.teams || []).map((t) => esc(tn(t))).join(' 対 ') || '（相手未定）'}</h2>
+    ${regHTML(m, false)}
     ${nextHas.length ? `<p class="warn">この試合の勝者が進んだ次の試合（${nextHas.map((x) => esc(slotName(x))).join('、')}）に、もう結果が入っています。勝者が変わる直しをしたら、次の試合の結果も確かめてください。</p>` : ''}
     ${m.none ? `<p class="warn">いまは「試合なし」（欠場：${(m.abs || []).map((t) => esc(tn(t))).join('・') || '―'}）です。</p>` : ''}
     ${(m.teams || []).length >= 2 ? `${gridHTML(m, m.res, true)}<p class="err" id="eE" hidden></p>` : '<p class="note">相手が決まっていません。</p>'}
@@ -631,7 +632,8 @@ function pubFinal() {
 /* ===== 時間 ===== */
 function paneTime() {
   const el = $('pane'), c = A.conf; if (!c) { el.innerHTML = ''; return; }
-  el.innerHTML = `<p class="note">当日は予定より早く進むことが多いので、いまの進み具合から時刻を動かします。動かすと参加者の画面に新しい時刻と「時間が変わりました」が出ます。「固定」した時刻は、前を動かしても動きません。</p>
+  el.innerHTML = `<h2 class="bar">タイムスケジュール</h2><p class="note">いまの時刻の動かし方が、そのままバーに出ます（点線の枠は、はじめの予定）。参加者の画面にも同じものが出ます。</p>${ganttHTML(c, DIVS2)}
+    <h2 class="bar">時刻を動かす</h2><p class="note">当日は予定より早く進むことが多いので、いまの進み具合から時刻を動かします。動かすと参加者の画面に新しい時刻と「時間が変わりました」が出ます。「固定」した時刻は、前を動かしても動きません。</p>
     ${BOX === 'test' ? `<p class="note">練習の大会日：${esc(fmtDTY(dayStartOf(c)))} <button type="button" class="btn sub" id="today">今日を大会日にする</button></p>` : ''}
     ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => `<tr><td>${esc(s.label)}${s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small></td><td><div class="row" style="margin:0">${!s.started ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button><button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && !s.ended ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button><button type="button" class="tbtn" data-dur="${div}|${s.key}">長さ</button>${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`).join('')}`;
   if ($('today')) $('today').onclick = () => updConf((n) => { n.day = dayStartOf(null); n.sch = {}; n.timeAt = Date.now(); }, '今日を大会日にしました');

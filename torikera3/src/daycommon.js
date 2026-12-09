@@ -135,3 +135,59 @@ function confirmHTML(m, r, rankOf) {
     ${!win && m.fmt === 'pre' ? '<p class="note">この試合は引き分けです。</p>' : ''}${oc.tie ? '<p class="warn">勝ち負けが決まっていません（モルックアウトで決めます）。本部に伝えてください。</p>' : ''}`;
 }
 function fmtTime(ms) { const t = jst(ms); return t.h + ':' + String(t.mi).padStart(2, '0'); }
+
+/* ===== 試合の決まり（要項の各ステージの要点）。試合のカードと入力の窓に出す =====
+   出典：youkou-ex.html・youkou-bg.html。要項を直したら、ここも同じに */
+function regOf(m) {
+  const ex = m.div === 'ex', T = ex ? 12 : 10;
+  const rest = '1チームが失格になっても、残りの2チームでそのセットを続けます';
+  const stop = '終了の合図が鳴ったら、そのとき進んでいるターンを全チームが投げ終えてからセットを終えます';
+  const fifty = '50点ちょうどになったチームがそのセットを取り、そのセットは終わり';
+  if (m.bye) return null;
+  if (m.st === 'pre') return { s: `1対1・2セットを最後まで・25分・1セット${T}ターンまで`, l: ['1セット目はじゃんけんで先攻・後攻を決め、2セット目は入れ替え', `${T}ターンで同点のセットは引き分け`, stop, '時間切れで2セット目に入れなかったときは0-0の引き分け', '終わったら勝ったチーム（引き分けは1セット目の先攻）が得点を入れる'] };
+  if (ex && m.final) return { s: '1対1・3セット先取・時間とターン数の制限なし・審判つき', l: ['結果は審判が入れます', '1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え', '2-2のセットはドローショットで先攻・後攻を決める'] };
+  if (ex && m.st === 'low' && m.fmt === 'k2') return { s: '1対1・2セット先取・35分・1セット12ターンまで（下位の2チーム戦）', l: ['1セット目はじゃんけんで先攻・後攻を決める', stop, '決め方で迷ったときは本部へ'] };
+  if (ex && (m.fmt === 'k2' || m.fmt === 'k3')) {
+    const n = m.fmt === 'k3' ? 3 : 2, min = m.fmt === 'k3' ? 50 : 35;
+    return { s: `1対1・${n}セット先取・${min}分・1セット12ターンまで`, l: [`1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え。${n === 2 ? '1-1' : '2-2'}のセットはドローショットで先攻・後攻を決める`, '12ターンで同点のセットは勝ちに数えず、もう1セット', stop, '時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 予選の全体順位 → モルックアウト（途中のセットは勝ちに数えない）'] };
+  }
+  if (ex && m.fmt === 't3k2') return { s: '3チーム戦・2セット先取・40分・1セット12ターンまで・1チームだけ勝ち抜け', l: [fifty, '投げる順番：1セット目はじゃんけん、2セット目はその逆、3セット目はドローショットで近いチームから選ぶ', rest, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト', stop, '時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 途中も含めた総得点 → モルックアウト（途中のセットは勝ちに数えない。セットとセットの間で時間切れのときは、途中のセットの得点は使わない）'] };
+  if (m.fmt === 't3f2' && m.final) return { s: '3チーム戦・2セット・時間とターン数の制限なし・1位〜3位が決まる', l: [fifty, '投げる順番：1セット目はじゃんけん、次のセットはその逆', rest, '優勝：勝ったセットの数 → 総得点 → モルックアウト', '2位と3位が並んだときは、その2チームでモルックアウト'] };
+  if (m.fmt === 't3f2') return { s: '3チーム戦・2セット・30分・1セット10ターンまで・1チームだけ勝ち抜け', l: [fifty, '投げる順番：1セット目はじゃんけん、次のセットはその逆', rest, stop, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト'] };
+  if (m.fmt === 'f2') return { s: '1対1・2セット・30分・1セット10ターンまで（下位の2チーム戦）', l: ['1セット目はじゃんけんで先攻・後攻を決める', stop, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト'] };
+  return null;
+}
+function regHTML(m, open) {
+  const r = regOf(m); if (!r) return '';
+  return `<details class="reg" ${open ? 'open' : ''}><summary><span class="rgl">この試合の決まり</span>${esc(r.s)}</summary><ul>${r.l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
+}
+
+/* ===== タイムスケジュール（横のバー）。運営が時刻を動かすと、バーが伸び縮み・前後に動く =====
+   うすい枠は、はじめの予定（要項の時刻）。今の時刻に赤い縦線 */
+const TT_SHORT = {
+  ex: { p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', p5: '予選5', lunch: '昼休憩', r1: '1回戦（本戦・下位）', r2: '2回戦（本戦・下位）', qf: '準々決勝', lsf: '下位 準決勝', sf: '準決勝', lfin: '下位 決勝', fin: '決勝', award: '表彰式' },
+  bg: { lec: 'レクチャー', p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', lunch: '昼休憩', r1: '準決勝・下位1回戦', r2: '決勝・下位準決勝', r3: '下位 決勝' }
+};
+function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k === 'fin' || k === 'award' ? 'fin' : k === 'lec' ? 'lec' : /^l/.test(k) ? 'low' : 'top'; }
+function ganttHTML(conf, divs) {
+  const d0 = dayStartOf(conf), now = (serverNow() - d0) / 60000;
+  const plan = {}, cur = {};
+  divs.forEach((d) => { plan[d] = ENG.times(d, {}, d0); cur[d] = slotsOf(d, conf); });
+  const ends = divs.flatMap((d) => cur[d].map((s) => s.end)).concat(divs.flatMap((d) => plan[d].map((s) => s.end)));
+  const starts = divs.flatMap((d) => cur[d].map((s) => s.start)).concat(divs.flatMap((d) => plan[d].map((s) => s.start)), [ENG.SLOT.recv.at]);
+  const lo = Math.min(9 * 60, Math.floor(Math.min(...starts) / 60) * 60), hi = Math.max(18 * 60, Math.ceil(Math.max(...ends) / 60) * 60), W = hi - lo;
+  const pc = (m) => ((Math.min(Math.max(m, lo), hi) - lo) / W * 100).toFixed(2) + '%';
+  const wd = (a, b) => ((Math.max(0, Math.min(b, hi) - Math.max(a, lo))) / W * 100).toFixed(2) + '%';
+  const hours = []; for (let h = lo; h <= hi; h += 60) hours.push(h);
+  const axis = `<div class="gr2 gax"><span></span><span class="gtrk">${hours.map((h, i) => `<i class="${i === 0 ? 'fst' : i === hours.length - 1 ? 'lst' : ''}" style="left:${pc(h)}">${h / 60}${i === 0 ? "時" : ""}</i>`).join('')}</span></div>`;
+  const nowLine = now >= lo && now <= hi ? `<b class="gnow" style="left:${pc(now)}"></b>` : '';
+  const row = (label, s, p, kind) => {
+    const diff = p ? Math.round(s.start - p.start) : 0, dur = p ? Math.round((s.end - s.start) - (p.end - p.start)) : 0;
+    const st = s.ended ? 'done' : (now >= s.start && now < s.end) ? 'on' : '';
+    const note = (diff ? `<em class="${diff < 0 ? 'early' : 'late'}">${diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい'}</em>` : '') + (dur ? `<em class="${dur < 0 ? 'early' : 'late'}">長さ${dur > 0 ? '+' : ''}${dur}分</em>` : '');
+    return `<div class="gr2 ${st}"><span class="glb"><b>${esc(label)}</b><small>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</small>${note}</span><span class="gtrk">${hours.map((h) => `<i class="gl" style="left:${pc(h)}"></i>`).join('')}${p && (diff || dur) ? `<u class="gplan" style="left:${pc(p.start)};width:${wd(p.start, p.end)}"></u>` : ''}<u class="gbar k-${kind}" style="left:${pc(s.start)};width:${wd(s.start, s.end)}"></u>${nowLine}</span></div>`;
+  };
+  const base = ENG.SLOT;
+  const top = `<div class="gsec"><p class="gh2">全員</p>${row('受付', { start: base.recv.at, end: base.recv.at + base.recv.dur }, null, 'cer')}${row('開会式', { start: base.open.at, end: base.open.at + base.open.dur }, null, 'cer')}</div>`;
+  return `<div class="gantt">${axis}${top}${divs.map((d) => `<div class="gsec"><p class="gh2 dv2 ${d}">${SHORT[d]}</p>${cur[d].map((s) => row(TT_SHORT[d][s.key] || s.label, s, plan[d].find((x) => x.key === s.key), ttKind(s.key))).join('')}</div>`).join('')}<p class="note gleg"><u class="gbar k-pre"></u>予選 <u class="gbar k-top"></u>本戦 <u class="gbar k-low"></u>下位 <u class="gbar k-fin"></u>決勝・表彰 <u class="gplan"></u>はじめの予定 <b class="gnow"></b>いま</p></div>`;
+}
