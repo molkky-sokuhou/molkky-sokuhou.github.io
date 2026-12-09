@@ -1915,7 +1915,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.09-6', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.09-7', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3263,14 +3263,18 @@ window.UZFB_OWN = true;
     var list = order.map(function (k) { var x = P[k]; x.n = Object.keys(x.ev).length; x.kw = Object.keys(x.kiwami).length; return x; })
       .sort(function (a, b) { return (b.king - a.king) || (b.champ - a.champ) || (b.kw - a.kw) || (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); });
     var h = '<h2>全シーズン</h2>';
-    if (!isAdm) {   // 参加者：参加の記録だけ（実績は運営画面。今シーズンの「参加の記録」と同じ考え方）
+    if (!isAdm) {   // 参加者：シーズンごとの渦王・渦者と、通算の出場回数・渦王・渦者（2026-12-09 丸岡さん：全シーズンには渦王・渦者を出す）
       seasons.forEach(function (sn) {
+        var kings = sn.rows.filter(function (r) { return r.kind === '渦王' || r.kind === '極渦王'; }), champs = sn.rows.filter(function (r) { return r.kind === '優勝'; }).sort(function (a, b) { return a.event < b.event ? -1 : 1; });
         var evs = {}, ppl = {}; sn.rows.forEach(function (r) { if (!countRow(r)) return; ppl[UZX.norm(r.name)] = 1; evs[ev(r.event).trim()] = 1; });
-        h += '<div class="row"><span class="nm">' + esc(sn.season) + '<small>渦潮 ' + Object.keys(evs).length + '回</small></span><b>' + Object.keys(ppl).length + '名</b></div>';
+        h += '<h3>' + esc(sn.season) + ' <span class="muted small">渦潮 ' + Object.keys(evs).length + '回・' + Object.keys(ppl).length + '名</span></h3><div class="list">'
+          + kings.map(function (r) { return '<div class="row"><span class="tag gold">渦王</span><span class="nm">' + esc(r.name) + '<small>' + esc(r.pref) + '</small></span></div>'; }).join('')
+          + champs.map(function (r) { return '<div class="row"><span class="tag">' + esc(ev(r.event)) + '</span><span class="nm">' + esc(r.name) + '<small>渦者</small></span></div>'; }).join('')
+          + (!kings.length && !champs.length ? '<div class="row muted">まだ結果はありません</div>' : '') + '</div>';
       });
-      h = '<h2>全シーズン</h2><div class="list">' + h.replace('<h2>全シーズン</h2>', '') + '</div>';
-      h += '<h3>通算の参加の記録 <span class="muted small">' + list.filter(function (x) { return x.n > 0; }).length + '名</span></h3><p class="small muted" style="margin:0 0 8px">全シーズンの渦潮に出た回数。</p><div class="list">'
-        + list.filter(function (x) { return x.n > 0; }).sort(function (a, b) { return (b.n - a.n) || a.name.localeCompare(b.name, 'ja'); }).map(function (x, i) { return '<div class="row"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(x.name) + '<small>' + esc(x.pref) + '</small></span><b>' + x.n + '回</b></div>'; }).join('') + '</div>';
+      var shown = list.filter(function (x) { return x.n > 0 || x.king || x.champ; });
+      h += '<h3>通算の記録 <span class="muted small">' + shown.length + '名</span></h3><p class="small muted" style="margin:0 0 8px">全シーズンの渦潮に出た回数と、渦王・渦者の数。</p><div class="list">'
+        + shown.map(function (x, i) { return '<div class="row"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(x.name) + '<small>' + esc(x.pref) + '・' + x.n + '回</small></span>' + (x.king ? '<span class="tag gold">渦王' + (x.king > 1 ? '×' + x.king : '') + '</span>' : '') + (x.champ ? '<span class="tag gold">渦者' + (x.champ > 1 ? '×' + x.champ : '') + '</span>' : '') + '</div>'; }).join('') + '</div>';
       h += '<p class="small"><button class="btn ghost sm" id="arcRe2">読み直す</button></p>';
       after(function () { var b = $('arcRe2'); if (b) b.onclick = function () { ARC = null; arcErr = ''; render(); }; });
       return h;
