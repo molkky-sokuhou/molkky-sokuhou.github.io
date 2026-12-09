@@ -190,6 +190,7 @@ body.lock{overflow:hidden}
 .tk.l1{right:calc(50% + 1px)}.tk.l2{left:calc(50% + 1px)}
 .tk.kclash{outline:3px solid #e0241a;outline-offset:-1px;z-index:2}
 .tk{cursor:pointer}.tk.ksel{box-shadow:0 0 0 3px var(--ink);z-index:2}
+.tclash p{margin:0 0 .3rem}.tclash .row{margin:0}.tclash .tbtn{font-weight:700}
 .tclash{margin:.5rem 0 0;padding:.4rem .6rem;border:2px solid #e0241a;color:var(--bad);font-weight:900;line-height:1.6}
 .tsel{margin:.5rem 0 0;padding:.4rem .6rem;background:var(--bg);border:1px dashed var(--sub);font-size:.95rem;line-height:1.6;min-height:2.6rem}
 .tk.l1 em,.tk.l2 em{white-space:normal}

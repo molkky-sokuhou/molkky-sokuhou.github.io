@@ -189,7 +189,7 @@ function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k 
 /* 縦の時間割（2列：エキスパート｜ビギナー）。時刻を動かすと、ブロックが上下に動き、長さが伸び縮みする。
    点線の枠ははじめの予定、赤い横線は今。同じ時間に2つある枠（本戦と下位）は列の中で左右に分ける */
 /* 時間割の枠をタップしたら、下にくわしい時刻を出す（短い枠では中の文字が切れるため） */
-if (typeof document !== 'undefined') document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.ttv .tk[data-info]'); if (!b) return; const v = b.closest('.ttv'), t = v && v.querySelector('.tsel'); if (!t) return; t.textContent = b.dataset.info; v.querySelectorAll('.tk.ksel').forEach((x) => x.classList.remove('ksel')); b.classList.add('ksel'); });
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.ttv .tk[data-info], .ttv .tk-pick'); if (!b) return; const v = b.closest('.ttv'), t = v && v.querySelector('.tsel'); if (!t) return; t.textContent = b.dataset.info; v.querySelectorAll('.tk.ksel').forEach((x) => x.classList.remove('ksel')); b.classList.add('ksel'); });
 function ganttHTML(conf, divs) {
   conf = conf || {};
   const d0 = dayStartOf(conf), now = (serverNow() - d0) / 60000, S = ENG.SLOT;
@@ -240,14 +240,17 @@ function ganttHTML(conf, divs) {
   const ordered = order.filter((d) => divs.includes(d));
   const awardHit = award && ordered.some((d) => cur[d].some((x) => x.key !== 'award' && x.start < award.end && award.start < x.end));
   /* 重なりは枠の外にも文で出す（短い枠では中の文字が切れるため） */
-  const clashes = ordered.flatMap((d) => cur[d].filter((x) => LC[d]['!' + x.key]).map((x) => `${SHORT[d]}の${TT_SHORT[d][x.key] || x.label}（${ENG.hm(x.start)}〜${ENG.hm(x.end)}）`));
-  if (awardHit) clashes.push(`表彰式・閉会式（${ENG.hm(award.start)}〜）に試合が食い込んでいます`);
+  /* 重なった回は、同じ時間のほかの回もふくめてボタンで選べる（枠が完全に隠れても、くわしい時刻を見られるように） */
+  const ovr = (a, b) => a.start < b.end && b.start < a.end;
+  const clashes = ordered.flatMap((d) => { const L = cur[d].filter((x) => x.key !== 'award'), hit = L.filter((x) => LC[d]['!' + x.key]); return L.filter((x) => hit.some((c) => c === x || ovr(c, x))).map((x) => ({ d, x })); });
+  const infoOf = (d, x) => { const p = plan[d].find((o) => o.key === x.key), lb = TT_SHORT[d][x.key] || x.label, diff = p ? Math.round(x.start - p.start) : 0, dl = p ? Math.round((x.end - x.start) - (p.end - p.start)) : 0;
+    return SHORT[d] + 'の' + lb + '　' + ENG.hm(x.start) + '〜' + ENG.hm(x.end) + (p && (diff || dl) ? '（はじめの予定 ' + ENG.hm(p.start) + '〜' + ENG.hm(p.end) + (diff ? '。' + (diff < 0 ? -diff + '分早い' : diff + '分おそい') : '') + (dl ? '。長さ' + (dl > 0 ? '+' : '') + dl + '分' : '') + '）' : ''); };
   return `<div class="ttv"><div class="tth"><span></span>${ordered.map((d) => `<b class="h-${d}">${SHORT[d]}</b>`).join('')}</div>
     <div class="ttg" style="height:${h(lo, hi)}"><div class="ttime">${hours.map((t) => `<i style="top:${y(t)}">${t / 60}:00</i>`).join('')}</div>
     <div class="tcols n${ordered.length}">${hours.map((t) => `<hr style="top:${y(t)}">`).join('')}${ordered.map(col).join('')}
     ${cer.map((c) => span(c.s, null, c.l)).join('')}${award ? span(award, awardP, '表彰式・閉会式', awardHit) : ''}
     ${now >= lo && now <= hi ? `<b class="tnow" style="top:${y(now)}"><span>いま</span></b>` : ''}</div></div>
-    ${clashes.length ? `<p class="tclash">時間が重なっています：${clashes.map(esc).join('、')}。本部で時刻を直してください。</p>` : ''}
+    ${clashes.length || awardHit ? `<div class="tclash"><p>時間が重なっています。本部で時刻を直してください。${awardHit ? `<br>表彰式・閉会式（${ENG.hm(award.start)}〜）に試合が食い込んでいます。` : ''}</p>${clashes.length ? `<div class="row">${clashes.map(({ d, x }) => `<button type="button" class="tbtn tk-pick" data-info="${esc(infoOf(d, x))}">${esc(SHORT[d] + ' ' + (TT_SHORT[d][x.key] || x.label))}</button>`).join('')}</div>` : ''}</div>` : ''}
     <p class="tsel" aria-live="polite">枠をタップすると、くわしい時刻が出ます</p>
     <p class="note gleg"><u class="tplan"></u>はじめの予定　<b class="tnowl"></b>いま</p></div>`;
 }

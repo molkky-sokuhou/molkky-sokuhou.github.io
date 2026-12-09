@@ -383,7 +383,12 @@ async def main():
         check('はじめの予定' in await adm.inner_text('#pane .tsel'), '枠をタップすると、くわしい時刻とはじめの予定が下に出る')
         check(not await adm.query_selector('#pane .tclash'), '重なりが2つまでなら、重なりの警告は出ない')
         await adm.evaluate("window.__t3a.updConf(n => { n.sch.fix['bg.p3'] = 10 * 60 + 35; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch.fix['bg.p1'] = 10 * 60 + 35; n.sch.fix['bg.p2'] = 10 * 60 + 35; n.sch.fix['bg.p3'] = 10 * 60 + 35; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         check('時間が重なっています' in await adm.inner_text('#pane .tclash'), '3つ重なると、時間割の下に文で知らせる')
+        picks = await adm.query_selector_all('#pane .tclash .tk-pick'); seen = []
+        for pk in picks:
+            await pk.click(); await adm.wait_for_timeout(100); seen.append(await adm.inner_text('#pane .tsel'))
+        check(len(picks) >= 3 and all(any(k in x for x in seen) for k in ['予選1', '予選2', '予選3']), '同じ時刻・同じ長さで3つ重なっても、3回とも選んでくわしい時刻を見られる %s' % seen[:3])
         await adm.evaluate("document.documentElement.dataset.theme = 'dark'")
         el = await adm.query_selector('.knobs'); await el.screenshot(path=str(SHOT / 'a8_knobs_dark.png'))
         await adm.evaluate("document.documentElement.dataset.theme = 'light'")
