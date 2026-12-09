@@ -261,7 +261,8 @@ function fakeCanRead(path, data, auth, staffList, docs) {
 const FB_BASE = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
 async function fireBackend(opts) {
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
-  const app = A.initializeApp(firebaseConfig);
+  /* エミュレーターでは、エミュレーター・練習データ入れ（seed）・ルールの試験と同じ demo-torikera3 を使う（本物のプロジェクト名のままだとデータの置き場がずれる） */
+  const app = A.initializeApp(EMU ? Object.assign({}, firebaseConfig, { projectId: 'demo-torikera3' }) : firebaseConfig);
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
   if (EMU) F.connectFirestoreEmulator(db, location.hostname, 8080);
   let U = null, auth = null, authP = null, authInit = false;

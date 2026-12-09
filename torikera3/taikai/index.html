@@ -317,7 +317,7 @@ body.lock{overflow:hidden}
 </head>
 <body>
 <a class="skip" href="#main">本文へ</a>
-<div class="top"><span class="ver">版 2026.12.09-2</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><span class="ver">版 2026.12.09-3</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>練習用の大会です（本番の結果ではありません）</div>
 <div id="notice" class="notice" hidden role="status"><span class="nl">本部より</span><div class="nw"><p id="noticeT"></p></div></div>
 <header class="hd small"><p class="org">徳島モルックの会</p><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">大会ページ</p></header>
@@ -460,7 +460,7 @@ function fakeDayCanRead(path, docs) {
 }
 
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.09-2';
+const VER = '2026.12.09-3';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -722,7 +722,8 @@ function fakeCanRead(path, data, auth, staffList, docs) {
 const FB_BASE = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
 async function fireBackend(opts) {
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
-  const app = A.initializeApp(firebaseConfig);
+  /* エミュレーターでは、エミュレーター・練習データ入れ（seed）・ルールの試験と同じ demo-torikera3 を使う（本物のプロジェクト名のままだとデータの置き場がずれる） */
+  const app = A.initializeApp(EMU ? Object.assign({}, firebaseConfig, { projectId: 'demo-torikera3' }) : firebaseConfig);
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
   if (EMU) F.connectFirestoreEmulator(db, location.hostname, 8080);
   let U = null, auth = null, authP = null, authInit = false;

@@ -843,8 +843,11 @@ function paneSys() {
     ${BOX === 'test' ? `<h2 class="bar">練習データを消す</h2><p class="note">練習用の大会（box=test）の当日のデータを全部消します。本番には触れません。</p><button type="button" class="btn danger" id="wipe">練習の当日データを消す</button>` : ''}
     <h2 class="bar">ログアウト</h2><button type="button" class="btn sub" id="lo">ログアウト</button>`;
   $('rc').onclick = checkRules; $('lo').onclick = () => B.logout();
-  if ($('wipe')) $('wipe').onclick = () => confirmBox('練習の当日データを消す', '練習用の大会の試合・チーム・受付・設定を消します。', async () => {
-    const w = A.ms.map((m) => ({ op: 'delete', path: P('dm', m.id) })).concat(['main', 'teams', 'ties', 'final', 'board_ex', 'board_bg'].map((d) => ({ op: 'delete', path: P('dconf', d) })), ['recv', 'draft', 'solo', 'bill'].map((d) => ({ op: 'delete', path: P('dstaff', d) })));
+  if ($('wipe')) $('wipe').onclick = () => confirmBox('練習の当日データを消す', '練習用の大会の試合・チーム・PIN・受付・設定を消します。', async () => {
+    /* 試合・PIN・送信の控えは、画面の一覧ではなくサーバーにあるものを全部消す（前は PIN と控えが残っていた） */
+    const ids = async (col) => (await B.list(ROOT + '/' + col)).map((d) => d.id);
+    const [dm, dsec, dproof] = await Promise.all([ids('dm'), ids('dsec'), ids('dproof')]);
+    const w = dm.map((id) => ({ op: 'delete', path: P('dm', id) })).concat(dsec.map((id) => ({ op: 'delete', path: P('dsec', id) })), dproof.map((id) => ({ op: 'delete', path: P('dproof', id) })),['main', 'teams', 'ties', 'final', 'board_ex', 'board_bg'].map((d) => ({ op: 'delete', path: P('dconf', d) })), ['recv', 'draft', 'solo', 'bill'].map((d) => ({ op: 'delete', path: P('dstaff', d) })));
     for (let i = 0; i < w.length; i += 400) await run('', () => B.batch(w.slice(i, i + 400)));
     toast('消しました');
   });

@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "firebase-tools": "^13.0.0",
-    "@firebase/rules-unit-testing": "^3.0.0",
+    "@firebase/rules-unit-testing": "^4.0.1",
     "firebase": "^11.0.0",
     "firebase-admin": "^12.0.0"
   }

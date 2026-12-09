@@ -92,6 +92,6 @@ test('運営（持ち主）は読み書きできる', async () => {
 test('配列の直下の配列は保存できない（運営でも）', async () => {
   await seed('pre', AB);
   const st = env.authenticatedContext('owner', OWNER).firestore();
-  await assert.rejects(setDoc(doc(st, R + 'dstaff/draft'), { g: { ex: [['a', 'b']] } }));
+  await assert.rejects(async () => setDoc(doc(st, R + 'dstaff/draft'), { g: { ex: [['a', 'b']] } }));
 });
 test.after(async () => { await env.cleanup(); });

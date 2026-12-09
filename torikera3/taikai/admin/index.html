@@ -316,7 +316,7 @@ body.lock{overflow:hidden}
 </style>
 </head>
 <body>
-<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.09-2</span><span id="net" class="net"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><a class="tbtn" href="../" id="toPart">参加者の画面に戻る</a><span class="ver">版 2026.12.09-3</span><span id="net" class="net"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>練習用の大会を動かしています（本番のデータではありません）</div>
 <header class="hd small"><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">大会当日 運営画面</p></header>
 <main id="main" class="adm">
@@ -459,7 +459,7 @@ function fakeDayCanRead(path, docs) {
 }
 
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.09-2';
+const VER = '2026.12.09-3';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
@@ -721,7 +721,8 @@ function fakeCanRead(path, data, auth, staffList, docs) {
 const FB_BASE = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
 async function fireBackend(opts) {
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
-  const app = A.initializeApp(firebaseConfig);
+  /* エミュレーターでは、エミュレーター・練習データ入れ（seed）・ルールの試験と同じ demo-torikera3 を使う（本物のプロジェクト名のままだとデータの置き場がずれる） */
+  const app = A.initializeApp(EMU ? Object.assign({}, firebaseConfig, { projectId: 'demo-torikera3' }) : firebaseConfig);
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
   if (EMU) F.connectFirestoreEmulator(db, location.hostname, 8080);
   let U = null, auth = null, authP = null, authInit = false;
@@ -2597,8 +2598,11 @@ function paneSys() {
     ${BOX === 'test' ? `<h2 class="bar">練習データを消す</h2><p class="note">練習用の大会（box=test）の当日のデータを全部消します。本番には触れません。</p><button type="button" class="btn danger" id="wipe">練習の当日データを消す</button>` : ''}
     <h2 class="bar">ログアウト</h2><button type="button" class="btn sub" id="lo">ログアウト</button>`;
   $('rc').onclick = checkRules; $('lo').onclick = () => B.logout();
-  if ($('wipe')) $('wipe').onclick = () => confirmBox('練習の当日データを消す', '練習用の大会の試合・チーム・受付・設定を消します。', async () => {
-    const w = A.ms.map((m) => ({ op: 'delete', path: P('dm', m.id) })).concat(['main', 'teams', 'ties', 'final', 'board_ex', 'board_bg'].map((d) => ({ op: 'delete', path: P('dconf', d) })), ['recv', 'draft', 'solo', 'bill'].map((d) => ({ op: 'delete', path: P('dstaff', d) })));
+  if ($('wipe')) $('wipe').onclick = () => confirmBox('練習の当日データを消す', '練習用の大会の試合・チーム・PIN・受付・設定を消します。', async () => {
+    /* 試合・PIN・送信の控えは、画面の一覧ではなくサーバーにあるものを全部消す（前は PIN と控えが残っていた） */
+    const ids = async (col) => (await B.list(ROOT + '/' + col)).map((d) => d.id);
+    const [dm, dsec, dproof] = await Promise.all([ids('dm'), ids('dsec'), ids('dproof')]);
+    const w = dm.map((id) => ({ op: 'delete', path: P('dm', id) })).concat(dsec.map((id) => ({ op: 'delete', path: P('dsec', id) })), dproof.map((id) => ({ op: 'delete', path: P('dproof', id) })),['main', 'teams', 'ties', 'final', 'board_ex', 'board_bg'].map((d) => ({ op: 'delete', path: P('dconf', d) })), ['recv', 'draft', 'solo', 'bill'].map((d) => ({ op: 'delete', path: P('dstaff', d) })));
     for (let i = 0; i < w.length; i += 400) await run('', () => B.batch(w.slice(i, i + 400)));
     toast('消しました');
   });
