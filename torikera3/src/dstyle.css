@@ -188,7 +188,10 @@ body.lock{overflow:hidden}
 .tcol.c-ex{background:color-mix(in srgb,#b4231a 7%,transparent)}.tcol.c-bg{background:color-mix(in srgb,#1f6fb2 7%,transparent)}
 .tk{position:absolute;left:3px;right:3px;border-radius:4px;padding:2px 5px;overflow:hidden;line-height:1.2;color:#fff;display:flex;flex-direction:column;justify-content:flex-start;transition:top .6s ease,height .6s ease;box-shadow:0 1px 0 rgba(0,0,0,.15);z-index:1}
 .tk.l1{right:calc(50% + 1px)}.tk.l2{left:calc(50% + 1px)}
-.tk.kclash{outline:3px solid #e0241a;outline-offset:-1px}
+.tk.kclash{outline:3px solid #e0241a;outline-offset:-1px;z-index:2}
+.tk{cursor:pointer}.tk.ksel{box-shadow:0 0 0 3px var(--ink);z-index:2}
+.tclash{margin:.5rem 0 0;padding:.4rem .6rem;border:2px solid #e0241a;color:var(--bad);font-weight:900;line-height:1.6}
+.tsel{margin:.5rem 0 0;padding:.4rem .6rem;background:var(--bg);border:1px dashed var(--sub);font-size:.95rem;line-height:1.6;min-height:2.6rem}
 .tk.l1 em,.tk.l2 em{white-space:normal}
 .tk.l1,.tk.l2{padding:2px 3px}.tk.l1 b,.tk.l2 b{font-size:.74rem}.tk.l1 span,.tk.l2 span{font-size:.68rem}.tk.l1 em,.tk.l2 em{font-size:.66rem}
 .knobs{background:var(--sheet);border:2px solid var(--line);margin:.4rem 0 .6rem}

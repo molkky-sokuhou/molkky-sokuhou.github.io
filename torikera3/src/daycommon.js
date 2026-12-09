@@ -188,6 +188,8 @@ function slotStates(div, conf, now) {
 function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k === 'fin' ? 'fin' : k === 'lec' ? 'lec' : /^l/.test(k) || k === 'r3' ? 'low' : 'top'; }
 /* 縦の時間割（2列：エキスパート｜ビギナー）。時刻を動かすと、ブロックが上下に動き、長さが伸び縮みする。
    点線の枠ははじめの予定、赤い横線は今。同じ時間に2つある枠（本戦と下位）は列の中で左右に分ける */
+/* 時間割の枠をタップしたら、下にくわしい時刻を出す（短い枠では中の文字が切れるため） */
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.ttv .tk[data-info]'); if (!b) return; const v = b.closest('.ttv'), t = v && v.querySelector('.tsel'); if (!t) return; t.textContent = b.dataset.info; v.querySelectorAll('.tk.ksel').forEach((x) => x.classList.remove('ksel')); b.classList.add('ksel'); });
 function ganttHTML(conf, divs) {
   conf = conf || {};
   const d0 = dayStartOf(conf), now = (serverNow() - d0) / 60000, S = ENG.SLOT;
@@ -208,7 +210,7 @@ function ganttHTML(conf, divs) {
     const ln = lane === 1 ? 'l1' : lane === 2 ? 'l2' : '';
     const pl = plane === 1 ? 'l1' : plane === 2 ? 'l2' : '';
     return (p && (diff || dl) ? `<u class="tplan ${pl}" style="top:${y(p.start)};height:${h(p.start, p.end)}"></u>` : '')
-      + `<div data-k="${s.key || ''}" ${note ? `title="${note}"` : ''} class="tk ${cls} ${ln} ${clash ? 'kclash' : ''} ${on ? 'kon' : ''} ${s.ended ? 'kend' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${note}</em>` : ''}${clash ? '<em>時間が重なっています</em>' : ''}</div>`;
+      + `<div data-k="${s.key || ''}" data-info="${esc(label + '　' + ENG.hm(s.start) + '〜' + ENG.hm(s.end) + (p && (diff || dl) ? '（はじめの予定 ' + ENG.hm(p.start) + '〜' + ENG.hm(p.end) + '。' + note + '）' : '') + (clash ? '　時間が重なっています' : ''))}" ${note ? `title="${note}"` : ''} class="tk ${cls} ${ln} ${clash ? 'kclash' : ''} ${on ? 'kon' : ''} ${s.ended ? 'kend' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${note}</em>` : ''}${clash ? '<em>時間が重なっています</em>' : ''}</div>`;
   };
   /* 同じ時間に重なる枠は左右に分ける（下位・ビギナーの下位は右） */
   /* 重なる枠に左右のレーンを割り当てる（本戦などは左、下位は右を先に使う）。どれとも重ならない枠は幅いっぱい */
@@ -236,10 +238,16 @@ function ganttHTML(conf, divs) {
   const span = (s, p, label, clash) => `<div class="tspan">${block(s, p, 't-cer', label, 0, 0, clash)}</div>`;
   const cer = [{ s: { start: S.recv.at, end: S.recv.at + S.recv.dur }, l: '受付' }, { s: { start: S.open.at, end: S.open.at + S.open.dur }, l: '開会式' }];
   const ordered = order.filter((d) => divs.includes(d));
+  const awardHit = award && ordered.some((d) => cur[d].some((x) => x.key !== 'award' && x.start < award.end && award.start < x.end));
+  /* 重なりは枠の外にも文で出す（短い枠では中の文字が切れるため） */
+  const clashes = ordered.flatMap((d) => cur[d].filter((x) => LC[d]['!' + x.key]).map((x) => `${SHORT[d]}の${TT_SHORT[d][x.key] || x.label}（${ENG.hm(x.start)}〜${ENG.hm(x.end)}）`));
+  if (awardHit) clashes.push(`表彰式・閉会式（${ENG.hm(award.start)}〜）に試合が食い込んでいます`);
   return `<div class="ttv"><div class="tth"><span></span>${ordered.map((d) => `<b class="h-${d}">${SHORT[d]}</b>`).join('')}</div>
     <div class="ttg" style="height:${h(lo, hi)}"><div class="ttime">${hours.map((t) => `<i style="top:${y(t)}">${t / 60}:00</i>`).join('')}</div>
     <div class="tcols n${ordered.length}">${hours.map((t) => `<hr style="top:${y(t)}">`).join('')}${ordered.map(col).join('')}
-    ${cer.map((c) => span(c.s, null, c.l)).join('')}${award ? span(award, awardP, '表彰式・閉会式', ordered.some((d) => cur[d].some((x) => x.key !== 'award' && x.end > award.start + 0.01))) : ''}
+    ${cer.map((c) => span(c.s, null, c.l)).join('')}${award ? span(award, awardP, '表彰式・閉会式', awardHit) : ''}
     ${now >= lo && now <= hi ? `<b class="tnow" style="top:${y(now)}"><span>いま</span></b>` : ''}</div></div>
+    ${clashes.length ? `<p class="tclash">時間が重なっています：${clashes.map(esc).join('、')}。本部で時刻を直してください。</p>` : ''}
+    <p class="tsel" aria-live="polite">枠をタップすると、くわしい時刻が出ます</p>
     <p class="note gleg"><u class="tplan"></u>はじめの予定　<b class="tnowl"></b>いま</p></div>`;
 }
