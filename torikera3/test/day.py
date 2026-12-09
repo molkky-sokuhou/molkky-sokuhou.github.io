@@ -285,6 +285,11 @@ async def main():
         await adm.click('[data-undo]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
         back = await adm.evaluate("(id) => window.__t3a.A.ms.find(x => x.id === id).res.s[0][1]", m['id'])
         check(back == 1, '記録から元に戻せる（%s）' % back)
+        await pl.click('[data-tab=me]'); await pl.wait_for_timeout(300)
+        nmini = await pl.eval_on_selector_all('.mlist details', 'L => L.length')
+        await pl.click('.mlist details summary'); await pl.wait_for_timeout(200)
+        rule = await pl.inner_text('.mlist details[open]')
+        check(nmini == 3 and '10cm' in rule, 'ミニゲームの時刻・ルールが参加者の画面に出る')
         # もしものとき：組の順位を手で決める（確認の窓のあと）→ 計算に戻す
         await adm.click('[data-tab=rank]'); await adm.wait_for_timeout(300)
         box = await adm.query_selector('details.force'); await box.evaluate('b => b.querySelector("summary").click()'); await adm.wait_for_timeout(200)

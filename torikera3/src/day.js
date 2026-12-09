@@ -189,13 +189,22 @@ function renderMe() {
   const rest = L.filter((m) => m !== next);
   el.innerHTML = top + (next ? `<h2 class="bar">次の試合</h2>${matchCard(next, true)}` : L.length ? '' : '<p class="note">試合はまだ決まっていません。組み合わせが出ると、ここに出ます。</p>')
     + (rest.length ? `<h2 class="bar">${next ? 'ほかの試合' : 'すべての試合'}</h2>${rest.map((m) => matchCard(m)).join('')}` : '')
-    + (L.length && !next && stage === 'pre' ? '<p class="note">予選の試合は全部終わりました。本戦の組み合わせは、昼休憩に出ます。</p>' : '');
+    + (L.length && !next && stage === 'pre' ? '<p class="note">予選の試合は全部終わりました。本戦の組み合わせは、昼休憩に出ます。</p>' : '')
+    + miniList();
   wireMe(el);
 }
 function wireMe(el) {
+  /* 開いたルールは、画面を描き直しても開いたまま */
+  el.querySelectorAll('details[data-mr]').forEach((d) => d.addEventListener('toggle', () => { if (d.open) D.mOpen = d.dataset.mr; else if (D.mOpen === d.dataset.mr) D.mOpen = ''; }));
   el.querySelectorAll('[data-in]').forEach((b) => { b.onclick = () => openInput(b.dataset.in); });
   el.querySelectorAll('[data-flush]').forEach((b) => { b.onclick = () => flushQ(true); });
   el.querySelectorAll('[data-qdel]').forEach((b) => { b.onclick = () => { if (D.qdel !== b.dataset.qdel) { D.qdel = b.dataset.qdel; render(); return; } qDel(b.dataset.qdel); D.qdel = ''; toast('消しました'); render(); }; });
+}
+/* ミニゲームの一覧（いつ・どこで・ルール）。自分の試合のいちばん下に、だれにでも出す */
+function miniList() {
+  const L = (D.conf && D.conf.mini) || []; if (!L.length) return '';
+  const st = (g) => ({ call: '<b class="mst on">集合中</b>', run: '<b class="mst on">進行中</b>', done: g.king ? `<span class="mst">王：${esc(g.king)}</span>` : '<span class="mst">終わり</span>' }[g.st] || '');
+  return `<h2 class="bar">ミニゲーム</h2><p class="note">${esc(MINI_WHO)}</p><div class="mlist">${L.map((g) => `<details data-mr="l${esc(g.id)}" ${D.mOpen === 'l' + g.id ? 'open' : ''}><summary><span class="mat">${esc(g.at || '')}${g.at ? 'ごろ' : ''}</span><b>${esc(g.name)}</b>${st(g)}</summary><p class="mpl">場所：${esc(g.place || '本部で案内します')}</p><p>${esc(miniRule(g) || 'ルールは集合のときに説明します。')}</p></details>`).join('')}</div>`;
 }
 /* ミニゲーム：試合が終わったチーム（負けた・全部終わった）の画面に案内 */
 function isOut(id) {
@@ -212,7 +221,7 @@ function miniCard(me) {
   return L.map((g) => {
     if (g.st === 'done') return `<div class="mini"><p class="mh2">ミニゲーム「${esc(g.name)}」</p><p>王が決まりました：<b>${esc(g.king)}</b></p></div>`;
     if (!out) return '';
-    return `<div class="mini"><p class="mh2">ミニゲーム「${esc(g.name)}」${g.st === 'call' ? 'の集合' : '中'}</p>${g.st === 'call' ? `<p>試合が終わった人は、<b>${esc(g.place || '本部前')}</b>に集まってください。</p>` : `<p>いま${g.step ? '<b>' + g.step + '段目</b>・' : ''}${g.left ? '残り<b>' + g.left + '人</b>' : '進行中'}</p>`}</div>`;
+    return `<div class="mini"><p class="mh2">ミニゲーム「${esc(g.name)}」${g.st === 'call' ? 'の集合' : '中'}</p>${g.st === 'call' ? `<p>試合が終わった人は、<b>${esc(g.place || '本部前')}</b>に集まってください。</p>` : `<p>いま${g.step ? '<b>' + g.step + '段目</b>・' : ''}${g.left ? '残り<b>' + g.left + '人</b>' : '進行中'}</p>`}${miniRule(g) ? `<details class="mrule" data-mr="c${esc(g.id)}" ${D.mOpen === 'c' + g.id ? 'open' : ''}><summary>ルールを見る</summary><p>${esc(miniRule(g))}</p></details>` : ''}</div>`;
   }).join('');
 }
 function finalCard(div) {

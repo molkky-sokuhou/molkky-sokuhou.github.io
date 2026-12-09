@@ -635,9 +635,11 @@ function paneNews() {
     <label class="fl">お知らせ（1行）<input id="nT" value="${esc(n.t || '')}" maxlength="80" placeholder="例：次の回を10分早めます"></label>
     <label class="fl">出す相手<select id="nD"><option value="all">全員</option><option value="ex" ${n.div === 'ex' ? 'selected' : ''}>エキスパートだけ</option><option value="bg" ${n.div === 'bg' ? 'selected' : ''}>ビギナーだけ</option></select></label>
     <div class="row"><button type="button" class="btn main" id="nGo">出す</button><button type="button" class="btn sub" id="nOff">消す</button></div>
-    <h2 class="bar">ミニゲーム</h2><p class="note">「集合の案内」を出すと、試合が終わった（負けた）チームの画面にだけ出ます。勝ち残りは現場で決め、画面には段と残り人数だけを出します。</p>
+    <h2 class="bar">ミニゲーム</h2><p class="note">時刻・場所・ルールは、参加者の画面（自分の試合のいちばん下）にいつでも出ます。時刻になったら「集合の案内」を出すと、試合が終わった（負けた）チームの画面にだけ出ます。勝ち残りは現場で決め、画面には段と残り人数だけを出します。</p>
     ${(c.mini || []).map((g, i) => `<div class="nx" data-mg="${i}"><p><b>${esc(g.name)}</b>（${esc(g.at || '')}ごろ・${esc(g.place || '')}）　いま：${{ wait: 'まだ', call: '集合の案内中', run: '進行中', done: '終わり' }[g.st] || g.st}${g.king ? '　王：' + esc(g.king) : ''}</p>
-      <div class="row2"><label class="fl">名前<input data-f="name" value="${esc(g.name)}"></label><label class="fl">場所<input data-f="place" value="${esc(g.place || '')}"></label></div>
+      <div class="row2"><label class="fl">名前<input data-f="name" value="${esc(g.name)}"></label><label class="fl">時刻<input data-f="at" value="${esc(g.at || '')}" placeholder="13:55"></label></div>
+      <label class="fl">場所<input data-f="place" value="${esc(g.place || '')}"></label>
+      <label class="fl">ルール（参加者の画面に出ます）<textarea class="rtx" data-f="rule" maxlength="400">${esc(miniRule(g))}</textarea></label>
       ${g.st === 'run' ? `<div class="row2"><label class="fl">いまの段<input data-f="step" inputmode="numeric" value="${g.step || ''}"></label><label class="fl">残り人数<input data-f="left" inputmode="numeric" value="${g.left || ''}"></label></div>` : ''}
       ${g.st === 'run' || g.st === 'done' ? `<label class="fl">王の名前<input data-f="king" value="${esc(g.king || '')}"></label>` : ''}
       <div class="row"><button type="button" class="btn sub" data-ms="save">保存</button>${g.st === 'wait' ? '<button type="button" class="btn main" data-ms="call">集合の案内を出す</button>' : ''}${g.st === 'call' ? '<button type="button" class="btn main" data-ms="run">始める</button>' : ''}${g.st === 'run' ? '<button type="button" class="btn main" data-ms="done">王を決めて終える</button>' : ''}${g.st !== 'wait' ? '<button type="button" class="btn sub" data-ms="wait">「まだ」に戻す</button>' : ''}</div></div>`).join('')}`;
@@ -648,6 +650,7 @@ function paneNews() {
     box.querySelectorAll('[data-ms]').forEach((b) => { b.onclick = () => {
       const v = {}; box.querySelectorAll('[data-f]').forEach((x) => { v[x.dataset.f] = x.value.trim(); });
       if (b.dataset.ms === 'done' && !v.king) { toast('王の名前を入れてください', true); return; }
+      if (v.rule === (MINI_RULE[(c.mini[i] || {}).id] || '')) v.rule = ''; /* 初めの文のままなら保存しない（あとで文を直したとき、こちらが使われる） */
       updConf((x) => { const g = x.mini[i]; Object.assign(g, v); if (v.step) g.step = Number(v.step) || v.step; if (v.left) g.left = Number(v.left) || v.left; if (b.dataset.ms !== 'save') g.st = b.dataset.ms; if (b.dataset.ms === 'done') g.at2 = Date.now(); g.at = g.at || ''; }, '保存しました');
     }; });
   });

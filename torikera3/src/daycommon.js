@@ -2,6 +2,14 @@
 const DROOT = ROOT; // t3/live か t3/test
 const DAY_LIVE = Date.parse('2027-03-27T00:00:00+09:00'); // 大会当日の0時（日本時間）
 const SHORT = { ex: 'エキスパート', bg: 'ビギナー' };
+/* ミニゲームのルール（運営画面の「お知らせ・ミニゲーム」で書き換えられる。空のときはこの文） */
+const MINI_RULE = {
+  m1: '3.5m先の自分のスキットルに向けて、モルック棒を1回投げます。スキットルから10cm以内に止まれば通過、スキットルを倒したら負け。通過するたびに1mずつ遠くなり、いちばん遠くまで残った人が王です。',
+  m2: 'モルック棒をカゴに投げ入れます。1回に2投まで投げられ、入れば勝ち残り。クリアするたびにカゴの位置が変わり、最後まで残った人が王です。',
+  m3: '集合のときに発表します。'
+};
+const MINI_WHO = '試合に負けて大会を終えた人なら、エキスパート・ビギナーどちらも参加できます（その時刻までに終えた人から。回を追うごとに参加できる人が増えます）。時間どおりに、現地で進めます。王には小さな賞品があります。';
+const miniRule = (g) => String(g.rule || MINI_RULE[g.id] || '').trim();
 const T = { teams: [], byId: {} };
 function setTeams(rows) { T.teams = rows || []; T.byId = {}; T.teams.forEach((t) => { T.byId[t.id] = t; }); }
 const tn = (id) => (id === 'staff' ? '本部' : T.byId[id] ? T.byId[id].name : id ? '（不明のチーム）' : '未定');

@@ -52,6 +52,14 @@
 .stop{background:var(--warnbg);border-left:6px solid #c77700;padding:.5rem .7rem;font-weight:700;margin:.6rem 0}
 .mini{border:3px solid #13294b;background:var(--sheet);padding:.5rem .8rem;margin:.6rem 0}
 .mini .mh2,.final .mh2{font-weight:900;margin:0}
+.mrule summary,.mlist summary{cursor:pointer;font-weight:700}
+.mrule p{margin:.3rem 0 0;font-size:.95rem}
+.mlist details{border-bottom:1px solid var(--line);padding:.45rem 0}
+.mlist summary{display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline}
+.mlist .mat{font-size:.85rem;color:var(--sub);min-width:4.2em}
+.mlist .mst{font-size:.85rem;color:var(--sub)}.mlist .mst.on{color:var(--bad)}
+.mlist details p{margin:.3rem 0 0;font-size:.95rem}.mlist .mpl{color:var(--sub)}
+textarea.rtx{font:inherit;font-size:16px;line-height:1.6;min-height:6rem;margin-top:.25rem}
 .final{border:3px solid var(--ok);background:var(--sheet);padding:.5rem .8rem;margin:.6rem 0}
 .final ol{margin:.3rem 0;padding-left:1.2rem;list-style:none}
 /* 組 */
@@ -153,3 +161,6 @@ body.lock{overflow:hidden}
 .sc2 li.me .tnm{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--or)}
 .sc2 i{font-style:normal;color:var(--sub);margin:0 .15rem}
 .sc2 small{font-size:.8rem;color:var(--bad);margin-left:.1rem}
+.mlist summary{list-style:none}.mlist summary::-webkit-details-marker{display:none}
+.mlist summary::after{content:'ルール ＋';font-size:.8rem;font-weight:700;color:var(--sub);margin-left:auto}
+.mlist details[open] summary::after{content:'閉じる －'}
