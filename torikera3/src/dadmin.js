@@ -633,13 +633,13 @@ function pubFinal() {
 function paneTime() {
   const el = $('pane'), c = A.conf; if (!c) { el.innerHTML = ''; return; }
   el.innerHTML = `<h2 class="bar">タイムスケジュール</h2><p class="note">いまの時刻の動かし方が、そのままバーに出ます（点線の枠は、はじめの予定）。参加者の画面にも同じものが出ます。</p>${ganttHTML(c, DIVS2)}
-    <h2 class="bar">時刻を動かす</h2><p class="note">当日は予定より早く進むことが多いので、いまの進み具合から時刻を動かします。動かすと参加者の画面に新しい時刻と「時間が変わりました」が出ます。「固定」した時刻は、前を動かしても動きません。</p>
+    <h2 class="bar">時刻を動かす</h2><p class="note">「−」「＋」で、同じ試合形式の回がまとめて変わります。変わるのは<b>まだ始まっていない回だけ</b>で、始まった回・終わった回の時刻はそのまま残ります。変えるとすぐ参加者の画面に新しい時刻と「時間が変わりました」が出ます。</p>
     ${BOX === 'test' ? `<p class="note">練習の大会日：${esc(fmtDTY(dayStartOf(c)))} <button type="button" class="btn sub" id="today">今日を大会日にする</button></p>` : ''}
-    ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2>${grpHTML(div, c)}<h3 class="rh">回ごとに動かす</h3><p class="note">入れ替えや昼休みは、トラブルなどで回ごとに変わるので、ここで1つずつ動かします。</p><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => `<tr><td>${esc(s.label)}${s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small></td><td><div class="row" style="margin:0">${!s.started ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button><button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && !s.ended ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button><button type="button" class="tbtn" data-dur="${div}|${s.key}">長さ</button>${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`).join('')}`;
+    ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2>${endLine(div, c)}${knobHTML(div, c)}<details class="kdet" data-div="${div}" ${(A.kopen || {})[div] ? 'open' : ''}><summary>回ごとに細かく動かす</summary><p class="note">トラブルで1つの回だけずらすときや、「今から始める」「終えた」を記録するときに使います。</p><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => `<tr><td>${esc(s.label)}${s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small></td><td><div class="row" style="margin:0">${!s.started ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button><button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && !s.ended ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button><button type="button" class="tbtn" data-dur="${div}|${s.key}">長さ</button>${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`).join('')}</tbody></table></details>`).join('')}`;
   if ($('today')) $('today').onclick = () => updConf((n) => { n.day = dayStartOf(null); n.sch = {}; n.timeAt = Date.now(); }, '今日を大会日にしました');
   const ed = (attr, fn) => el.querySelectorAll('[' + attr + ']').forEach((b) => { b.onclick = () => { const [div, key, v] = b.getAttribute(attr).split('|'); fn(div, key, v); }; });
-  ed('data-gs', (div, g, v) => setGrpDur(div, g, (cur) => cur + Number(v)));
-  ed('data-gi', (div, g) => { const L = grpLeft(div, g, c), S = $('ovS'); if (!L.left.length) return; $('ov').hidden = false; S.innerHTML = `<h2>${esc(ENG.GRP[div][g])}の長さ</h2><p class="note">まだ始まっていない回（${L.left.map((x) => esc(shortSlot(x))).join('・')}）に入ります。</p><label class="fl">1回の長さ（分）<input id="durI" inputmode="numeric" value="${L.left[0].dur}"></label><div class="row"><button type="button" class="btn sub" id="cNo">やめる</button><button type="button" class="btn main" id="cOk">保存する</button></div>`; $('cNo').onclick = closeOv; $('cOk').onclick = () => { const v = Number($('durI').value); if (!(v > 0 && v < 300)) { toast('1〜299の数を入れてください', true); return; } closeOv(); setGrpDur(div, g, () => v); }; });
+  el.querySelectorAll('.kdet').forEach((d) => { d.ontoggle = () => { A.kopen = A.kopen || {}; A.kopen[d.dataset.div] = d.open; }; });
+  ed('data-kn', (div, id, v) => knobSet(div, id, Number(v)));
   ed('data-sh', (div, key, v) => { const d = ENG.SLOT[div][key], full = div + '.' + key; updConf((n) => { freezePast(n, div, key); n.sch = n.sch || {}; n.sch.gap = n.sch.gap || {}; const cur = n.sch.gap[full] != null ? n.sch.gap[full] : (d.gap || 0); if (d.after) n.sch.gap[full] = cur + Number(v); else { n.sch.fix = n.sch.fix || {}; n.sch.fix[full] = (n.sch.fix[full] != null ? n.sch.fix[full] : d.at) + Number(v); } n.timeAt = Date.now(); }, '時刻を動かしました'); });
   ed('data-now', (div, key) => startNow(div, key));
   ed('data-end', (div, key) => updConf((n) => { n.sch.act[div + '.' + key].e = serverNow(); n.timeAt = Date.now(); }, '終わった時刻を記録しました'));
@@ -651,20 +651,6 @@ function paneTime() {
 /* 同じ試合形式の回をまとめて：まだ始まっていない回だけ長さを変える。
    終わった回・進んでいる回は変えない（変えると、そこから後ろが全部ずれるため） */
 function shortSlot(x) { return (TT_SHORT[x.full.split('.')[0]] || {})[x.key] || x.label; }
-function grpLeft(div, g, c) {
-  const now = (serverNow() - dayStartOf(c)) / 60000, L = slotsOf(div, c).filter((x) => x.g === g);
-  const past = (x) => x.started || x.ended || x.start <= now;
-  return { all: L, left: L.filter((x) => !past(x)), done: L.filter(past) };
-}
-function grpHTML(div, c) {
-  const G = ENG.GRP[div] || {};
-  return `<h3 class="rh">試合の長さをまとめて変える</h3><p class="note">同じ試合形式の回は、まとめて長さを変えられます。<b>もう始まった回・終わった回は変わりません</b>（終わった時刻はそのまま残し、後ろの時刻だけが動きます）。</p>
-    ${Object.keys(G).map((g) => {
-      const L = grpLeft(div, g, c), durs = [...new Set(L.left.map((x) => x.dur))];
-      return `<div class="gbox"><p><b>${esc(G[g])}</b><br><small>${L.left.length ? `まだの回：${L.left.map((x) => esc(shortSlot(x))).join('・')}` : 'すべて始まっています（変えられる回はありません）'}</small></p>
-        ${L.left.length ? `<div class="row" style="margin:0"><span class="gnow">1回 ${durs.join('・')}分</span><button type="button" class="tbtn" data-gs="${div}|${g}|-5">−5分</button><button type="button" class="tbtn" data-gs="${div}|${g}|5">＋5分</button><button type="button" class="tbtn" data-gi="${div}|${g}">分を入れる</button></div>` : ''}</div>`;
-    }).join('')}`;
-}
 /* 予定の時刻を過ぎたのに「始めた・終えた」を押していない回を、いまの予定の時刻で記録して止める。
    こうしておくと、前の回の長さを変えても、過ぎた回の時刻は動かない */
 function freezePast(n, div, except) {
@@ -677,17 +663,66 @@ function freezePast(n, div, except) {
     else if (s0 <= now && !a.s) n.sch.act[x.full] = Object.assign({}, a, { s: s0 });
   });
 }
-function setGrpDur(div, g, f) {
-  const L = grpLeft(div, g, A.conf);
-  if (!L.left.length) { toast('まだ始まっていない回がありません', true); return; }
-  const v = f(L.left[0].dur);
-  if (!(v >= 5 && v < 300)) { toast('長さは5分以上にしてください', true); return; }
+/* 渦潮と同じ「−／＋」のつまみ。同じ試合形式の回はまとめて変わる。
+   入るのはまだ始まっていない回だけ（始まった回・終わった回は変えない） */
+const KNOB = {
+  ex: [
+    { id: 'start', t: '試合開始', sub: '予選 第1試合', kind: 'start', keys: ['p1'] },
+    { id: 'pre', t: '予選 1試合', sub: '第1〜5試合', kind: 'dur', keys: ['p1', 'p2', 'p3', 'p4', 'p5'] },
+    { id: 'k40', t: '1・2回戦と下位', sub: '本戦1・2回戦と下位', kind: 'dur', keys: ['r1', 'r2', 'lsf', 'lfin'] },
+    { id: 'qf', t: '準々決勝', sub: '', kind: 'dur', keys: ['qf'] },
+    { id: 'sf', t: '準決勝', sub: '', kind: 'dur', keys: ['sf'] },
+    { id: 'fin', t: '決勝', sub: '時間制限なし', kind: 'dur', keys: ['fin'] },
+    { id: 'gap', t: '入れ替え', sub: '試合のあいだ', kind: 'gap' },
+    { id: 'lunch', t: '昼休み', sub: '組み合わせ発表', kind: 'dur', keys: ['lunch'] }
+  ],
+  bg: [
+    { id: 'start', t: '開始', sub: 'レクチャーから', kind: 'start', keys: ['lec'] },
+    { id: 'lec', t: 'レクチャー', sub: 'ルールとマナー', kind: 'dur', keys: ['lec'] },
+    { id: 'pre', t: '予選 1試合', sub: '第1〜4回', kind: 'dur', keys: ['p1', 'p2', 'p3', 'p4'] },
+    { id: 't30', t: '本戦・下位', sub: '準決勝・決勝と下位', kind: 'dur', keys: ['r1', 'r2', 'r3'] },
+    { id: 'gap', t: '入れ替え', sub: '試合のあいだ', kind: 'gap' },
+    { id: 'lunch', t: '昼休み', sub: '組み合わせ発表', kind: 'dur', keys: ['lunch'] }
+  ]
+};
+function knobLeft(div, k, c) {
+  const now = (serverNow() - dayStartOf(c)) / 60000, L = slotsOf(div, c);
+  const keys = k.kind === 'gap' ? Object.keys(ENG.SLOT[div]).filter((x) => ENG.SLOT[div][x].gap > 0) : k.keys;
+  return L.filter((x) => keys.includes(x.key) && !x.started && !x.ended && x.start > now);
+}
+function knobVal(div, k, c, left) {
+  const x = left[0]; if (!x) return null;
+  if (k.kind === 'start') return x.start;
+  if (k.kind === 'gap') { const g = ((c.sch || {}).gap || {}); return left.map((y) => g[y.full] != null ? g[y.full] : ENG.SLOT[div][y.key].gap); }
+  return left.map((y) => y.dur);
+}
+function knobHTML(div, c) {
+  return `<div class="knobs">${KNOB[div].map((k) => {
+    const left = knobLeft(div, k, c), v = knobVal(div, k, c, left);
+    const first = Array.isArray(v) ? v[0] : v, mixed = Array.isArray(v) && v.some((y) => y !== first);
+    const show = v == null ? '<span class="kdone">始まった</span>' : k.kind === 'start' ? `<b>${ENG.hm(first)}</b>` : `<b>${first}</b><small>分</small>`;
+    const step = k.kind === 'gap' ? 1 : 5;
+    return `<div class="knob"><p><span>${esc(k.t)}</span>${k.sub ? `<small>${esc(k.sub)}</small>` : ''}${mixed ? '<small class="kmix">回によって違います（押すとそろいます）</small>' : ''}</p>
+      <button type="button" class="kb" data-kn="${div}|${k.id}|-${step}" ${v == null ? 'disabled' : ''} aria-label="${esc(k.t)}を${step}分減らす">−</button><output>${show}</output><button type="button" class="kb" data-kn="${div}|${k.id}|${step}" ${v == null ? 'disabled' : ''} aria-label="${esc(k.t)}を${step}分増やす">＋</button></div>`;
+  }).join('')}</div>`;
+}
+function knobSet(div, id, delta) {
+  const k = KNOB[div].find((x) => x.id === id), c = A.conf, left = knobLeft(div, k, c);
+  if (!left.length) { toast('もう始まっているので変えられません', true); return; }
+  const v0 = knobVal(div, k, c, left), first = Array.isArray(v0) ? v0[0] : v0, v = first + delta;
+  if (k.kind === 'gap' ? v < 0 : k.kind === 'dur' ? v < (k.id === 'lunch' ? 0 : 5) : false) { toast('これ以上は減らせません', true); return; }
   updConf((n) => {
     freezePast(n, div, null);
-    n.sch.dur = n.sch.dur || {};
-    L.left.forEach((x) => { n.sch.dur[x.full] = v; });
+    n.sch = n.sch || {};
+    if (k.kind === 'start') { n.sch.fix = n.sch.fix || {}; n.sch.fix[left[0].full] = v; }
+    else { const f = k.kind === 'gap' ? 'gap' : 'dur'; n.sch[f] = n.sch[f] || {}; left.forEach((x) => { n.sch[f][x.full] = v; }); }
     n.timeAt = Date.now();
-  }, `${ENG.GRP[div][g]}を${v}分にしました（${L.left.length}回）`);
+  }, `${SHORT[div]}の${k.t}を${k.kind === 'start' ? ENG.hm(v) : v + '分'}にしました`);
+}
+function endLine(div, c) {
+  const L = slotsOf(div, c), now = (serverNow() - dayStartOf(c)) / 60000;
+  const nx = L.find((x) => !x.ended && x.end > now && x.key !== 'award'), last = div === 'ex' ? L.find((x) => x.key === 'award') : L[L.length - 1];
+  return `<p class="kline">${nx ? `${nx.start <= now ? 'いま' : '次は'} <b>${esc(shortSlot(nx))}</b> ${ENG.hm(nx.start)}〜${ENG.hm(nx.end)}` : 'すべて終わりました'}<br>${last ? `${div === 'ex' ? '表彰式の見込み' : '試合の終わりの見込み'} <b>${ENG.hm(div === 'ex' ? last.start : last.end)}ごろ</b>` : ''}</p>`;
 }
 
 /* ===== お知らせ・ミニゲーム ===== */

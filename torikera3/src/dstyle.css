@@ -189,6 +189,17 @@ body.lock{overflow:hidden}
 .tk{position:absolute;left:3px;right:3px;border-radius:4px;padding:2px 5px;overflow:hidden;line-height:1.2;color:#fff;display:flex;flex-direction:column;justify-content:flex-start;transition:top .6s ease,height .6s ease;box-shadow:0 1px 0 rgba(0,0,0,.15);z-index:1}
 .tk.l1{right:calc(50% + 1px)}.tk.l2{left:calc(50% + 1px)}
 .tk.l1,.tk.l2{padding:2px 3px}.tk.l1 b,.tk.l2 b{font-size:.74rem}.tk.l1 span,.tk.l2 span{font-size:.68rem}.tk.l1 em,.tk.l2 em{font-size:.66rem}
+.knobs{background:var(--sheet);border:2px solid var(--line);margin:.4rem 0 .6rem}
+.knob{display:grid;grid-template-columns:minmax(0,1fr) 2.9rem 4.3rem 2.9rem;align-items:center;gap:.35rem;padding:.55rem .6rem;border-top:1px solid color-mix(in srgb,var(--line) 35%,transparent)}
+.knob:first-child{border-top:0}
+.knob p{margin:0;line-height:1.35}.knob p>span{display:block;font-weight:900;font-size:1rem;word-break:keep-all;overflow-wrap:anywhere}
+.knob p small{display:block;color:var(--sub);font-size:.85rem;word-break:keep-all;overflow-wrap:anywhere}.knob .kmix{color:var(--bad)}
+.kb{height:3rem;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-size:1.5rem;font-weight:900;border-radius:6px;cursor:pointer}
+.kb:active{transform:translateY(1px)}.kb:disabled{opacity:.3;cursor:default}
+.knob output{text-align:center;white-space:nowrap}.knob output b{font-size:1.45rem;font-weight:900}.knob output small{font-size:.8rem;margin-left:1px}
+.kdone{font-size:.78rem;color:var(--sub);white-space:normal}
+.kline{margin:.3rem 0;line-height:1.7}
+.kdet{margin:.4rem 0 1rem}.kdet summary{cursor:pointer;font-weight:900;padding:.5rem 0;min-height:44px}
 .gbox{border:2px solid var(--line);background:var(--sheet);padding:.5rem .6rem;margin:.4rem 0}.gbox p{margin:0 0 .3rem}.gnow{font-weight:900;margin-right:.3rem}
 .tk b{font-size:.82rem;font-weight:900;word-break:keep-all;overflow-wrap:anywhere}
 .tk span{font-size:.74rem;opacity:.95}
