@@ -190,6 +190,91 @@ function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k 
    点線の枠ははじめの予定、赤い横線は今。同じ時間に2つある枠（本戦と下位）は列の中で左右に分ける */
 /* 時間割の枠をタップしたら、下にくわしい時刻を出す（短い枠では中の文字が切れるため） */
 if (typeof document !== 'undefined') document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.ttv .tk[data-info], .ttv .tk-pick'); if (!b) return; const v = b.closest('.ttv'), t = v && v.querySelector('.tsel'); if (!t) return; t.textContent = b.dataset.info; v.querySelectorAll('.tk.ksel').forEach((x) => x.classList.remove('ksel')); b.classList.add('ksel'); });
+/* タイムスケジュールを1枚の画像にする。画面に描いた時間割をそのまま写す（枠の位置・色・文字を読み取って描く）ので、画面と画像がずれない */
+function ttCanvas(ttv, SC) {
+  const R = ttv.getBoundingClientRect(), HEAD = 64, PAD = 12, G = ttv.querySelector('.ttg').getBoundingClientRect(), FOOT = 40;
+  const skip = (el) => el.closest('[data-noimg], .tsel, .tclash, .gleg');
+  const W = Math.ceil(R.width) + PAD * 2, H = Math.ceil(G.bottom - R.top) + HEAD + FOOT;
+  const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
+  const g = cv.getContext('2d'); g.scale(SC, SC);
+  const cs = getComputedStyle(ttv), clear = (c) => !c || c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
+  let bg = null; for (let e = ttv; e && !bg; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!clear(c)) bg = c; }
+  g.fillStyle = bg || '#fff'; g.fillRect(0, 0, W, H); /* 時間割の実際の背景色（近い親から探す） */
+  g.fillStyle = cs.color; g.textBaseline = 'top';
+  g.font = `900 20px ${cs.fontFamily}`; g.fillText((document.title || '').split(' ')[0] || 'タイムスケジュール', PAD, 12);
+  const d = new Date(serverNow());
+  g.font = `400 14px ${cs.fontFamily}`; g.fillText(`タイムスケジュール　${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} の時点`, PAD, 40);
+  const X = (r) => r.left - R.left + PAD, Y = (r) => r.top - R.top + HEAD;
+  const clipOf = (el) => { const c = el && el.closest('.tk'); return c ? c.getBoundingClientRect() : null; }; /* 枠からはみ出した文字は画面と同じく切る（枠そのものと外側の線は、親の枠でだけ切る） */
+  const clipTo = (c) => { if (c) { g.beginPath(); g.rect(X(c), Y(c), c.width, c.height); g.clip(); } };
+  const opa = (el) => { let o = 1; for (let e = el; e && e !== ttv.parentElement; e = e.parentElement) { const v = parseFloat(getComputedStyle(e).opacity); o *= isNaN(v) ? 1 : v; } return o; };
+  const rr = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
+  [...ttv.querySelectorAll('*')].forEach((el) => {
+    if (skip(el)) return;
+    const st = getComputedStyle(el); if (st.display === 'none' || st.visibility === 'hidden') return;
+    const r = el.getBoundingClientRect(); if (!r.width && !r.height && !st.borderTopWidth) return;
+    const al = opa(el); if (al <= 0) return;
+    g.save(); g.globalAlpha = al;
+    clipTo(clipOf(el.parentElement));
+    const rad = parseFloat(st.borderTopLeftRadius) || 0;
+    if (!clear(st.backgroundColor)) { g.fillStyle = st.backgroundColor; rr(X(r), Y(r), r.width, r.height, rad); g.fill(); }
+    [['Top', 0], ['Right', 1], ['Bottom', 2], ['Left', 3]].forEach(([sd]) => {
+      const bw = parseFloat(st['border' + sd + 'Width']) || 0, bs = st['border' + sd + 'Style']; if (!bw || bs === 'none') return;
+      g.strokeStyle = st['border' + sd + 'Color']; g.lineWidth = bw; g.setLineDash(bs === 'dotted' ? [bw, bw * 1.5] : bs === 'dashed' ? [bw * 3, bw * 2] : []);
+      const x0 = X(r), y0 = Y(r), x1 = x0 + r.width, y1 = y0 + r.height, h2 = bw / 2; g.beginPath();
+      if (sd === 'Top') { g.moveTo(x0, y0 + h2); g.lineTo(x1, y0 + h2); } else if (sd === 'Bottom') { g.moveTo(x0, y1 - h2); g.lineTo(x1, y1 - h2); } else if (sd === 'Left') { g.moveTo(x0 + h2, y0); g.lineTo(x0 + h2, y1); } else { g.moveTo(x1 - h2, y0); g.lineTo(x1 - h2, y1); }
+      g.stroke();
+    });
+    const ow = parseFloat(st.outlineWidth) || 0;
+    if (ow && st.outlineStyle !== 'none') { const off = parseFloat(st.outlineOffset) || 0; g.setLineDash(st.outlineStyle === 'dotted' ? [ow, ow * 1.5] : st.outlineStyle === 'dashed' ? [ow * 3, ow * 2] : []); g.strokeStyle = st.outlineColor; g.lineWidth = ow; rr(X(r) - off - ow / 2, Y(r) - off - ow / 2, r.width + (off + ow / 2) * 2, r.height + (off + ow / 2) * 2, rad); g.stroke(); }
+    g.restore(); g.save(); g.globalAlpha = al; clipTo(clipOf(el));
+    /* 文字：1文字ずつ画面の位置に描く（折り返しも画面どおり） */
+    g.fillStyle = st.color; g.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; g.textBaseline = 'alphabetic';
+    el.childNodes.forEach((n) => {
+      if (n.nodeType !== 3 || !n.textContent.trim()) return;
+      const rg = document.createRange();
+      for (let i = 0; i < n.textContent.length; i++) {
+        const ch = n.textContent[i]; if (!ch.trim()) continue;
+        rg.setStart(n, i); rg.setEnd(n, i + 1); const q = rg.getBoundingClientRect(); if (!q.width) continue;
+        g.fillText(ch, X(q), Y(q) + q.height * 0.8);
+      }
+    });
+    g.restore();
+  });
+  /* 下に凡例（画面の凡例は写さず、画像用に描く） */
+  const fy = H - FOOT + 14; g.setLineDash([4, 3]); g.strokeStyle = cs.color; g.lineWidth = 2; g.strokeRect(PAD, fy, 22, 14); g.setLineDash([]);
+  g.fillStyle = cs.color; g.font = `400 13px ${cs.fontFamily}`; g.textBaseline = 'top'; g.fillText('はじめの予定', PAD + 28, fy);
+  g.strokeStyle = '#e0241a'; g.beginPath(); g.moveTo(PAD + 130, fy + 7); g.lineTo(PAD + 152, fy + 7); g.stroke(); g.fillText('いま', PAD + 158, fy);
+  return cv;
+}
+/* 共有：まず共有シート（LINEなど）。使えない・失敗した・閉じたときは、画像を重ねて出して保存できるようにする */
+function ttPng(ttv) {
+  for (const sc of [2, 1]) { /* 大きすぎて作れない端末では、1倍で作り直す */
+    try { const u = ttCanvas(ttv, sc).toDataURL('image/png'); if (/^data:image\/png;base64,.{100,}/.test(u)) return u; } catch (e) { /* 次の倍率で */ }
+  }
+  return null;
+}
+function ttShare(btn) {
+  const ttv = btn.closest('.ttv'); if (!ttv) return;
+  const url = ttPng(ttv);
+  if (!url) { toast('画像を作れませんでした。画面のスクリーンショットで共有してください', true); return; }
+  const name = 'timetable-' + new Date(serverNow()).toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.png';
+  let file = null;
+  try { const bin = atob(url.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); file = new File([u8], name, { type: 'image/png' }); } catch (e) { file = null; }
+  const show = () => {
+    let ov = document.getElementById('ttImgOv');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'ttImgOv'; ov.className = 'ttimgov'; document.body.appendChild(ov); }
+    ov.innerHTML = `<div><p>画像を長押しして保存するか、「画像を保存」を押してください。</p><img alt="タイムスケジュールの画像" src="${url}"><div class="row"><a class="btn main" download="${name}" href="${url}">画像を保存</a><button type="button" class="btn sub" id="ttImgX">閉じる</button></div><p class="note">LINEの中で開いていて保存できないときは、右上のメニューから「ブラウザで開く」を選んでください。</p></div>`;
+    ov.hidden = false; document.getElementById('ttImgX').onclick = () => { ov.hidden = true; };
+  };
+  /* 押した操作が切れないよう、ここまで await を挟まずに share を呼ぶ */
+  if (file && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'タイムスケジュール' }).catch(show); /* 閉じた（AbortError）ときも、共有先がなかったときと区別できないので保存の画面を出す */
+    return;
+  }
+  show();
+}
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.ttv .ttshare'); if (b) ttShare(b); });
 function ganttHTML(conf, divs) {
   conf = conf || {};
   const d0 = dayStartOf(conf), now = (serverNow() - d0) / 60000, S = ENG.SLOT;
@@ -252,5 +337,6 @@ function ganttHTML(conf, divs) {
     ${now >= lo && now <= hi ? `<b class="tnow" style="top:${y(now)}"><span>いま</span></b>` : ''}</div></div>
     ${clashes.length || awardHit ? `<div class="tclash"><p>時間が重なっています。本部で時刻を直してください。${awardHit ? `<br>表彰式・閉会式（${ENG.hm(award.start)}〜）に試合が食い込んでいます。` : ''}</p>${clashes.length ? `<div class="row">${clashes.map(({ d, x }) => `<button type="button" class="tbtn tk-pick" data-info="${esc(infoOf(d, x))}">${esc(SHORT[d] + ' ' + (TT_SHORT[d][x.key] || x.label))}</button>`).join('')}</div>` : ''}</div>` : ''}
     <p class="tsel" aria-live="polite">枠をタップすると、くわしい時刻が出ます</p>
+    <button type="button" class="btn sub ttshare" data-noimg>画像で共有（LINEなどに送る）</button>
     <p class="note gleg"><u class="tplan"></u>はじめの予定　<b class="tnowl"></b>いま</p></div>`;
 }
