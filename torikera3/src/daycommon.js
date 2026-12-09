@@ -146,7 +146,7 @@ function regOf(m) {
   if (m.bye) return null;
   if (m.st === 'pre') return { s: `1対1・2セットを最後まで・25分・1セット${T}ターンまで`, l: ['1セット目はじゃんけんで先攻・後攻を決め、2セット目は入れ替え', `${T}ターンで同点のセットは引き分け`, stop, '時間切れで2セット目に入れなかったときは0-0の引き分け', '終わったら勝ったチーム（引き分けは1セット目の先攻）が得点を入れる'] };
   if (ex && m.final) return { s: '1対1・3セット先取・時間とターン数の制限なし・審判つき', l: ['結果は審判が入れます', '1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え', '2-2のセットはドローショットで先攻・後攻を決める'] };
-  if (ex && m.st === 'low' && m.fmt === 'k2') return { s: '1対1・2セット先取・35分・1セット12ターンまで（下位の2チーム戦）', l: ['1セット目はじゃんけんで先攻・後攻を決める', stop, '決め方で迷ったときは本部へ'] };
+  /* エキスパートの下位の2チーム戦も、本戦の2チーム戦と同じ決まり（2026-12-09 丸岡さん） */
   if (ex && (m.fmt === 'k2' || m.fmt === 'k3')) {
     const n = m.fmt === 'k3' ? 3 : 2, min = m.fmt === 'k3' ? 50 : 35;
     return { s: `1対1・${n}セット先取・${min}分・1セット12ターンまで`, l: [`1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え。${n === 2 ? '1-1' : '2-2'}のセットはドローショットで先攻・後攻を決める`, '12ターンで同点のセットは勝ちに数えず、もう1セット', stop, '時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 予選の全体順位 → モルックアウト（途中のセットは勝ちに数えない）'] };
@@ -168,26 +168,45 @@ const TT_SHORT = {
   ex: { p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', p5: '予選5', lunch: '昼休憩', r1: '1回戦（本戦・下位）', r2: '2回戦（本戦・下位）', qf: '準々決勝', lsf: '下位 準決勝', sf: '準決勝', lfin: '下位 決勝', fin: '決勝', award: '表彰式' },
   bg: { lec: 'レクチャー', p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', lunch: '昼休憩', r1: '準決勝・下位1回戦', r2: '決勝・下位準決勝', r3: '下位 決勝' }
 };
-function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k === 'fin' || k === 'award' ? 'fin' : k === 'lec' ? 'lec' : /^l/.test(k) ? 'low' : 'top'; }
+function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k === 'fin' ? 'fin' : k === 'lec' ? 'lec' : /^l/.test(k) || k === 'r3' ? 'low' : 'top'; }
+/* 縦の時間割（2列：エキスパート｜ビギナー）。時刻を動かすと、ブロックが上下に動き、長さが伸び縮みする。
+   点線の枠ははじめの予定、赤い横線は今。同じ時間に2つある枠（本戦と下位）は列の中で左右に分ける */
 function ganttHTML(conf, divs) {
-  const d0 = dayStartOf(conf), now = (serverNow() - d0) / 60000;
+  conf = conf || {};
+  const d0 = dayStartOf(conf), now = (serverNow() - d0) / 60000, S = ENG.SLOT;
+  const order = ['ex', 'bg'];
   const plan = {}, cur = {};
-  divs.forEach((d) => { plan[d] = ENG.times(d, {}, d0); cur[d] = slotsOf(d, conf); });
-  const ends = divs.flatMap((d) => cur[d].map((s) => s.end)).concat(divs.flatMap((d) => plan[d].map((s) => s.end)));
-  const starts = divs.flatMap((d) => cur[d].map((s) => s.start)).concat(divs.flatMap((d) => plan[d].map((s) => s.start)), [ENG.SLOT.recv.at]);
-  const lo = Math.min(9 * 60, Math.floor(Math.min(...starts) / 60) * 60), hi = Math.max(18 * 60, Math.ceil(Math.max(...ends) / 60) * 60), W = hi - lo;
-  const pc = (m) => ((Math.min(Math.max(m, lo), hi) - lo) / W * 100).toFixed(2) + '%';
-  const wd = (a, b) => ((Math.max(0, Math.min(b, hi) - Math.max(a, lo))) / W * 100).toFixed(2) + '%';
-  const hours = []; for (let h = lo; h <= hi; h += 60) hours.push(h);
-  const axis = `<div class="gr2 gax"><span></span><span class="gtrk">${hours.map((h, i) => `<i class="${i === 0 ? 'fst' : i === hours.length - 1 ? 'lst' : ''}" style="left:${pc(h)}">${h / 60}${i === 0 ? "時" : ""}</i>`).join('')}</span></div>`;
-  const nowLine = now >= lo && now <= hi ? `<b class="gnow" style="left:${pc(now)}"></b>` : '';
-  const row = (label, s, p, kind) => {
-    const diff = p ? Math.round(s.start - p.start) : 0, dur = p ? Math.round((s.end - s.start) - (p.end - p.start)) : 0;
-    const st = s.ended ? 'done' : (now >= s.start && now < s.end) ? 'on' : '';
-    const note = (diff ? `<em class="${diff < 0 ? 'early' : 'late'}">${diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい'}</em>` : '') + (dur ? `<em class="${dur < 0 ? 'early' : 'late'}">長さ${dur > 0 ? '+' : ''}${dur}分</em>` : '');
-    return `<div class="gr2 ${st}"><span class="glb"><b>${esc(label)}</b><small>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</small>${note}</span><span class="gtrk">${hours.map((h) => `<i class="gl" style="left:${pc(h)}"></i>`).join('')}${p && (diff || dur) ? `<u class="gplan" style="left:${pc(p.start)};width:${wd(p.start, p.end)}"></u>` : ''}<u class="gbar k-${kind}" style="left:${pc(s.start)};width:${wd(s.start, s.end)}"></u>${nowLine}</span></div>`;
+  order.forEach((d) => { plan[d] = ENG.times(d, {}, d0); cur[d] = slotsOf(d, conf); });
+  const award = cur.ex.find((x) => x.key === 'award'), awardP = plan.ex.find((x) => x.key === 'award');
+  const all = order.flatMap((d) => cur[d].concat(plan[d]));
+  const lo = Math.min(9 * 60, Math.floor(Math.min(S.recv.at, ...all.map((x) => x.start)) / 60) * 60);
+  const hi = Math.max(18 * 60, Math.ceil(Math.max(...all.map((x) => x.end)) / 60) * 60);
+  const PX = 1.7; // 1分あたりの高さ
+  const y = (m) => ((m - lo) * PX).toFixed(1) + 'px', h = (a, b) => (Math.max(0, b - a) * PX).toFixed(1) + 'px';
+  const hours = []; for (let t = lo; t <= hi; t += 60) hours.push(t);
+  const block = (s, p, cls, label, lane) => {
+    const diff = p ? Math.round(s.start - p.start) : 0, dl = p ? Math.round((s.end - s.start) - (p.end - p.start)) : 0;
+    const on = now >= s.start && now < s.end && !s.ended, small = (s.end - s.start) * PX < 36;
+    const note = (diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : '') + (dl ? (diff ? '・' : '') + '長さ' + (dl > 0 ? '+' : '') + dl + '分' : '');
+    const ln = lane === 1 ? 'l1' : lane === 2 ? 'l2' : '';
+    return (p && (diff || dl) ? `<u class="tplan ${ln}" style="top:${y(p.start)};height:${h(p.start, p.end)}"></u>` : '')
+      + `<div class="tk ${cls} ${ln} ${on ? 'on' : ''} ${s.ended ? 'done' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${note}</em>` : ''}</div>`;
   };
-  const base = ENG.SLOT;
-  const top = `<div class="gsec"><p class="gh2">全員</p>${row('受付', { start: base.recv.at, end: base.recv.at + base.recv.dur }, null, 'cer')}${row('開会式', { start: base.open.at, end: base.open.at + base.open.dur }, null, 'cer')}</div>`;
-  return `<div class="gantt">${axis}${top}${divs.map((d) => `<div class="gsec"><p class="gh2 dv2 ${d}">${SHORT[d]}</p>${cur[d].map((s) => row(TT_SHORT[d][s.key] || s.label, s, plan[d].find((x) => x.key === s.key), ttKind(s.key))).join('')}</div>`).join('')}<p class="note gleg"><u class="gbar k-pre"></u>予選 <u class="gbar k-top"></u>本戦 <u class="gbar k-low"></u>下位 <u class="gbar k-fin"></u>決勝・表彰 <u class="gplan"></u>はじめの予定 <b class="gnow"></b>いま</p></div>`;
+  /* 同じ時間に重なる枠は左右に分ける（下位・ビギナーの下位は右） */
+  const laneOf = (d, x) => { const ov = cur[d].some((o) => o !== x && o.key !== 'lunch' && x.key !== 'lunch' && o.start < x.end && x.start < o.end); return ov ? (ttKind(x.key) === 'low' ? 2 : 1) : 0; };
+  const col = (d) => {
+    const L = cur[d].filter((x) => x.key !== 'award');
+    let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x))).join('');
+    if (d === 'bg' && award) { const last = L[L.length - 1]; if (last && award.start - last.end >= 30) html += `<div class="tk t-free" style="top:${y(last.end)};height:${h(last.end, award.start)}"><b>交流戦・観戦</b><span>${ENG.hm(last.end)}〜</span></div>`; }
+    return `<div class="tcol c-${d}">${html}</div>`;
+  };
+  const span = (s, p, label) => `<div class="tspan">${block(s, p, 't-cer', label, 0)}</div>`;
+  const cer = [{ s: { start: S.recv.at, end: S.recv.at + S.recv.dur }, l: '受付' }, { s: { start: S.open.at, end: S.open.at + S.open.dur }, l: '開会式' }];
+  const ordered = order.filter((d) => divs.includes(d));
+  return `<div class="ttv"><div class="tth"><span></span>${ordered.map((d) => `<b class="h-${d}">${SHORT[d]}</b>`).join('')}</div>
+    <div class="ttg" style="height:${h(lo, hi)}"><div class="ttime">${hours.map((t) => `<i style="top:${y(t)}">${t / 60}:00</i>`).join('')}</div>
+    <div class="tcols n${ordered.length}">${hours.map((t) => `<hr style="top:${y(t)}">`).join('')}${ordered.map(col).join('')}
+    ${cer.map((c) => span(c.s, null, c.l)).join('')}${award ? span(award, awardP, '表彰式・閉会式') : ''}
+    ${now >= lo && now <= hi ? `<b class="tnow" style="top:${y(now)}"><span>いま</span></b>` : ''}</div></div>
+    <p class="note gleg"><u class="tplan"></u>はじめの予定　<b class="tnowl"></b>いま</p></div>`;
 }
