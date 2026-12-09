@@ -10,6 +10,7 @@
 - 月いちモルック 受付の試作（Firebase）：`tsukiichi-fb/index.html`（2026-11-24〜。新システムのテスト。Firebaseプロジェクト tsukiichi-molkky の staff/proto に保存。名簿は架空の24人。トップの index.html には載せない。月いち専用の置き場所ができたら移す）
 - 帳簿（徳モル出納帳 `tokumol-choubo/`・大会精算 `taikai-seisan/`。旧 `torikera-seisan/` は大会精算へ移すだけのページ）：2026-12-03〜。大会のフォルダではないので消さない。作りは `choubo-src/README.md`
 - 渦潮 エントリー・当日（Firebase）：`uzushio/`（2026-12-05〜。テスト中。元のソースは非公開の html-studio の uzushio-firebase/。ここで直接直さず、そちらで `node build.js 版番号` して出力をここに置く。トップの index.html には載せない。練習は `?fake=1`）
+- 渦ノ極の日程調整：`uzushio/nittei/`（2026-12-09〜。出場者に行ける日を○△×で聞く別ページ。元のソースは html-studio の uzushio-firebase/nittei/src.html。`node nittei/build.js 版番号`。決定後もしばらく消さない）
 - トリケラスリー2歩目（Firebase）：`torikera3/`（エントリー＋大会当日。当日ページは `torikera3/taikai/`、運営は `taikai/admin/`。作りは `torikera3/README.md`。2027-03-27 の大会のあとも、記録のためすぐには消さない。トップの index.html には載せない）
 - 汎用ビューア：`viewer/index.html`（どのシートでもURLを貼れば表になる試作）
 - 大会の翌日に、その大会のフォルダとトップ `index.html` のリンクを消す決まり

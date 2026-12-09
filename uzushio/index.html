@@ -1840,9 +1840,9 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.08-10', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.09-1', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-  var RULES_NO = 6;
+  var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
   var Q = new URLSearchParams(location.search);
   var CONFIG = {
@@ -2046,6 +2046,20 @@ window.UZFB_OWN = true;
 "    function newResult(box, key, id) {\n" +
 "      let path = /databases/$(database)/documents/uz/$(box)/res/$(id);\n" +
 "      return !exists(path) && generationKey(getAfter(path).data) == key;\n" +
+"    }\n" +
+"    // 渦ノ極の日程調整（別ページ uzushio/nittei/）。中身は運営だけが書く。回答は作るだけ（一覧と削除は運営だけ。1件ずつは乱数のIDを知っていれば読める＝送った本人が届いたか確かめる）\n" +
+"    function ansOk(q, d) {\n" +
+"      return d.keys().hasOnly(['who', 'a', 'cm', 'ct', 'at']) && d.keys().hasAll(['who', 'a', 'ct', 'at'])\n" +
+"        && d.who is string && d.who in q.names\n" +
+"        && d.a is map && d.a.keys().hasOnly(q.ids) && d.a.keys().hasAll(q.ids) && d.a.values().hasOnly(['o', 't', 'x'])\n" +
+"        && (!('cm' in d) || (d.cm is string && d.cm.size() <= 300)) && d.ct is int\n" +
+"        && d.at == request.time && q.decided == '' && request.time < q.closeAt;\n" +
+"    }\n" +
+"    match /nittei/{p} { allow read: if true; allow write: if staff(); }\n" +
+"    match /nittei/{p}/ans/{id} {\n" +
+"      allow get: if true;\n" +
+"      allow list, delete: if staff();\n" +
+"      allow create: if id.matches('^[A-Za-z0-9]{16,40}$') && ansOk(get(/databases/$(database)/documents/nittei/$(p)).data, request.resource.data);\n" +
 "    }\n" +
 "    match /uzadmin/members { allow read: if staff(); allow write: if owner(); }\n" +
 "    match /uzadmin/deploy { allow read: if staff(); allow write: if owner(); }\n" +
@@ -3620,6 +3634,7 @@ window.UZFB_OWN = true;
   function vSet() {
     var st = S.settings, h = '<h2>設定</h2>';
     h += '<h3>参加者に共有</h3><div class="list">' + [['参加者の画面', FB.url('')], ['試合（当日）', FB.url('', 'match')], ['運営の画面（運営だけ）', FB.url('admin')]].map(function (x, i) { return '<div class="row"><span class="nm" style="white-space:normal">' + x[0] + '<br><span class="url">' + esc(x[1]) + '</span></span><button class="btn ghost sm" data-qr="' + i + '">QR</button><button class="btn ghost sm" data-cp="' + i + '">コピー</button></div>'; }).join('') + '</div>';
+    if (FB.kind !== 'uzu') h += '<h3>渦ノ極の日程調整</h3><div class="card"><p class="small muted" style="margin-top:0">出場者に行ける日を ○△× で答えてもらい、集計して開催日を決める別のページです。</p><a class="btn ghost wide" href="nittei/?page=admin' + (FB.fake ? '&fake=1' : FB.isTest ? '&p=test' : '') + '">日程調整の運営画面を開く</a></div>';
     h += '<form id="setF">' + SETK.map(function (g) {
       return '<h3>' + g[0] + '</h3><div class="card">' + g[1].map(function (k) {
         var v = st[k] == null ? '' : st[k], hint = HINT[k] ? ' <small>' + HINT[k] + '</small>' : '';
@@ -4161,6 +4176,7 @@ window.UZFB_OWN = true;
     var t = FB.isTest, L = [['uzu', '渦潮', t ? 'test' : 'live'], ['michi', '渦ノ道', t ? 'michi-test' : 'michi'], ['kiwami', '渦ノ極', t ? 'kiwami-test' : 'kiwami']];
     var go = function (box) { var q = ['page=admin']; if (box !== (FB.fake ? 'test' : 'live')) q.push('box=' + box); if (FB.fake) q.push('fake=1'); return location.pathname + '?' + q.join('&'); };
     openSheet('<h3>どの大会の運営画面を開きますか</h3><div class="list">' + L.map(function (x) { return '<a class="row" style="text-decoration:none;color:inherit" href="' + go(x[2]) + '"><span class="nm">' + x[1] + '<small>' + (t ? 'テスト用' : '本番') + '</small></span>' + (FB.kind === x[0] ? '<span class="tag ok">いまここ</span>' : '') + '</a>'; }).join('') + '</div>'
+      + '<a class="btn ghost wide" style="margin:10px 0 0" href="nittei/?page=admin' + (FB.fake ? '&fake=1' : t ? '&p=test' : '') + '">渦ノ極の日程調整（出場者の行ける日を集める）</a>'
       + '<p class="small muted">' + (t ? '本番に移るときは、URLの box=… を消して開いてください。' : 'テスト用は、URLに ?box=test（渦ノ道は michi-test、渦ノ極は kiwami-test）を付けて開きます。') + '</p><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
   }
   /* ---------- 起動 ---------- */

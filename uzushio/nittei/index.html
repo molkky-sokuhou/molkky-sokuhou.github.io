@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f3f4f6">
+<title>渦ノ極 日程調整</title>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<script>try{var t=localStorage.getItem('uz_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#15171c;--sub:#5d6470;--line:#dcdfe5;--pri:#15171c;--on:#fff;--sea:#0f6e8c;--seabg:#e3f1f6;--ok:#1d7a3e;--okbg:#e3f3e8;--wait:#a85b00;--waitbg:#fdf0dd;--bad:#b42318;--badbg:#fdeceb;--gold:#8a6500;--goldbg:#fbf2d4;--goldline:#c9a227;color-scheme:light}
+[data-theme=dark]{--bg:#101215;--card:#1b1e23;--ink:#eceef2;--sub:#a3a9b4;--line:#33373f;--pri:#eceef2;--on:#101215;--sea:#6cc4dd;--seabg:#14323c;--ok:#74d394;--okbg:#14301f;--wait:#f2b25c;--waitbg:#3a2a12;--bad:#ff8d84;--badbg:#3c1a18;--gold:#f0cf6a;--goldbg:#3a3015;--goldline:#b8932a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI",Meiryo,system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
+a{color:var(--sea)}
+.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
+.top .in{max-width:40rem;margin:0 auto;display:flex;align-items:center;gap:10px}
+.top h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.06em;white-space:nowrap}
+.top h1 i{font-style:normal;display:inline-block;width:10px;height:22px;background:var(--goldline);border-radius:2px;margin-right:8px;vertical-align:-3px}
+.top .ev{font-size:14px;color:var(--sub);line-height:1.35;flex:1}
+.ib{min-width:44px;height:44px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;font-size:14px;font-weight:700}
+.badge{font-size:13px;font-weight:700;background:var(--pri);color:var(--on);padding:2px 9px;border-radius:999px;white-space:nowrap}
+main{max-width:40rem;margin:0 auto;padding:12px 12px 24px}
+h2{font-size:20px;margin:6px 0 10px}
+h3{font-size:17px;margin:20px 0 8px}
+p{margin:0 0 10px}
+.muted{color:var(--sub)}
+.small{font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+.card>:first-child{margin-top:0}.card>:last-child{margin-bottom:0}
+.hero{border-radius:14px;padding:14px 16px;margin:0 0 12px;background:var(--card);border:2px solid var(--pri)}
+.hero .k{font-size:14px;color:var(--sub);font-weight:700}
+.hero .v{font-size:22px;font-weight:900;line-height:1.35;margin:2px 0}
+.hero.gold{border-color:var(--goldline);background:var(--goldbg)}
+.hero.gold .k{color:var(--gold)}
+.hero.ok{border-color:var(--ok)}
+.hero.off{border-color:var(--line)}
+.state{border-radius:12px;padding:10px 12px;margin:12px 0 0;font-weight:700}
+.state small{display:block;font-weight:400}
+.state.ok{background:var(--okbg);color:var(--ok)}
+.state.wait{background:var(--waitbg);color:var(--wait);border:1px solid var(--wait)}
+.state.ng{background:var(--badbg);color:var(--bad);border:1px solid var(--bad)}
+.state.go{background:var(--seabg);color:var(--sea)}
+.state small,.state .btn{color:var(--ink)}
+.btn{min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--pri);background:var(--pri);color:var(--on);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn.ghost{background:var(--card);color:var(--ink);border-color:var(--line)}
+.btn.danger{background:var(--card);color:var(--bad);border-color:var(--bad)}
+.btn.armed{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn.sm{min-height:44px;padding:0 12px;font-size:15px}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.5;cursor:default}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.btns .btn{flex:1 1 auto}
+label.f{display:block;font-weight:700;margin:0 0 14px}
+label.f small{font-weight:400;color:var(--sub)}
+input[type=text],input[type=datetime-local],select,textarea{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:48px}
+textarea{min-height:88px;line-height:1.5}
+/* 日程の行（1日1行・薄く） */
+.days{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:0 0 12px}
+.day{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-top:1px solid var(--line);min-height:56px}
+.day:first-child{border-top:0}
+.day .d{flex:1;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.day .d small{font-weight:400;color:var(--sub);font-size:14px;margin-left:2px}
+.day.miss{background:var(--waitbg)}
+.pick{display:flex;gap:6px;flex:none}
+.pick button{width:48px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;font-weight:900;cursor:pointer;line-height:1;padding:0}
+.pick button[aria-pressed=true][data-v=o]{background:var(--ok);border-color:var(--ok);color:#fff}
+.pick button[aria-pressed=true][data-v=t]{background:var(--wait);border-color:var(--wait);color:#fff}
+.pick button[aria-pressed=true][data-v=x]{background:var(--sub);border-color:var(--sub);color:var(--card)}
+[data-theme=dark] .pick button[aria-pressed=true]{color:#101215!important}
+/* 集計 */
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:0 0 12px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);min-height:48px;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;cursor:pointer;color:inherit}
+.row:first-child{border-top:0}
+.row .nm{flex:1;font-weight:700;white-space:nowrap}
+.row.best{background:var(--goldbg)}
+.cnt{display:flex;gap:10px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.cnt .o{color:var(--ok)}.cnt .t{color:var(--wait)}.cnt .x{color:var(--sub)}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.tag.gold{background:var(--goldbg);color:var(--gold);border-color:var(--goldline)}
+.tag.ok{background:var(--okbg);color:var(--ok);border-color:transparent}
+.tag.wait{background:var(--waitbg);color:var(--wait);border-color:transparent}
+.who{padding:2px 12px 10px;font-size:15px;line-height:1.8}
+.who b{display:inline-block;width:1.6em}
+.mxw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 0 12px}
+table.mx{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.mx th,.mx td{border-top:1px solid var(--line);padding:6px 2px;text-align:center;font-size:15px}
+.mx thead th{border-top:0;font-size:13px;line-height:1.2;color:var(--sub);font-weight:700}
+.mx th.n{text-align:left;padding-left:10px;white-space:nowrap;font-size:15px;max-width:7.5em;overflow:hidden;text-overflow:ellipsis}
+.mx th.n button{background:none;border:0;padding:4px 0;font-weight:700;cursor:pointer;color:var(--sea);text-decoration:underline;min-height:32px}
+.mx td.o{color:var(--ok);font-weight:900}.mx td.t{color:var(--wait);font-weight:900}.mx td.x{color:var(--sub)}
+.mx tr.none td,.mx tr.none th{color:var(--sub);background:var(--bg)}
+.mx td.best,.mx th.best{background:var(--goldbg)}
+.cm{padding:8px 12px;border-top:1px solid var(--line);font-size:15px}
+.cm:first-child{border-top:0}
+.cm b{margin-right:6px}
+.tabs{display:flex;gap:6px;margin:0 0 12px}
+.tabs button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--pri);color:var(--on);border-color:var(--pri)}
+.url{font-size:14px;color:var(--sub);word-break:break-all}
+.pre{white-space:pre-wrap;font-size:15px;background:var(--bg);border-radius:10px;padding:10px 12px;margin:6px 0 0}
+footer{max-width:40rem;margin:0 auto;padding:8px 12px 28px;font-size:14px;color:var(--sub);text-align:center;line-height:1.9}
+footer a,footer button{color:var(--sub)}
+.lnk{background:none;border:0;text-decoration:underline;cursor:pointer;padding:6px;min-height:40px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;background:var(--pri);color:var(--on);padding:10px 16px;border-radius:12px;font-weight:700;max-width:92vw}
+.ov{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:min(100%,40rem);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 8px;font-size:18px}
+.fake{background:#7a1fa2;color:#fff;font-size:14px;padding:6px 12px;text-align:center}
+.fake button{background:#fff;color:#7a1fa2;border:0;border-radius:8px;padding:4px 10px;margin-left:6px;font-weight:700;min-height:32px}
+.net{font-size:13px;font-weight:700;color:var(--wait);white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="fakeBar" class="fake" hidden></div>
+<header class="top"><div class="in">
+  <h1><i aria-hidden="true"></i>渦ノ極</h1>
+  <div class="ev" id="sub">日程調整</div>
+  <span class="net" id="net" hidden>電波なし</span>
+  <button class="ib" id="theme" type="button" aria-label="明るい画面・暗い画面の切り替え"></button>
+</div></header>
+<main id="main"><p class="muted">読み込んでいます…</p></main>
+<footer id="foot"></footer>
+<div id="toast" class="toast" role="status" hidden></div>
+<div id="ov" class="ov" hidden role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+<script>
+/* 渦ノ極 日程調整（渦潮の Firebase プロジェクト uzushio-87384 の (default) にある nittei/{p} を使う）
+   - 出場者（ログインなし）：nittei/{p} を読んで、回答を nittei/{p}/ans/{乱数} に「作るだけ」。通信はSDKを読まずに REST で1回ずつ（速さのため）
+   - 運営（Googleログイン。渦潮の運営画面と同じアカウント・同じログイン）：日程案・締切・名簿の保存、集計、決定
+   - 回答は運営だけが一覧できる（出場者は自分の送ったものだけ、この端末に覚えておく）
+   - 守りは渦潮のルール（渦潮の src/fb.js の rulesText。ルールの版 7 から）
+   - 練習：?fake=1（Firebaseにつながず、このブラウザの中だけ。運営は ?page=admin&fake=1） */
+(function () {
+  'use strict';
+  var VER = '2026.12.09-1', RULES_NO = 7, OWNER = 'maruokaken19871028@gmail.com';
+  var CONFIG = { apiKey: 'AIzaSyBFxu5TOYDXpEjkt83J7xH4tyM-7_5-9oU', authDomain: 'uzushio-87384.firebaseapp.com', projectId: 'uzushio-87384', storageBucket: 'uzushio-87384.firebasestorage.app', messagingSenderId: '113912404086', appId: '1:113912404086:web:cfe16fe291905d8b60a757' };
+  var Q = new URLSearchParams(location.search);
+  var FAKE = Q.get('fake') === '1', ADMIN = Q.get('page') === 'admin';
+  var PID = /^[a-z0-9-]{1,20}$/.test(Q.get('p') || '') ? Q.get('p') : (FAKE ? 'test' : 'kiwami');
+  var SRC = /^[a-z0-9-]{1,20}$/.test(Q.get('src') || '') ? Q.get('src') : (/test/.test(PID) ? 'test' : 'live'); // 名簿を読む渦潮の置き場所
+  var LS = 'nt_' + (FAKE ? 'f_' : '') + PID + '_';
+  var FAR = Date.UTC(2100, 0, 1);
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- 小道具 ---------- */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function norm(s) { s = String(s == null ? '' : s).trim(); if (s.normalize) s = s.normalize('NFKC'); return s.replace(/\s+/g, '').replace(/(さん|ちゃん|くん|君|様)$/, '').toLowerCase(); }
+  function rid() { var a = '', c = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; var r = new Uint8Array(22); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < r.length; i++) a += c[r[i] % 62]; return a; }
+  function lsGet(k) { try { var v = localStorage.getItem(LS + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  var WD = '日月火水木金土';
+  function jst(ms) { var d = new Date(ms + 9 * 3600e3); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WD[d.getUTCDay()], h: d.getUTCHours(), mi: ('0' + d.getUTCMinutes()).slice(-2) }; }
+  function fmtTime(ms) { var t = jst(ms); return t.mo + '/' + t.d + ' ' + t.h + ':' + t.mi; }
+  function fmtClose(ms) { var t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + t.h + ':' + t.mi; }
+  // 日程案の1行 → { id, label, full }。「1/23」「2027/1/23」「2027-01-23」「1月23日」。年がなければ、今日以降でいちばん近い日
+  function parseDay(line) {
+    var s = String(line || '').trim(); if (!s) return null;
+    if (s.normalize) s = s.normalize('NFKC');
+    var m = s.match(/^(?:(\d{4})[\/\-年.])?(\d{1,2})[\/\-月.](\d{1,2})日?(?:\s*[（(][^）)]*[）)])?\s*(.*)$/);
+    if (m) {
+      var mo = +m[2], d = +m[3], y = m[1] ? +m[1] : null;
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+        if (!y) { var now = jst(Date.now()); y = now.y; if (Date.UTC(y, mo - 1, d) < Date.UTC(now.y, now.mo - 1, now.d)) y++; }
+        var dt = new Date(Date.UTC(y, mo - 1, d)); if (dt.getUTCMonth() !== mo - 1) return null;
+        var w = WD[dt.getUTCDay()], extra = (m[4] || '').trim().slice(0, 20);
+        return { id: 'd' + y + ('0' + mo).slice(-2) + ('0' + d).slice(-2), label: mo + '/' + d + '（' + w + '）' + (extra ? ' ' + extra : ''), full: y + '年' + mo + '月' + d + '日（' + w + '）' + (extra ? ' ' + extra : '') };
+      }
+    }
+    var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return { id: 'x' + h.toString(36), label: s.slice(0, 24), full: s.slice(0, 40) };
+  }
+  // 日本語の改行（文節の切れ目に <wbr>）
+  function jcls(ch) { var o = ch.charCodeAt(0); if ('ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶーゝゞヽヾ々'.indexOf(ch) >= 0) return 'S'; if (o >= 0x3041 && o <= 0x309F) return 'H'; if ((o >= 0x30A0 && o <= 0x30FF) || (o >= 0x31F0 && o <= 0x31FF)) return 'K'; if ((o >= 0x4E00 && o <= 0x9FFF) || (o >= 0x3400 && o <= 0x4DBF)) return 'C'; if ('（「『【〈《〔［｛('.indexOf(ch) >= 0) return 'O'; if ('、。，．！？）」』】〉》〕］｝)・：；…!?,.:;〜～%％'.indexOf(ch) >= 0) return 'P'; if (/\s/.test(ch)) return 'W'; return 'A'; }
+  function jaWrap(root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentNode; while (p && p !== root) { if (/^(SCRIPT|STYLE|TEXTAREA|OPTION|SELECT|INPUT|TABLE)$/.test(p.nodeName)) return NodeFilter.FILTER_REJECT; p = p.parentNode; } return /[぀-ヿ一-鿿]/.test(n.nodeValue) && n.nodeValue.length > 8 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; } });
+    var a = []; while (w.nextNode()) a.push(w.currentNode);
+    a.forEach(function (n) { var t = n.nodeValue, parts = [], cur = ''; for (var i = 0; i < t.length; i++) { var ch = t[i]; if (i) { var p = jcls(t[i - 1]), c = jcls(ch), b = false; if (c === 'S' || c === 'P') b = false; else if (p === 'P' && c !== 'W') b = true; else if (c === 'O' && p !== 'O') b = true; else if (p === 'H' && 'CKA'.indexOf(c) >= 0) b = true; if (b) { parts.push(cur); cur = ''; } } cur += ch; } parts.push(cur); if (parts.length < 2) return; var f = document.createDocumentFragment(); parts.forEach(function (s, k) { if (k) f.appendChild(document.createElement('wbr')); f.appendChild(document.createTextNode(s)); }); n.parentNode.replaceChild(f, n); });
+  }
+  var toastT = 0;
+  function toast(t) { var x = $('toast'); x.textContent = t; x.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { x.hidden = true; }, 2800); }
+  var sheetOpen = false;
+  function openSheet(h) { $('sheet').innerHTML = h; jaWrap($('sheet')); $('ov').hidden = false; sheetOpen = true; Array.prototype.forEach.call($('sheet').querySelectorAll('[data-close]'), function (b) { b.onclick = closeSheet; }); }
+  function closeSheet() { $('ov').hidden = true; sheetOpen = false; $('sheet').innerHTML = ''; render(); }
+  $('ov').addEventListener('click', function (e) { if (e.target === this) closeSheet(); });
+  function copy(text, okMsg) {
+    var fb = function () { openSheet('<h3>コピーしてください</h3><textarea rows="8" style="width:100%">' + esc(text) + '</textarea><div class="btns"><button class="btn" data-close>閉じる</button></div>'); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast(okMsg || 'コピーしました'); }, fb); else fb();
+  }
+  // 2回押しの確認（ブラウザのダイアログを使わない）
+  function armed(btn, label, fn) {
+    if (!btn) return; var t0 = 0, orig = btn.textContent;
+    btn.onclick = function () {
+      if (btn.classList.contains('armed') && Date.now() - t0 < 6000) { btn.classList.remove('armed'); btn.textContent = orig; fn(); return; }
+      t0 = Date.now(); btn.classList.add('armed'); btn.textContent = label;
+      setTimeout(function () { if (btn.classList.contains('armed')) { btn.classList.remove('armed'); btn.textContent = orig; } }, 6000);
+    };
+  }
+  function timeout(p, ms) { return new Promise(function (ok, ng) { var t = setTimeout(function () { ng({ timeout: true }); }, ms); p.then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); ng(e); }); }); }
+
+  /* ---------- 明るい・暗い ---------- */
+  function themeLab() { $('theme').textContent = document.documentElement.dataset.theme === 'dark' ? '☀ 明るく' : '☾ 暗く'; }
+  $('theme').onclick = function () { var d = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = d; try { localStorage.setItem('uz_theme', d); } catch (e) {} themeLab(); };
+  themeLab();
+
+  /* ---------- 新しい版への切り替え（開いたとき・画面に戻ったとき・5分ごと・「最新にする」） ---------- */
+  var verAt = 0;
+  function busyNow() { var a = document.activeElement; return sheetOpen || sending || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); }
+  function checkVersion(force) {
+    if (location.protocol === 'file:') return;
+    if (!force && Date.now() - verAt < 60e3) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+      if (!j || typeof j.v !== 'string' || !/^\d{4}\./.test(j.v)) throw 0;
+      if (j.v === VER) { verAt = Date.now(); if (force) toast('最新の版です（' + VER + '）'); return; }
+      if (!force && busyNow()) return;
+      verAt = Date.now();
+      var k = 'ntv_' + j.v; try { if (!force && sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) {}
+      var u = new URL(location.href); u.searchParams.set('v', j.v); location.replace(u.toString());
+    }).catch(function () { if (force) toast('版を確かめられませんでした'); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkVersion(false); onBack(); } });
+  setInterval(function () { if (!document.hidden) checkVersion(false); }, 5 * 60e3);
+  checkVersion(false);
+
+  /* ---------- 電波の表示 ---------- */
+  function netShow() { $('net').hidden = netUp(); }
+  function netUp() { return FAKE ? fakeNet() !== 'off' : navigator.onLine !== false; }
+  window.addEventListener('online', function () { netShow(); onBack(); });
+  window.addEventListener('offline', netShow);
+
+  /* ================= 保存先 ================= */
+  // 出場者：REST（SDKを読まない）。運営：SDK（ログインがいるため）
+  var BASE = 'https://firestore.googleapis.com/v1/projects/' + CONFIG.projectId + '/databases/(default)/documents';
+  function dec(v) {
+    if (!v) return null;
+    if ('stringValue' in v) return v.stringValue; if ('integerValue' in v) return +v.integerValue; if ('doubleValue' in v) return v.doubleValue;
+    if ('booleanValue' in v) return v.booleanValue; if ('nullValue' in v) return null; if ('timestampValue' in v) return Date.parse(v.timestampValue);
+    if ('arrayValue' in v) return (v.arrayValue.values || []).map(dec);
+    if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; for (var k in f) o[k] = dec(f[k]); return o; }
+    return null;
+  }
+  function enc(x) {
+    if (typeof x === 'string') return { stringValue: x };
+    if (typeof x === 'number') return { integerValue: String(Math.round(x)) };
+    if (typeof x === 'boolean') return { booleanValue: x };
+    if (Array.isArray(x)) return { arrayValue: { values: x.map(enc) } };
+    var f = {}; for (var k in x) f[k] = enc(x[k]); return { mapValue: { fields: f } };
+  }
+  function restErr(r) { return r.json().catch(function () { return {}; }).then(function (j) { throw { status: (j.error && j.error.status) || ('HTTP' + r.status), http: r.status }; }); }
+  var REST = {
+    getPoll: function () {
+      return fetch(BASE + '/nittei/' + PID + '?key=' + CONFIG.apiKey, { cache: 'no-store' }).then(function (r) {
+        if (r.status === 404) return { exists: false };
+        if (!r.ok) return restErr(r);
+        return r.json().then(function (j) { var o = {}, f = j.fields || {}; for (var k in f) o[k] = dec(f[k]); return { exists: true, data: o }; });
+      }, function () { throw { net: true }; });
+    },
+    sendAns: function (id, d) {
+      var body = { writes: [{ update: { name: 'projects/' + CONFIG.projectId + '/databases/(default)/documents/nittei/' + PID + '/ans/' + id, fields: enc(d).mapValue.fields },
+        updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] };
+      return fetch(BASE + ':commit?key=' + CONFIG.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
+        if (!r.ok) return restErr(r);
+        return r.json().then(function (j) { return { at: Date.parse(j.commitTime) || Date.now() }; });
+      }, function () { throw { net: true }; });
+    },
+    getAns: function (id) {
+      return fetch(BASE + '/nittei/' + PID + '/ans/' + id + '?key=' + CONFIG.apiKey, { cache: 'no-store' }).then(function (r) {
+        if (r.status === 404) return null; if (!r.ok) return restErr(r);
+        return r.json().then(function (j) { var o = {}, f = j.fields || {}; for (var k in f) o[k] = dec(f[k]); return o; });
+      }, function () { throw { net: true }; });
+    }
+  };
+
+  /* 練習用の模擬サーバー（このブラウザの localStorage。同じブラウザの別タブが「別の端末」）。判定はルールと同じ */
+  var FK = 'ntfake_' + PID;
+  function fakeNet() { try { return sessionStorage.getItem('ntfake_net') || 'on'; } catch (e) { return 'on'; } }
+  function fdb() { try { return JSON.parse(localStorage.getItem(FK) || '{}'); } catch (e) { return {}; } }
+  function fput(d) { localStorage.setItem(FK, JSON.stringify(d)); fakeFire(); }
+  var fakeCbs = [];
+  function fakeFire() { fakeCbs.forEach(function (f) { f(); }); }
+  window.addEventListener('storage', function (e) { if (e.key === FK) fakeFire(); });
+  function later(fn) {
+    return new Promise(function (ok, ng) {
+      var n = fakeNet();
+      if (n === 'off') return setTimeout(function () { ng({ net: true }); }, 300);
+      setTimeout(function () { try { ok(fn()); } catch (e) { ng(e); } }, n === 'slow' ? 25000 : 250);
+    });
+  }
+  function fakeAnsOk(q, d) {
+    if (!q) return false;
+    var keys = Object.keys(d), allow = ['who', 'a', 'cm', 'ct', 'at'];
+    if (keys.some(function (k) { return allow.indexOf(k) < 0; })) return false;
+    if (typeof d.who !== 'string' || (q.names || []).indexOf(d.who) < 0) return false;
+    var ak = Object.keys(d.a || {}); if (ak.length !== (q.ids || []).length || ak.some(function (k) { return q.ids.indexOf(k) < 0; })) return false;
+    if (ak.some(function (k) { return ['o', 't', 'x'].indexOf(d.a[k]) < 0; })) return false;
+    if (d.cm != null && (typeof d.cm !== 'string' || d.cm.length > 300)) return false;
+    if (typeof d.ct !== 'number') return false;
+    return q.decided === '' && Date.now() < q.closeAt;
+  }
+  var FAKE_REST = {
+    getPoll: function () { return later(function () { var d = fdb(); return d.poll ? { exists: true, data: d.poll } : { exists: false }; }); },
+    sendAns: function (id, data) { return later(function () { var d = fdb(); d.ans = d.ans || {}; var x = JSON.parse(JSON.stringify(data)); x.at = Date.now(); if (d.ans[id] || !fakeAnsOk(d.poll, x)) throw { status: 'PERMISSION_DENIED' }; d.ans[id] = x; fput(d); return { at: x.at }; }); },
+    getAns: function (id) { return later(function () { var d = fdb(); return (d.ans || {})[id] || null; }); }
+  };
+  var R = FAKE ? FAKE_REST : REST;
+
+  // 運営：SDK（渦潮の運営画面と同じアプリ名にして、ログインを共有する）
+  var A = null;
+  function adminDriver() {
+    if (A) return A;
+    if (FAKE) {
+      var me = function () { try { return JSON.parse(sessionStorage.getItem('ntfake_user') || 'null'); } catch (e) { return null; } };
+      var cbs = [];
+      A = {
+        user: me,
+        onUser: function (cb) { cbs.push(cb); setTimeout(function () { cb(me()); }, 0); },
+        signIn: function () { sessionStorage.setItem('ntfake_user', JSON.stringify({ email: OWNER, uid: 'fake' })); cbs.forEach(function (f) { f(me()); }); return Promise.resolve(); },
+        signOut: function () { sessionStorage.removeItem('ntfake_user'); cbs.forEach(function (f) { f(null); }); return Promise.resolve(); },
+        check: function () { return later(function () { return me() ? 'ok' : 'denied'; }).catch(function () { return 'offline'; }); },
+        watchPoll: function (cb) { var f = function () { var d = fdb(); cb(d.poll ? { exists: true, data: d.poll } : { exists: false }); }; fakeCbs.push(f); f(); },
+        watchAns: function (cb) { var f = function () { var d = fdb(), a = d.ans || {}; cb(Object.keys(a).map(function (k) { return { id: k, data: a[k] }; })); }; fakeCbs.push(f); f(); },
+        savePoll: function (rev, data) { return later(function () { var d = fdb(), cur = d.poll || null; if ((cur ? cur.rev || 0 : -1) !== rev) throw { changed: true }; data.rev = (cur ? cur.rev || 0 : 0) + 1; data.at = Date.now(); d.poll = data; fput(d); }); },
+        delAns: function (ids) { return later(function () { var d = fdb(); ids.forEach(function (i) { delete (d.ans || {})[i]; }); fput(d); }); },
+        season: function () { return later(function () { return FAKE_SEASON; }); }
+      };
+      return A;
+    }
+    var base = 'https://www.gstatic.com/firebasejs/13.2.0/', S, Au, app, db, auth, cbs = [], userNow = null;
+    var ready = Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]).then(function (m) {
+      S = m[1]; Au = m[2]; app = m[0].initializeApp(CONFIG, 'uzushio'); db = S.initializeFirestore(app, {}, '(default)'); auth = Au.getAuth(app);
+      var redir = false; try { redir = sessionStorage.getItem('nt_redirect') === '1'; sessionStorage.removeItem('nt_redirect'); } catch (e) {}
+      if (redir) Au.getRedirectResult(auth).catch(function () {});
+      Au.onAuthStateChanged(auth, function (u) { userNow = u; cbs.forEach(function (f) { f(u); }); });
+    });
+    var ref = function (p) { return S.doc.apply(null, [db].concat(p.split('/'))); };
+    var conv = function (o) { if (o && typeof o.toMillis === 'function') return o.toMillis(); if (Array.isArray(o)) return o.map(conv); if (o && typeof o === 'object') { var r = {}; for (var k in o) r[k] = conv(o[k]); return r; } return o; };
+    A = {
+      failed: false,
+      user: function () { return userNow; },
+      onUser: function (cb) { cbs.push(cb); ready.catch(function () { A.failed = true; cb(null); }); },
+      signIn: function () { return ready.then(function () { var pv = new Au.GoogleAuthProvider(); pv.setCustomParameters({ prompt: 'select_account' }); return Au.signInWithPopup(auth, pv).catch(function (e) { if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].indexOf(e.code) >= 0) { try { sessionStorage.setItem('nt_redirect', '1'); } catch (x) {} return Au.signInWithRedirect(auth, pv); } throw e; }); }); },
+      signOut: function () { return ready.then(function () { return Au.signOut(auth); }); },
+      // 運営かどうかと、ルールが日程調整に対応した版（7以上）かを、ルールの版の印で確かめる
+      check: function () { return ready.then(function () { return S.getDocFromServer(ref('rulesVer/' + RULES_NO)); }).then(function () { return 'ok'; }, function (e) { var c = e && e.code; return c === 'permission-denied' ? 'denied' : c === 'unavailable' ? 'offline' : 'err:' + (c || e.message); }); },
+      watchPoll: function (cb, err) { ready.then(function () { S.onSnapshot(ref('nittei/' + PID), function (d) { cb(d.exists() ? { exists: true, data: conv(d.data()) } : { exists: false }); }, err || function () {}); }); },
+      watchAns: function (cb, err) { ready.then(function () { S.onSnapshot(S.collection(db, 'nittei', PID, 'ans'), function (q) { cb(q.docs.map(function (d) { return { id: d.id, data: conv(d.data()) }; })); }, err || function () {}); }); },
+      savePoll: function (rev, data) {
+        return ready.then(function () {
+          return S.runTransaction(db, function (tx) {
+            return tx.get(ref('nittei/' + PID)).then(function (d) {
+              var cur = d.exists() ? d.data() : null;
+              if ((cur ? cur.rev || 0 : -1) !== rev) throw { changed: true };
+              var x = JSON.parse(JSON.stringify(data)); x.closeAt = S.Timestamp.fromMillis(data.closeAt); x.rev = (cur ? cur.rev || 0 : 0) + 1; x.at = S.serverTimestamp();
+              tx.set(ref('nittei/' + PID), x);
+            });
+          });
+        });
+      },
+      delAns: function (ids) { return ready.then(function () { var b = S.writeBatch(db); ids.forEach(function (i) { b.delete(ref('nittei/' + PID + '/ans/' + i)); }); return b.commit(); }); },
+      // 渦潮の年間記録（運営だけが読める本体 uz/{置き場所}）から、渦ノ極に決まっている人（辞退を除く）
+      season: function () { return ready.then(function () { return S.getDocFromServer(ref('uz/' + SRC)); }).then(function (d) { if (!d.exists()) throw new Error('渦潮の記録（' + SRC + '）が見つかりません'); var o = JSON.parse(d.data().data || '{}'); return o.season || []; }); }
+    };
+    return A;
+  }
+  var FAKE_SEASON = ['あおい', 'かいと', 'さくら', 'そうた', 'ひなた', 'ゆうき', 'りく', 'みお', 'はると', 'つむぎ', 'れん', 'こはる'].map(function (n) { return { kind: '渦ノ極', name: n, status: '出場予定' }; });
+
+  /* ---------- 練習の帯 ---------- */
+  if (FAKE) {
+    var fb = $('fakeBar'); fb.hidden = false;
+    var drawFake = function () {
+      var n = fakeNet();
+      fb.innerHTML = '練習（このブラウザの中だけ） 電波：' + (n === 'off' ? 'なし' : n === 'slow' ? '返事が来ない' : 'あり') + '<button type="button" id="fkN">切り替え</button>' + (ADMIN ? '' : '<button type="button" id="fkW">練習を空にする</button>');
+      $('fkN').onclick = function () { var nx = { on: 'off', off: 'slow', slow: 'on' }[fakeNet()]; sessionStorage.setItem('ntfake_net', nx); drawFake(); netShow(); if (nx === 'on') onBack(); };
+      if ($('fkW')) $('fkW').onclick = function () { localStorage.removeItem(FK); Object.keys(localStorage).forEach(function (k) { if (k.indexOf(LS) === 0) localStorage.removeItem(k); }); location.reload(); };
+    };
+    drawFake();
+  }
+
+  /* ---------- 下の帯 ---------- */
+  function foot() {
+    var here = location.pathname + (FAKE ? '?fake=1' : '') + (PID !== (FAKE ? 'test' : 'kiwami') ? (FAKE ? '&' : '?') + 'p=' + PID : '');
+    var adm = here + (here.indexOf('?') >= 0 ? '&' : '?') + 'page=admin';
+    $('foot').innerHTML = '版 ' + esc(VER) + ' <button class="lnk" id="vNew" type="button">最新にする</button><br>'
+      + (ADMIN ? '<a href="' + esc(here) + '">参加者の画面に戻る</a> ・ <a href="../?page=admin' + (FAKE ? '&fake=1' : '') + (/test/.test(PID) && !FAKE ? '&box=kiwami-test' : (FAKE ? '' : '&box=kiwami')) + '">渦潮の運営画面へ</a>' : '<a href="' + esc(adm) + '">運営の方</a>')
+      + '<br>主催：徳島モルックの会';
+    $('vNew').onclick = function () { checkVersion(true); };
+  }
+
+  var render = ADMIN ? renderAdmin : renderPublic;
+  var sending = false;
+
+  /* ===================================================
+     出場者の画面
+     =================================================== */
+  var P = { poll: lsGet('poll'), loading: true, err: '', me: lsGet('me') || '', a: {}, cm: '', touched: false, slow: false };
+  // その人の送った回答（この端末に覚えておく）：{ id, who, a, cm, ct, st: 'pend'|'sent'|'ng', at, msg }
+  function recOf(who) { return who ? lsGet('rec_' + norm(who)) : null; }
+  function putRec(r) { return lsSet('rec_' + norm(r.who), r); }
+  function pollOk() { return P.poll && P.poll.exists && (P.poll.data.ids || []).length; }
+  function loadMine() {
+    var r = recOf(P.me); P.a = {}; P.cm = '';
+    if (r) { var ids = (P.poll && P.poll.data.ids) || []; ids.forEach(function (i) { if (r.a[i]) P.a[i] = r.a[i]; }); P.cm = r.cm || ''; }
+    P.touched = false;
+  }
+  function loadPoll() {
+    P.loading = true; if (!sheetOpen) render();
+    return timeout(R.getPoll(), 15000).then(function (p) {
+      P.poll = p; P.err = ''; lsSet('poll', p);
+      if (!P.touched) loadMine();
+    }, function (e) { P.err = e && e.net || e && e.timeout ? 'net' : 'err'; }).then(function () { P.loading = false; render(); retryPend(); });
+  }
+  function onBack() { if (ADMIN) return; if (!sending) retryPend(); if (Date.now() - lastLoad > 60e3) { lastLoad = Date.now(); loadPoll(); } }
+  var lastLoad = Date.now();
+
+  function renderPublic() {
+    var m = $('main'), h = '', q = pollOk() ? P.poll.data : null;
+    netShow(); foot();
+    if (!P.poll) {
+      h = P.loading ? '<p class="muted">読み込んでいます…</p>' : '<div class="hero off"><div class="k">読み込めませんでした</div><p>電波の良い場所で、もう一度お試しください。</p><button class="btn" id="re">もう一度読み込む</button></div>';
+    } else if (!q) {
+      h = '<div class="hero off"><div class="k">日程調整</div><div class="v">まだ始まっていません</div><p class="muted">運営から案内があるまでお待ちください。</p></div>';
+    } else {
+      $('sub').textContent = String(q.title || '日程調整').replace(/^渦ノ極\s*/, '');
+      var closed = !q.decided && Date.now() > (q.closeAt || FAR) + 60e3;
+      if (P.err && !P.loading) h += '<p class="small muted">最新の内容を読み込めませんでした（' + fmtTime(Date.now()) + '）。前に読んだ内容を出しています。<button class="lnk" id="re" type="button">読み込み直す</button></p>';
+      if (q.decided) {
+        var dd = (q.dates || []).filter(function (x) { return x.id === q.decided; })[0];
+        h += '<div class="hero gold"><div class="k">開催日が決まりました</div><div class="v">' + esc(dd ? dd.full || dd.label : '') + '</div>' + (q.note ? '<p class="small" style="margin:6px 0 0;white-space:pre-wrap">' + esc(q.note) + '</p>' : '') + '<p class="small muted" style="margin:6px 0 0">ご回答ありがとうございました。</p></div>';
+      } else if (closed) {
+        h += '<div class="hero off"><div class="k">' + esc(q.title || '日程調整') + '</div><div class="v">回答の受付は締め切りました</div><p class="small muted">決まりしだい、ここと運営からの連絡でお知らせします。</p></div>';
+      } else {
+        h += '<div class="card"><p style="margin:0 0 6px">渦ノ極に出場が決まっている方へ。<br>行ける日に <b style="color:var(--ok)">○</b>、調整すれば行けるかもしれない日に <b style="color:var(--wait)">△</b>、行けない日に <b>×</b> を付けて送ってください。</p>'
+          + (q.closeAt && q.closeAt < FAR ? '<p class="small" style="margin:0"><b>締切</b> ' + esc(fmtClose(q.closeAt)) + '</p>' : '')
+          + (q.note ? '<p class="small muted" style="margin:6px 0 0;white-space:pre-wrap">' + esc(q.note) + '</p>' : '') + '</div>';
+        h += formHtml(q);
+      }
+      var r = recOf(P.me);
+      if ((q.decided || closed) && r) h += mineHtml(q, r);
+    }
+    m.innerHTML = h; jaWrap(m);
+    if ($('re')) $('re').onclick = loadPoll;
+    bindForm();
+  }
+  function formHtml(q) {
+    var names = q.names || [], r = recOf(P.me), h = '';
+    h += '<h3>1. あなたの名前</h3><label class="f" style="margin-bottom:6px"><span class="small muted" style="font-weight:400">一覧から選んでください（名前がなければ運営へ）</span><select id="me"><option value="">選んでください</option>'
+      + names.map(function (n) { return '<option' + (n === P.me ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>';
+    if (P.me && names.indexOf(P.me) < 0) h += '<p class="state ng">「' + esc(P.me) + '」は名簿にありません。もう一度選んでください。</p>';
+    h += '<h3>2. 行ける日</h3>';
+    var ids = q.ids || [], missing = ids.filter(function (i) { return !P.a[i]; });
+    h += '<div class="days">' + (q.dates || []).map(function (d) {
+      var v = P.a[d.id] || '', lab = String(d.label).match(/^(\S+?)(（.）)?(\s.*)?$/) || [];
+      return '<div class="day' + (P.showMiss && !v ? ' miss' : '') + '"><span class="d">' + esc(lab[1] || d.label) + '<small>' + esc((lab[2] || '') + (lab[3] || '')) + '</small></span><span class="pick" role="group" aria-label="' + esc(d.label) + '">'
+        + [['o', '○', '行ける'], ['t', '△', '調整すれば行けるかも'], ['x', '×', '行けない']].map(function (b) { return '<button type="button" data-d="' + d.id + '" data-v="' + b[0] + '" aria-pressed="' + (v === b[0]) + '" aria-label="' + b[2] + '">' + b[1] + '</button>'; }).join('')
+        + '</span></div>';
+    }).join('') + '</div>';
+    h += '<label class="f">ひとこと <small>（任意。「午後からなら」など）</small><textarea id="cm" maxlength="300" rows="2" style="min-height:64px">' + esc(P.cm) + '</textarea></label>';
+    var dirty = r && r.who === P.me && (JSON.stringify(sortObj(r.a)) !== JSON.stringify(sortObj(P.a)) || (r.cm || '') !== P.cm);
+    var changedDays = r && r.st === 'sent' && ids.some(function (i) { return !r.a[i]; });
+    h += '<button class="btn wide" id="send" type="button"' + (sending ? ' disabled' : '') + '>' + (sending ? '送っています…' : r && r.st === 'sent' ? '送り直す（前の回答に置きかわります）' : '送る') + '</button>';
+    if (P.showMiss && missing.length) h += '<p class="state ng">まだ選んでいない日があります：' + esc((q.dates || []).filter(function (d) { return missing.indexOf(d.id) >= 0; }).map(function (d) { return d.label.split('（')[0]; }).join('、')) + '</p>';
+    if (sending) h += '<p class="state go">' + esc(P.me) + 'さんの回答を送っています…' + (P.slow ? '<small>電波が弱いようです。もう少し待っています</small>' : '') + '</p>';
+    else if (r && r.who === P.me) {
+      if (r.st === 'sent') h += '<p class="state ok">届きました（' + esc(fmtTime(r.at)) + '）' + (dirty ? '<small>画面の選び方が、届いた回答から変わっています。変えるときは「送り直す」を押してください。</small>' : changedDays ? '<small>あとから日程案が増えました。新しい日も選んで、送り直してください。</small>' : '<small>変えるときは、選び直して「送り直す」を押してください。</small>') + '</p>';
+      else if (r.st === 'pend') h += '<div class="state wait">まだ届いていません<small>この端末に残してあります。電波が戻ると自動で送ります。</small><div class="btns"><button class="btn sm" id="now" type="button">今すぐ送る</button></div></div>';
+      else if (r.st === 'ng') h += '<p class="state ng">送れませんでした<small>' + esc(r.msg || '') + '</small></p>';
+    }
+    if (!lsOk) h += '<p class="small muted">この端末に記録を残せない設定のため、送った回答はこの画面を閉じると表示されません（運営には届いています）。</p>';
+    return h;
+  }
+  function mineHtml(q, r) {
+    return '<h3>' + esc(r.who) + 'さんの回答' + (r.st === 'sent' ? '' : '（届いていません）') + '</h3><div class="days">' + (q.dates || []).map(function (d) { var v = r.a[d.id]; return '<div class="day"><span class="d">' + esc(d.label) + '</span><b style="font-size:20px;color:' + (v === 'o' ? 'var(--ok)' : v === 't' ? 'var(--wait)' : 'var(--sub)') + '">' + (v === 'o' ? '○' : v === 't' ? '△' : v === 'x' ? '×' : '－') + '</b></div>'; }).join('') + '</div>';
+  }
+  function sortObj(o) { var r = {}; Object.keys(o || {}).sort().forEach(function (k) { r[k] = o[k]; }); return r; }
+  var lsOk = (function () { try { localStorage.setItem('nt_t', '1'); localStorage.removeItem('nt_t'); return true; } catch (e) { return false; } })();
+  function bindForm() {
+    var s = $('me'); if (!s) return;
+    s.onchange = function () { P.me = s.value; lsSet('me', P.me); P.showMiss = false; loadMine(); render(); };
+    Array.prototype.forEach.call(document.querySelectorAll('.pick button'), function (b) {
+      b.onclick = function () { if (sending) return; P.a[b.dataset.d] = b.dataset.v; P.touched = true; var row = b.parentNode; Array.prototype.forEach.call(row.children, function (x) { x.setAttribute('aria-pressed', String(x === b)); }); row.parentNode.classList.remove('miss'); if (P.showMiss || recOf(P.me)) render(); };
+    });
+    $('cm').oninput = function () { P.cm = this.value; P.touched = true; };
+    $('send').onclick = send;
+    if ($('now')) $('now').onclick = function () { retryPend(true); };
+  }
+  function send() {
+    var q = P.poll.data;
+    if (!P.me || (q.names || []).indexOf(P.me) < 0) { toast('まず名前を選んでください'); $('me').focus(); return; }
+    var ids = q.ids || [];
+    if (ids.some(function (i) { return !P.a[i]; })) { P.showMiss = true; render(); return; }
+    P.showMiss = false;
+    var a = {}; ids.forEach(function (i) { a[i] = P.a[i]; });
+    var old = recOf(P.me);
+    var r = { id: rid(), who: P.me, a: a, cm: String(P.cm || '').trim().slice(0, 300), ct: Math.max(Date.now(), old && old.ct ? old.ct + 1 : 0), st: 'pend', at: 0 };
+    // 送る前にこの端末に残す（途中で閉じても消えない）
+    putRec(r); P.touched = false;
+    push(r);
+  }
+  // 1件を送る。返事が来たときに、その回答がまだ「いまの回答」のときだけ画面を書きかえる
+  function push(r) {
+    if (sending) return;
+    sending = r.id; P.slow = false; render();
+    var slowT = setTimeout(function () { if (sending === r.id) { P.slow = true; render(); } }, 5000);
+    var d = { who: r.who, a: r.a, ct: r.ct }; if (r.cm) d.cm = r.cm;
+    timeout(R.sendAns(r.id, d), 15000).then(function (res) { done(r, { st: 'sent', at: res.at }); }, function (e) {
+      if (e && (e.net || e.timeout)) return done(r, { st: 'pend' });
+      // 断られた：前の送信がもう届いていたのかを確かめる
+      return timeout(R.getAns(r.id), 15000).then(function (x) {
+        if (x && x.who === r.who) return done(r, { st: 'sent', at: x.at || Date.now() });
+        return loadPollQuiet().then(function () { done(r, { st: 'ng', msg: denyWhy() }); });
+      }, function () { done(r, { st: 'pend' }); });
+    }).then(function () { clearTimeout(slowT); });
+  }
+  function done(r, patch) {
+    if (sending === r.id) sending = false;
+    var cur = recOf(r.who);
+    if (cur && cur.id === r.id) { for (var k in patch) cur[k] = patch[k]; putRec(cur); if (patch.st === 'sent') toast('届きました'); }
+    render();
+    if (patch.st === 'pend') schedRetry();
+  }
+  function loadPollQuiet() { return timeout(R.getPoll(), 15000).then(function (p) { P.poll = p; lsSet('poll', p); }, function () {}); }
+  function denyWhy() {
+    var q = P.poll && P.poll.data; if (!q) return '日程調整が見つかりません。運営に連絡してください。';
+    if (q.decided) return '開催日がもう決まっています。';
+    if (Date.now() > (q.closeAt || FAR) - 30e3) return '締切を過ぎています。行けるかどうかは運営に直接お伝えください。';
+    if ((q.names || []).indexOf(P.me) < 0) return '名簿の名前が変わりました。選び直して送ってください。';
+    loadMine(); return '日程案が変わりました。選び直して、もう一度送ってください。';
+  }
+  var retryT = 0;
+  function schedRetry() { clearTimeout(retryT); retryT = setTimeout(function () { retryPend(); }, 20000); }
+  // 届いていない回答の送り直し：まず届いていないかを確かめ、なければ同じ回答（同じID）でもう一度送る
+  function retryPend(force) {
+    if (ADMIN || sending) return;
+    var r = recOf(P.me); if (!r || r.st !== 'pend') return;
+    if (!force && !netUp()) { schedRetry(); return; }
+    sending = r.id; P.slow = false; render();
+    timeout(R.getAns(r.id), 15000).then(function (x) {
+      sending = false;
+      if (x && x.who === r.who) return done(r, { st: 'sent', at: x.at || Date.now() });
+      push(r);
+    }, function () { sending = false; done(r, { st: 'pend' }); });
+  }
+
+  /* ===================================================
+     運営の画面
+     =================================================== */
+  var M = { user: undefined, check: '', poll: null, ans: [], tab: 'sum', open: {}, form: null, saving: false, msg: '' };
+  function latestByName(q) {
+    var by = {};
+    M.ans.forEach(function (x) { var k = norm(x.data.who), c = by[k]; if (!c || (x.data.ct || 0) > (c.data.ct || 0) || ((x.data.ct || 0) === (c.data.ct || 0) && (x.data.at || 0) > (c.data.at || 0))) by[k] = x; });
+    return by;
+  }
+  function tally(q) {
+    var by = latestByName(q), names = q.names || [], T = {};
+    (q.dates || []).forEach(function (d) { T[d.id] = { o: [], t: [], x: [], n: [] }; });
+    var answered = [], none = [], extra = [];
+    names.forEach(function (n) { var x = by[norm(n)]; if (x) answered.push(n); else none.push(n); });
+    Object.keys(by).forEach(function (k) { if (!names.some(function (n) { return norm(n) === k; })) extra.push(by[k].data.who); });
+    answered.concat(extra).forEach(function (n) { var x = by[norm(n)]; (q.dates || []).forEach(function (d) { var v = x.data.a && x.data.a[d.id]; T[d.id][v === 'o' || v === 't' || v === 'x' ? v : 'n'].push(n); }); });
+    var best = null; (q.dates || []).forEach(function (d) { var s = T[d.id], b = best && T[best]; if (!b || s.o.length > b.o.length || (s.o.length === b.o.length && s.t.length > b.t.length)) best = d.id; });
+    if (best && !T[best].o.length && !T[best].t.length) best = null;
+    return { by: by, T: T, answered: answered, none: none, extra: extra, best: best };
+  }
+
+  function adminStart() {
+    var D = adminDriver();
+    D.onUser(function (u) {
+      M.user = u || null; M.check = '';
+      if (u) { M.check = 'checking'; render(); D.check().then(function (c) { M.check = c; render(); if (c === 'ok' && !M.watching) { M.watching = true; D.watchPoll(function (p) { M.poll = p; render(); }, function () {}); D.watchAns(function (a) { M.ans = a; render(); }, function () {}); } }); }
+      render();
+    });
+  }
+  function renderAdmin() {
+    var m = $('main'), h = '';
+    netShow(); foot();
+    $('sub').innerHTML = '日程調整 <span class="badge">運営</span>';
+    h += '<p class="small" style="margin:0 0 10px"><a href="' + esc(location.pathname + (FAKE ? '?fake=1' : '') + (PID !== (FAKE ? 'test' : 'kiwami') ? (FAKE ? '&' : '?') + 'p=' + PID : '')) + '">← 参加者の画面に戻る</a></p>';
+    if (A && A.failed) h += '<div class="hero off"><div class="k">Firebase につながりませんでした</div><p>電波の良い場所で、開き直してください。</p></div>';
+    else if (M.user === undefined) h += '<p class="muted">確かめています…</p>';
+    else if (!M.user) h += '<div class="card"><p>運営のGoogleアカウントでログインしてください（渦潮の運営画面と同じアカウントです）。</p><button class="btn wide" id="in">Googleでログイン</button>' + (M.msg ? '<p class="state ng">' + esc(M.msg) + '</p>' : '') + '</div>';
+    else if (M.check === 'checking') h += '<p class="muted">運営のアカウントか確かめています…</p>';
+    else if (M.check !== 'ok') {
+      h += '<div class="hero off"><div class="k">' + esc(M.user.email || '') + '</div><div class="v" style="font-size:19px">' + (M.check === 'offline' ? 'つながりませんでした' : 'まだ使えません') + '</div>'
+        + (M.check === 'offline' ? '<p>電波の良い場所で開き直してください。</p>' : '<p>次のどちらかです。</p><p class="small">・運営メンバーでないアカウント（渦潮の運営画面の「設定 → システム」で運営メンバーに入れてもらう）<br>・ルールがまだ日程調整に対応していない（マルックさんが、渦潮の運営画面の「設定 → システム」で「ルールを公開し直す」を押す）</p>')
+        + '<div class="btns"><button class="btn ghost" id="again">もう一度確かめる</button><button class="btn ghost" id="out">ログアウト</button></div></div>';
+    } else if (!M.poll) h += '<p class="muted">読み込んでいます…</p>';
+    else {
+      var q = M.poll.exists ? M.poll.data : null;
+      h += '<div class="tabs"><button data-t="sum" aria-pressed="' + (M.tab === 'sum') + '">集計</button><button data-t="set" aria-pressed="' + (M.tab === 'set') + '">日程案・設定</button></div>';
+      if (M.tab === 'set' || !q) h += setHtml(q); else h += sumHtml(q);
+      h += '<p class="small muted" style="margin-top:18px">ログイン中：' + esc(M.user.email || '') + ' <button class="lnk" id="out" type="button">ログアウト</button></p>';
+    }
+    m.innerHTML = h; jaWrap(m); bindAdmin();
+  }
+
+  function sumHtml(q) {
+    var t = tally(q), h = '', n = (q.names || []).length, closeAt = q.closeAt || FAR;
+    var stat = q.decided ? '決定済み' : Date.now() > closeAt ? '締切済み' : '受付中';
+    h += '<div class="hero' + (q.decided ? ' gold' : '') + '"><div class="k">' + esc(q.title || '日程調整') + '　' + stat + '</div><div class="v">回答 ' + t.answered.length + ' / ' + n + '人</div>'
+      + '<p class="small muted" style="margin:0">' + (closeAt < FAR ? '締切 ' + esc(fmtClose(closeAt)) : '締切なし') + '</p></div>';
+    if (!(q.dates || []).length) return h + '<p>日程案がありません。「日程案・設定」で入れてください。</p>';
+    // 日ごと（1日1行。押すと名前）
+    h += '<h3>日ごとの数</h3><div class="list">' + q.dates.map(function (d) {
+      var s = t.T[d.id], isB = d.id === t.best, dec = d.id === q.decided, op = M.open[d.id];
+      return '<button type="button" class="row' + (isB || dec ? ' best' : '') + '" data-open="' + d.id + '" aria-expanded="' + !!op + '"><span class="nm">' + esc(d.label) + (dec ? ' <span class="tag gold">決定</span>' : isB ? ' <span class="tag gold">いちばん多い</span>' : '') + '</span><span class="cnt"><span class="o">○' + s.o.length + '</span><span class="t">△' + s.t.length + '</span><span class="x">×' + s.x.length + '</span></span></button>'
+        + (op ? '<div class="who">' + [['o', '○', 'var(--ok)'], ['t', '△', 'var(--wait)'], ['x', '×', 'var(--sub)']].map(function (k) { return '<div><b style="color:' + k[2] + '">' + k[1] + '</b>' + (s[k[0]].length ? s[k[0]].map(esc).join('、') : '<span class="muted">なし</span>') + '</div>'; }).join('') + (s.n.length ? '<div><b class="muted">－</b>' + s.n.map(esc).join('、') + '<span class="muted">（この日ができる前に回答）</span></div>' : '') + '</div>' : '');
+    }).join('') + '</div>';
+    // 一人ずつの表
+    var cols = q.dates;
+    h += '<h3>一人ずつ</h3><div class="mxw"><table class="mx"><thead><tr><th class="n">名前</th>' + cols.map(function (d) { var p = d.label.split('（'); return '<th class="' + (d.id === t.best ? 'best' : '') + '">' + esc(p[0]) + (p[1] ? '<br>' + esc(p[1].charAt(0)) : '') + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + t.answered.concat(t.extra).map(function (nm) { var x = t.by[norm(nm)]; return '<tr><th class="n"><button type="button" data-who="' + esc(nm) + '">' + esc(nm) + '</button>' + (t.extra.indexOf(nm) >= 0 ? '<br><span class="tag wait">名簿外</span>' : '') + '</th>' + cols.map(function (d) { var v = x.data.a && x.data.a[d.id]; return '<td class="' + (v || '') + (d.id === t.best ? ' best' : '') + '">' + (v === 'o' ? '○' : v === 't' ? '△' : v === 'x' ? '×' : '－') + '</td>'; }).join('') + '</tr>'; }).join('')
+      + t.none.map(function (nm) { return '<tr class="none"><th class="n">' + esc(nm) + '</th><td colspan="' + cols.length + '">未回答</td></tr>'; }).join('')
+      + '</tbody></table></div>';
+    var cms = t.answered.concat(t.extra).map(function (nm) { return t.by[norm(nm)]; }).filter(function (x) { return x.data.cm; });
+    if (cms.length) h += '<h3>ひとこと</h3><div class="list">' + cms.map(function (x) { return '<div class="cm"><b>' + esc(x.data.who) + '</b>' + esc(x.data.cm) + '</div>'; }).join('') + '</div>';
+    if (t.none.length && !q.decided) h += '<h3>まだの人（' + t.none.length + '人）</h3><div class="card"><p style="margin:0 0 8px">' + t.none.map(esc).join('、') + '</p><button class="btn ghost sm" id="remind">催促の文をコピー</button></div>';
+    // 決定
+    h += '<h3>開催日を決める</h3><div class="card">';
+    if (q.decided) {
+      var dd = q.dates.filter(function (x) { return x.id === q.decided; })[0];
+      h += '<p style="margin:0 0 8px">決定：<b>' + esc(dd ? dd.full || dd.label : q.decided) + '</b><br><span class="small muted">出場者の画面に出ています。回答の受付は止まっています。</span></p><div class="btns"><button class="btn ghost sm" id="decMsg">決定の連絡文をコピー</button><button class="btn danger sm" id="undec">決定を取り消す</button></div>';
+    } else {
+      var order = q.dates.slice().sort(function (a, b) { var A2 = t.T[a.id], B2 = t.T[b.id]; return (B2.o.length - A2.o.length) || (B2.t.length - A2.t.length); });
+      h += '<label class="f">この日に決める<select id="decSel">' + order.map(function (d) { var s = t.T[d.id]; return '<option value="' + d.id + '">' + esc(d.label) + '　○' + s.o.length + ' △' + s.t.length + ' ×' + s.x.length + '</option>'; }).join('') + '</select></label>'
+        + '<button class="btn wide" id="dec">この日に決定する</button><p class="small muted" style="margin:6px 0 0">決定すると、出場者の画面に開催日が出て、回答の受付が止まります。あとから取り消せます。</p>';
+    }
+    h += (M.msg ? '<p class="state ng">' + esc(M.msg) + '</p>' : '') + '</div>';
+    return h;
+  }
+
+  function setHtml(q) {
+    var F = M.form;
+    if (!F) F = M.form = {
+      title: q ? q.title || '' : '渦ノ極 2027 日程調整',
+      note: q ? q.note || '' : '渦ノ道と同じ日に開催します。',
+      days: q ? (q.dates || []).map(function (d) { return d.src || d.label; }).join('\n') : '1/23\n1/24\n1/30\n2/6\n2/7\n2/20\n2/21\n3/7',
+      close: q && q.closeAt && q.closeAt < FAR ? (function (t) { return t.y + '-' + ('0' + t.mo).slice(-2) + '-' + ('0' + t.d).slice(-2) + 'T' + ('0' + t.h).slice(-2) + ':' + t.mi; })(jst(q.closeAt)) : '',
+      names: q ? (q.names || []).join('\n') : '', rev: q ? q.rev || 0 : -1
+    };
+    var h = '';
+    if (!q) h += '<div class="hero off"><div class="k">はじめに</div><p style="margin:0">日程案・締切・名簿を入れて「保存して公開」を押すと、出場者の画面で回答できるようになります。</p></div>';
+    else if (M.poll.data.rev !== F.rev) h += '<p class="state wait">ほかの端末で設定が変わりました。<button class="btn ghost sm" id="reF" type="button">最新の設定を読み込む</button></p>';
+    h += '<div class="card"><label class="f">タイトル<input type="text" id="fT" maxlength="40" value="' + esc(F.title) + '"></label>'
+      + '<label class="f">出場者へのお知らせ <small>（会場・時間など。決定後も出ます）</small><textarea id="fN" maxlength="400">' + esc(F.note) + '</textarea></label>'
+      + '<label class="f">日程案 <small>1行に1日。「1/23」のように。年は自動（今日以降でいちばん近い日）</small><textarea id="fD" rows="8" style="min-height:180px">' + esc(F.days) + '</textarea></label>'
+      + '<div class="pre small" id="fDp" style="margin:-6px 0 14px">' + esc(prevDays(F.days)) + '</div>'
+      + '<label class="f">締切 <small>（空にすると締切なし。この時刻を過ぎた回答はサーバーが受け付けません）</small><input type="datetime-local" id="fC" value="' + esc(F.close) + '"></label>'
+      + '<label class="f">名簿（回答できる人）<small>1行に1人。出場者はこの中から自分の名前を選びます</small><textarea id="fM" rows="8" style="min-height:180px">' + esc(F.names) + '</textarea></label>'
+      + '<button class="btn ghost wide" id="fromRec" type="button">渦潮の年間記録から読み込む</button><p class="small muted" style="margin:6px 0 14px">年間記録で「渦ノ極」に決まっている人（辞退を除く）を足します。いま名簿にある人は残します。</p>'
+      + '<button class="btn wide" id="save" type="button"' + (M.saving ? ' disabled' : '') + '>' + (M.saving ? '保存しています…' : q ? '保存する' : '保存して公開') + '</button>'
+      + (M.msg ? '<p class="state ng">' + esc(M.msg) + '</p>' : '') + '</div>';
+    var url = location.origin + location.pathname + (PID !== 'kiwami' || FAKE ? '?' + (FAKE ? 'fake=1&' : '') + 'p=' + PID : '');
+    h += '<h3>出場者に送る</h3><div class="card"><p class="url" style="margin:0 0 8px">' + esc(url) + '</p><div class="btns"><button class="btn ghost sm" id="cpU">URLをコピー</button><button class="btn ghost sm" id="cpL">LINEで送る文をコピー</button></div></div>';
+    return h;
+  }
+  function prevDays(t) { var a = t.split('\n').map(parseDay).filter(Boolean); return a.length ? '読み取った日：\n' + a.map(function (d) { return d.full; }).join('\n') : '（まだありません）'; }
+  function pubUrl() { return location.origin + location.pathname + (PID !== 'kiwami' || FAKE ? '?' + (FAKE ? 'fake=1&' : '') + 'p=' + PID : ''); }
+
+  function bindAdmin() {
+    var D = A;
+    var on = function (id, f) { var e = $(id); if (e) e.onclick = f; };
+    on('in', function () { M.msg = ''; D.signIn().catch(function (e) { if (e && e.code === 'auth/popup-closed-by-user') return; M.msg = 'ログインできませんでした（' + ((e && e.code) || e) + '）'; render(); }); });
+    on('out', function () { D.signOut(); M.watching = false; location.reload(); });
+    on('again', function () { M.check = 'checking'; render(); D.check().then(function (c) { M.check = c; if (c === 'ok') location.reload(); else render(); }); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { M.tab = b.dataset.t; M.msg = ''; render(); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-open]'), function (b) { b.onclick = function () { M.open[b.dataset.open] = !M.open[b.dataset.open]; render(); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-who]'), function (b) { b.onclick = function () { whoSheet(b.dataset.who); }; });
+    var q = M.poll && M.poll.exists ? M.poll.data : null;
+    on('remind', function () { var t = tally(q); copy('【' + (q.title || '渦ノ極 日程調整') + '】\nまだ回答がない方：' + t.none.join('、') + '\n' + (q.closeAt && q.closeAt < FAR ? '締切は ' + fmtClose(q.closeAt) + ' です。\n' : '') + '行ける日を選んで送ってください。\n' + pubUrl(), '催促の文をコピーしました'); });
+    on('decMsg', function () { var dd = q.dates.filter(function (x) { return x.id === q.decided; })[0]; copy('【' + (q.title || '渦ノ極') + '】\n開催日は ' + (dd ? dd.full : '') + ' に決まりました。\n' + (q.note ? q.note + '\n' : '') + 'ご回答ありがとうございました。\n' + pubUrl(), '連絡文をコピーしました'); });
+    armed($('dec'), 'もう一度押すと決定', function () { var id = $('decSel').value; savePatch(function (x) { if (x.decided) throw { msg: 'ほかの端末でもう決定されています' }; x.decided = id; }, '決定しました'); });
+    armed($('undec'), 'もう一度押すと取り消し', function () { savePatch(function (x) { x.decided = ''; }, '決定を取り消しました'); });
+    // 設定
+    var keep = function () { var F = M.form; if (!F || !$('fT')) return; F.title = $('fT').value; F.note = $('fN').value; F.days = $('fD').value; F.close = $('fC').value; F.names = $('fM').value; };
+    ['fT', 'fN', 'fC', 'fM'].forEach(function (id) { var e = $(id); if (e) e.oninput = keep; });
+    var fd = $('fD'); if (fd) fd.oninput = function () { keep(); $('fDp').textContent = prevDays(M.form.days); };
+    on('reF', function () { M.form = null; M.msg = ''; render(); });
+    on('fromRec', function () {
+      keep(); var b = $('fromRec'); b.disabled = true; b.textContent = '読み込んでいます…';
+      D.season().then(function (sea) {
+        var have = {}, cur = M.form.names.split('\n').map(function (s) { return s.trim(); }).filter(Boolean), add = [];
+        cur.forEach(function (n) { have[norm(n)] = 1; });
+        sea.forEach(function (r) { if (r.kind === '渦ノ極' && r.status !== '辞退' && r.name && !have[norm(r.name)]) { have[norm(r.name)] = 1; add.push(String(r.name).trim()); } });
+        M.form.names = cur.concat(add).join('\n'); render(); toast(add.length ? add.length + '人を足しました。確かめて「保存する」を押してください' : '足す人はいませんでした');
+      }, function (e) { b.disabled = false; b.textContent = '渦潮の年間記録から読み込む'; toast((e && e.message) || '読み込めませんでした'); });
+    });
+    on('save', function () {
+      keep(); var F = M.form, days = [], seen = {};
+      F.days.split('\n').forEach(function (l) { var d = parseDay(l); if (d && !seen[d.id]) { seen[d.id] = 1; d.src = l.trim(); days.push(d); } });
+      var names = [], sn = {}; F.names.split('\n').forEach(function (l) { var n = l.trim().slice(0, 20); if (n && !sn[norm(n)]) { sn[norm(n)] = 1; names.push(n); } });
+      if (!days.length) { M.msg = '日程案を1つ以上入れてください'; render(); return; }
+      if (days.length > 20) { M.msg = '日程案は20日までにしてください'; render(); return; }
+      if (!names.length) { M.msg = '名簿に1人以上入れてください'; render(); return; }
+      var cl = F.close ? (function (m2) { return m2 ? Date.UTC(+m2[1], +m2[2] - 1, +m2[3], +m2[4] - 9, +m2[5]) : null; })(F.close.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)) : FAR;
+      if (cl == null) { M.msg = '締切の形がおかしいです'; render(); return; }
+      var cur = q || {};
+      if (cur.decided && !seen[cur.decided]) { M.msg = '決定した日を日程案から消すときは、先に決定を取り消してください'; render(); return; }
+      var data = { title: F.title.trim().slice(0, 40) || '渦ノ極 日程調整', note: F.note.trim().slice(0, 400), dates: days.map(function (d) { return { id: d.id, label: d.label, full: d.full, src: d.src }; }), ids: days.map(function (d) { return d.id; }), names: names, closeAt: cl, decided: cur.decided || '' };
+      M.saving = true; M.msg = ''; render();
+      D.savePoll(F.rev, data).then(function () { M.saving = false; M.form = null; M.tab = 'sum'; toast('保存しました'); render(); }, function (e) { M.saving = false; M.msg = e && e.changed ? 'ほかの端末で設定が変わっていました。「最新の設定を読み込む」を押して、入れ直してください' : '保存できませんでした（' + ((e && (e.code || e.message)) || e) + '）'; render(); });
+    });
+    on('cpU', function () { copy(pubUrl(), 'URLをコピーしました'); });
+    on('cpL', function () { var x = M.poll && M.poll.exists ? M.poll.data : {}; copy('【' + (x.title || '渦ノ極 日程調整') + '】\n渦ノ極の開催日を決めるため、行ける日を教えてください。\n名前を選んで、日ごとに ○ △ × を付けて送るだけです。\n' + (x.closeAt && x.closeAt < FAR ? '締切：' + fmtClose(x.closeAt) + '\n' : '') + pubUrl(), 'LINEの文をコピーしました'); });
+  }
+  // 決定・取り消し：押した時点の中身を読み直して、変わっていなければ書く（rev で確かめる）
+  function savePatch(fn, okMsg) {
+    var q = M.poll.data, x = JSON.parse(JSON.stringify(q)); delete x.at; delete x.rev;
+    try { fn(x); } catch (e) { M.msg = e.msg; render(); return; }
+    A.savePoll(q.rev || 0, x).then(function () { M.msg = ''; toast(okMsg); }, function (e) { M.msg = e && e.changed ? 'ほかの端末で変わっていました。画面を確かめてから、もう一度押してください' : '保存できませんでした（' + ((e && (e.code || e.message)) || e) + '）'; render(); });
+  }
+  function whoSheet(nm) {
+    var q = M.poll.data, mine = M.ans.filter(function (x) { return norm(x.data.who) === norm(nm); }).sort(function (a, b) { return (b.data.ct || 0) - (a.data.ct || 0); });
+    openSheet('<h3>' + esc(nm) + 'さんの回答（' + mine.length + '回）</h3><p class="small muted">いちばん上（最後に送ったもの）を集計に使っています。</p>' + mine.map(function (x, i) {
+      return '<div class="card" style="padding:10px 12px"><p class="small" style="margin:0 0 4px"><b>' + esc(fmtTime(x.data.at || x.data.ct)) + '</b>' + (i ? ' <span class="muted">（前の回答）</span>' : '') + '</p><p style="margin:0">' + (q.dates || []).map(function (d) { var v = x.data.a && x.data.a[d.id]; return esc(d.label.split('（')[0]) + ' ' + (v === 'o' ? '○' : v === 't' ? '△' : v === 'x' ? '×' : '－'); }).join('　') + '</p>' + (x.data.cm ? '<p class="small" style="margin:4px 0 0">' + esc(x.data.cm) + '</p>' : '') + '</div>';
+    }).join('') + '<p class="small muted">別の人が間違えてこの名前で送ったときなどは、消して本人に送り直してもらってください。</p><div class="btns"><button class="btn danger" id="delA">この人の回答をすべて消す</button><button class="btn ghost" data-close>閉じる</button></div>');
+    armed($('delA'), 'もう一度押すと消す', function () { A.delAns(mine.map(function (x) { return x.id; })).then(function () { toast('消しました'); closeSheet(); }, function (e) { toast('消せませんでした（' + ((e && e.code) || e) + '）'); }); });
+  }
+
+  /* ---------- 起動 ---------- */
+  if (ADMIN) { render(); adminStart(); }
+  else {
+    if (pollOk() && !P.touched) loadMine();
+    render(); loadPoll();
+    setInterval(function () { if (!document.hidden && !sending) { var r = recOf(P.me); if (r && r.st === 'pend') retryPend(); } }, 30e3);
+  }
+})();
+</script>
+</body>
+</html>
