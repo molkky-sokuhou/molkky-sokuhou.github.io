@@ -81,7 +81,7 @@ async def main():
         check(len(solo) == 1 and len(solo[0]['members']) == 3 and len(solo[0]['pin']) == 6, '個人3人でチームを作る（PINつき）')
         await adm.click('#draw'); await adm.wait_for_timeout(700)
         d = await adm.evaluate("window.__t3a.A.draft.g")
-        check(len(d['ex']) == 3 and sorted(len(g) for g in d['ex']) == [5, 5, 5] and len(d['bg']) == 2, '下書き：エキスパート15チームは5×3組、ビギナー10は5×2組')
+        check(len(d['ex']) == 3 and sorted(len(g) for g in d['ex']) == [5, 5, 5] and len(d['bg']) == 1 and len(d['bg'][0]) == 10, '下書き：エキスパート15チームは5×3組、ビギナー10は組なし')
         await adm.click('#pubDraft'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
         ms = await adm.evaluate("window.__t3a.A.ms.length")
         check(ms == 30 + 20, '予選の試合：エキスパート30・ビギナー20')
@@ -181,7 +181,7 @@ async def main():
         check(r == 'permission-denied', '参加者は段階を書けない')
 
         # 形のおかしい結果はルールで断る（正しいPINでも）
-        bm = await pl.evaluate("window.__t3d.B.list('t3/test/dm', 'gk', 'bg-A').then(L => L.find(m => !m.res))")
+        bm = await pl.evaluate("window.__t3d.B.list('t3/test/dm', 'gk', 'bg-全').then(L => L.find(m => !m.res))")
         t0 = bm['teams'][0]; pin0 = '%06d' % (100000 + int(t0[1:4]))
         async def raw(res):
             return await pl.evaluate("""([m, t, pin, res]) => window.__t3d.B.batch([{op:'update', path:'t3/test/dm/'+m.id, data:{res: Object.assign({by:t, teams:m.teams, n:'abcdefghijk'}, res), rat:{__ts:true}}}, {op:'set', path:'t3/test/dproof/'+m.id, data:{pin, by:t, n:'abcdefghijk'}}]).then(()=>'ok', e=>e.code)""", [bm, t0, pin0, res])
@@ -321,6 +321,13 @@ async def main():
             w = await adm.evaluate("document.documentElement.scrollWidth")
             check(w <= 392, '運営「%s」：横にはみ出さない（%d）' % (tab, w))
             await adm.screenshot(path=str(SHOT / ('a5_' + tab + '.png')), full_page=True)
+        # ビギナー（組なし）の「順位」タブ
+        bgid = await adm.evaluate("window.__t3a.A.teams.rows.find(r => r.div === 'bg').id")
+        await pl.evaluate("(id) => { localStorage.setItem('t3d_me_test', JSON.stringify(id)); }", bgid); await pl.reload(); await pl.wait_for_timeout(1200)
+        await pl.click('[data-tab=grp]'); await pl.wait_for_timeout(500)
+        tx = await pl.inner_text('#paneGrp')
+        check('予選の順位（全チーム）' in tx and await pl.inner_text('.dtabs [data-tab=grp]') == '順位', 'ビギナー：組なしの順位表とタブの名前')
+        await pl.screenshot(path=str(SHOT / 'p11_bg_pool.png'), full_page=True)
         check(not errs, '画面のエラーなし ' + str(errs[:3]))
         await b.close()
     print('ALL OK', n)

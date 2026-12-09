@@ -115,7 +115,7 @@ function mLine(m) {
   const oc = ENG.outcome(m, rankOf), w = oc.order ? oc.order[0] : null;
   const teams = (m.teams || []).length ? m.teams.map((t) => (t === w ? '<b>○' + esc(tn(t)) + '</b>' : esc(tn(t)))).join(' 対 ') : '（前の試合の勝者）';
   const sc = m.none ? '<b>試合なし</b>' : m.res && oc.ok ? `<span class="sc2">${oc.wins.join('-')}</span>（${oc.pts.join('-')}点）${oc.tie ? ' <b class="bad">決着待ち</b>' : ''}` : '<span class="muted">未入力</span>';
-  return `<span class="ln"><small>${esc(SHORT[m.div])}｜${esc(slotName(m))}${m.grp ? '｜' + m.grp + '組' : ''}｜${m.court ? m.court + 'コート' : 'コート未定'}${m.lock ? '｜<b>' + (m.lockWhy === 'ref' ? '審判入力' : '入力止め') + '</b>' : ''}</small><br>${teams}　${sc}${m.res && m.res.by ? ` <small>（${m.res.by === 'staff' ? '本部' : esc(tn(m.res.by))}${m.rat ? ' ' + fmtTime(m.rat) : ''}）</small>` : ''}</span>`;
+  return `<span class="ln"><small>${esc(SHORT[m.div])}｜${esc(slotName(m))}${gShow(m.grp) ? '｜' + m.grp + '組' : ''}｜${m.court ? m.court + 'コート' : 'コート未定'}${m.lock ? '｜<b>' + (m.lockWhy === 'ref' ? '審判入力' : '入力止め') + '</b>' : ''}</small><br>${teams}　${sc}${m.res && m.res.by ? ` <small>（${m.res.by === 'staff' ? '本部' : esc(tn(m.res.by))}${m.rat ? ' ' + fmtTime(m.rat) : ''}）</small>` : ''}</span>`;
 }
 
 /* ===== いちばん上：いまの段階・何待ちか・次にやること ===== */
@@ -163,7 +163,7 @@ function nextHTML(div, s) {
     if (s === 2) h += `<p>受付 ${teamsOf(div).length - unRecv.length}／${teamsOf(div).length}${unRecv.length ? '（まだ：' + unRecv.slice(0, 8).map((t) => esc(t.name)).join('、') + (unRecv.length > 8 ? ' ほか' : '') + '）' : ''}</p>${go('recv', '受付を開く')}`;
     if (s === 4) {
       const tb = tablesOf(div), pend = Object.values(tb).flatMap((t) => t.pend);
-      h += `<p><b>予選の全試合が入りました。</b>${pend.length ? `同点の決着待ちが${pend.length}か所あります（${pend.map((p) => p.grp + '組 ' + p.ids.map((i) => esc(tn(i))).join('・')).join('／')}）。決着がまだでも、仮の順番で本戦を出せます（1回戦の入力は決着まで止めます）。` : ''}<b>次にやること：予選を確定して本戦を出す</b>（参加者の画面にトーナメント表が出ます）。</p>${btn('confirm', div, '予選を確定して本戦を出す')} ${pend.length ? go('rank', '決着を入れる') : ''}`;
+      h += `<p><b>予選の全試合が入りました。</b>${pend.length ? `同点の決着待ちが${pend.length}か所あります（${pend.map((p) => gl(p.grp) + ' ' + p.ids.map((i) => esc(tn(i))).join('・')).join('／')}）。決着がまだでも、仮の順番で本戦を出せます（1回戦の入力は決着まで止めます）。` : ''}<b>次にやること：予選を確定して本戦を出す</b>（参加者の画面にトーナメント表が出ます）。</p>${btn('confirm', div, '予選を確定して本戦を出す')} ${pend.length ? go('rank', '決着を入れる') : ''}`;
       return h;
     }
     const curKey = cur && /^p\d$/.test(cur.key) ? cur.key : null;
@@ -418,7 +418,7 @@ function phonesOf(id) {
 }
 function recvRow(t) {
   const at = recvAt(t.id), ph = phonesOf(t.id)[0];
-  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${t.grp ? t.grp + '組' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${ph ? `<a class="lnk" href="tel:${esc(ph)}">電話する</a>` : ''}<button type="button" class="lnk" data-rn="${esc(t.id)}">名前を直す</button></span><button type="button" class="rbtn" data-rv="${esc(t.id)}">${at ? '受付済み' : '受付する'}</button></div>`;
+  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${gShow(t.grp) ? t.grp + '組' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${ph ? `<a class="lnk" href="tel:${esc(ph)}">電話する</a>` : ''}<button type="button" class="lnk" data-rn="${esc(t.id)}">名前を直す</button></span><button type="button" class="rbtn" data-rv="${esc(t.id)}">${at ? '受付済み' : '受付する'}</button></div>`;
 }
 async function toggleRecv(id) {
   const on = !recvAt(id);
@@ -466,7 +466,7 @@ function openEdit(id) {
   const mverOpen = (A.conf && A.conf.mver) || 0;
   const S = $('ovS'); $('ov').hidden = false;
   const oc = ENG.outcome(m, rankOf);
-  S.innerHTML = `<p class="oh">${esc(SHORT[m.div])}｜${esc(slotName(m))}${m.grp ? '｜' + m.grp + '組' : ''}</p><h2>${(m.teams || []).map((t) => esc(tn(t))).join(' 対 ') || '（相手未定）'}</h2>
+  S.innerHTML = `<p class="oh">${esc(SHORT[m.div])}｜${esc(slotName(m))}${gShow(m.grp) ? '｜' + m.grp + '組' : ''}</p><h2>${(m.teams || []).map((t) => esc(tn(t))).join(' 対 ') || '（相手未定）'}</h2>
     ${nextHas.length ? `<p class="warn">この試合の勝者が進んだ次の試合（${nextHas.map((x) => esc(slotName(x))).join('、')}）に、もう結果が入っています。勝者が変わる直しをしたら、次の試合の結果も確かめてください。</p>` : ''}
     ${m.none ? `<p class="warn">いまは「試合なし」（欠場：${(m.abs || []).map((t) => esc(tn(t))).join('・') || '―'}）です。</p>` : ''}
     ${(m.teams || []).length >= 2 ? `${gridHTML(m, m.res, true)}<p class="err" id="eE" hidden></p>` : '<p class="note">相手が決まっていません。</p>'}
@@ -550,9 +550,9 @@ function paneRank() {
     const tb = tablesOf(div), ov = ENG.overall(div, tb, A.ties), q = ENG.qualify(div, ov, Object.keys(tb).length);
     html += `<h2 class="bar">${SHORT[div]}</h2>`;
     const pend = Object.values(tb).flatMap((t) => t.pend).concat(ov.pend);
-    if (pend.length) html += `<div class="nx"><p><b>同点の決着（モルックアウト）を入れる</b>：上から順にチームを押して「保存」。</p>${pend.map((p) => `<div class="tie" data-key="${esc(p.key)}"><p>${p.grp === 'all' ? '組をまたぐ比較' : p.grp + '組'}：${p.ids.map((i) => esc(tn(i))).join('・')}${p.need === false ? '（組の試合がまだ残っています）' : ''}</p><div class="tord">${p.ids.map((i) => `<button type="button" data-t="${esc(i)}">${esc(tn(i))}</button>`).join('')}</div><button type="button" class="btn sub" data-tsave>保存</button> <button type="button" class="lnk" data-tclr>押し直す</button></div>`).join('')}</div>`;
-    html += Object.keys(tb).map((g) => `<h3 class="rh">${g}組${tb[g].done ? '' : '（試合中）'}</h3><table class="gt"><thead><tr><th>順位</th><th>チーム</th><th>勝ちセット</th><th>総得点</th><th>失点</th><th>試合</th></tr></thead><tbody>${tb[g].rows.map((r) => `<tr class="${q.top.includes(r.id) ? 'qtop' : ''}"><td>${r.rank}${r.pend ? '<small>決着待ち</small>' : ''}</td><td>${esc(tn(r.id))}${r.out ? '<small>欠席</small>' : ''}</td><td>${r.sw}</td><td>${r.pf}</td><td>${r.pa}</td><td>${r.played}</td></tr>`).join('')}</tbody></table>${forceBox(div, g, tb[g])}`).join('');
-    html += `<details><summary>全体の順位と本戦に進むチーム（${q.N}）</summary><ol>${ov.rows.map((r) => `<li>${esc(tn(r.id))}（${r.grp}組${r.rank}位）${q.top.includes(r.id) ? ' <b>本戦</b>' : ''}${r.xpend ? ' <small>決着待ち</small>' : ''}</li>`).join('')}</ol></details>`;
+    if (pend.length) html += `<div class="nx"><p><b>同点の決着（モルックアウト）を入れる</b>：上から順にチームを押して「保存」。</p>${pend.map((p) => `<div class="tie" data-key="${esc(p.key)}"><p>${p.grp === 'all' ? '組をまたぐ比較' : gl(p.grp)}：${p.ids.map((i) => esc(tn(i))).join('・')}${p.need === false ? '（組の試合がまだ残っています）' : ''}</p><div class="tord">${p.ids.map((i) => `<button type="button" data-t="${esc(i)}">${esc(tn(i))}</button>`).join('')}</div><button type="button" class="btn sub" data-tsave>保存</button> <button type="button" class="lnk" data-tclr>押し直す</button></div>`).join('')}</div>`;
+    html += Object.keys(tb).map((g) => `<h3 class="rh">${gl(g)}${tb[g].done ? '' : '（試合中）'}</h3><table class="gt"><thead><tr><th>順位</th><th>チーム</th><th>勝ちセット</th><th>総得点</th><th>失点</th><th>試合</th></tr></thead><tbody>${tb[g].rows.map((r) => `<tr class="${q.top.includes(r.id) ? 'qtop' : ''}"><td>${r.rank}${r.pend ? '<small>決着待ち</small>' : ''}</td><td>${esc(tn(r.id))}${r.out ? '<small>欠席</small>' : ''}</td><td>${r.sw}</td><td>${r.pf}</td><td>${r.pa}</td><td>${r.played}</td></tr>`).join('')}</tbody></table>${forceBox(div, g, tb[g])}`).join('');
+    html += `<details><summary>全体の順位と本戦に進むチーム（${q.N}）</summary><ol>${ov.rows.map((r) => `<li>${esc(tn(r.id))}（${gShow(r.grp) ? r.grp + '組' : ''}${r.rank}位）${q.top.includes(r.id) ? ' <b>本戦</b>' : ''}${r.xpend ? ' <small>決着待ち</small>' : ''}</li>`).join('')}</ol></details>`;
     html += awardInputs(div);
   });
   el.innerHTML = html || '<p class="note">組み合わせを作ると、ここに順位が出ます。</p>';
@@ -577,10 +577,10 @@ function paneRank() {
     wireOrd(box, key, (order, all) => {
       if (order.length < all.length - 1) { toast('1位から順に、全部のチームを押してください', true); return; }
       const full = order.concat(all.filter((x) => !order.includes(x)));
-      confirmBox('順位を手で変える', `${esc(SHORT[div])} ${esc(g)}組の順位を、計算ではなく次の順にします。本当に変えますか？<br>${full.map((id, k) => `${k + 1}位 ${esc(tn(id))}`).join('<br>')}${later}`, () => saveTie(key, full, '順位を手で決めた'), '変える');
+      confirmBox('順位を手で変える', `${esc(SHORT[div])} ${esc(gl(g))}の順位を、計算ではなく次の順にします。本当に変えますか？<br>${full.map((id, k) => `${k + 1}位 ${esc(tn(id))}`).join('<br>')}${later}`, () => saveTie(key, full, '順位を手で決めた'), '変える');
     });
     const un = box.querySelector('[data-funset]');
-    if (un) un.onclick = () => confirmBox('計算した順位に戻す', `${esc(SHORT[div])} ${esc(g)}組を、手で決めた順位から計算した順位に戻します。本当に戻しますか？${later}`, async () => {
+    if (un) un.onclick = () => confirmBox('計算した順位に戻す', `${esc(SHORT[div])} ${esc(gl(g))}を、手で決めた順位から計算した順位に戻します。本当に戻しますか？${later}`, async () => {
       if (await run('戻しました', () => B.tx(async (t) => { const x = (await t.get(P('dconf', 'ties'))) || {}; const y = clean(x); delete y.id; delete y[key]; t.set(P('dconf', 'ties'), y); }))) log('手で決めた順位を外した', { key });
     }, '戻す');
   });
@@ -588,7 +588,7 @@ function paneRank() {
 /* もしものときに、組の順位を運営が手で決める（計算・決着より優先）。押した順に並べ、確認の窓で「変える」を押したときだけ保存 */
 function forceBox(div, g, t) {
   const key = 'f:' + div + ':' + g, ids = t.rows.map((r) => r.id);
-  return `${t.forced ? '<p class="warn">この組は、運営が手で決めた順位です（計算した順位ではありません）。</p>' : ''}<details class="force" data-fk="${esc(key)}" ${A.fopen === key ? 'open' : ''}><summary>この組の順位を手で決める（もしものとき）</summary>
+  return `${t.forced ? '<p class="warn">この順位は、運営が手で決めた順位です（計算した順位ではありません）。</p>' : ''}<details class="force" data-fk="${esc(key)}" ${A.fopen === key ? 'open' : ''}><summary>この順位を手で決める（もしものとき）</summary>
     <p class="note">上の順位から変えたいときだけ使います。1位から順にチームを押し、「この順位にする」。</p>
     <div class="tord">${ids.map((id) => `<button type="button" data-t="${esc(id)}">${esc(tn(id))}</button>`).join('')}</div>
     <div class="row"><button type="button" class="btn sub" data-tclr>押し直す</button><button type="button" class="btn danger" data-tsave>この順位にする</button>${t.forced ? '<button type="button" class="btn sub" data-funset>計算した順位に戻す</button>' : ''}</div></details>`;
@@ -699,6 +699,7 @@ function panePrep() {
     html += `<p class="note">下書き（${fmtTime(A.draft.at)}）。2チームを順に押すと入れ替わります。よければ「公開する」。</p>`;
     DIVS2.forEach((div) => {
       const gs = A.draft.g[div] || [];
+      if (ENG.POOL[div]) { const n = (gs[0] || []).length; html += `<h3 class="rh">${SHORT[div]}：組なし・${n}チーム</h3><p class="note">予選の${ENG.POOL_ROUNDS}回の対戦（同じ相手とは当たらない）とコート（${ENG.groupCourts(div, 0, 2, c)[0]}番から${Math.floor(n / 2)}面）は、公開するときに抽選します。</p>`; return; }
       html += `<h3 class="rh">${SHORT[div]}：${gs.length}組（${gs.map((g) => g.length).join('・')}チーム）</h3>${gs.map((g, gi) => `<p><b>${ENG.GL[gi]}組</b>（コート ${ENG.groupCourts(div, gi, g.length, c).join('・')}）：${g.map((id) => `<button type="button" class="chip ${A.swap === id ? 'on' : ''}" data-sw="${esc(id)}" style="min-height:40px">${esc(draftName(id))}</button>`).join(' ')}</p>`).join('')}`;
     });
     if (!res) html += `<div class="row"><button type="button" class="btn main" id="pubDraft">この組み合わせを公開する</button></div><p class="note">公開すると、当日ページを「組み合わせ公開」にします（参加者に組・コート・時刻が見えます）。</p>`;
@@ -758,7 +759,7 @@ function publishDraft() {
   if (c.phase === 'live') { toast('大会中（結果入力が開いている間）は、組み合わせを作り直せません。先に「準備」の段階を「組み合わせ公開」に戻してください', true); return; }
   confirmBox('組み合わせを公開する', `予選の試合（エキスパート・ビギナー）を作り、当日ページを「組み合わせ公開」にします。参加者に組・コート・時刻が見えます。`, async () => {
     const rows = [], pre = [];
-    DIVS2.forEach((div) => { (g[div] || []).forEach((grp, gi) => grp.forEach((id, k) => { const e = E.find((x) => x.id === id); rows.push({ id, name: e.name, div, grp: ENG.GL[gi], no: gi * 10 + k + 1 }); })); ENG.buildPre(div, g[div] || [], c).forEach((m) => pre.push(m)); });
+    DIVS2.forEach((div) => { (g[div] || []).forEach((grp, gi) => grp.forEach((id, k) => { const e = E.find((x) => x.id === id); rows.push({ id, name: e.name, div, grp: ENG.grpName(div, gi), no: gi * 100 + k + 1 }); })); ENG.buildPre(div, g[div] || [], c).forEach((m) => pre.push(m)); });
     let srvIds = [], mver0 = 0;
     try { mver0 = ((await within(B.get(P('dconf', 'main')), 15000)) || {}).mver || 0; srvIds = (await within(B.list(ROOT + '/dm'), 20000)).map((m) => m.id); } catch (e) { toast(errText2(e), true); return; }
     const keep = new Set(pre.map((m) => m.id)), touch = [...new Set(srvIds.concat(pre.map((m) => m.id)))];

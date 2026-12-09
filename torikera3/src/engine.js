@@ -20,6 +20,9 @@ const ENG = (() => {
   const GROUP_SIZE = { ex: 6, bg: 5 };
   const COURT = { ex: { base: 1, per: 3 }, bg: { base: 31, per: 2 } };
   const GL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  /* ビギナーの予選は組なし（2026-12-09）：全チームで1つの「組」（名前は ALL）として扱い、抽選で4試合（同じ相手とは当たらない） */
+  const POOL = { bg: true }, ALL = '全', POOL_ROUNDS = 4;
+  const grpName = (div, gi) => (POOL[div] ? ALL : GL[gi]);
 
   /* ---- 組分け ---- */
   /* n チームを、大きさ size（割り切れないときは size-1 も）の組に分ける。組の大きさの差は1以内 */
@@ -31,6 +34,7 @@ const ENG = (() => {
   function shuffle(a, rnd) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   /* 抽選で組を作る。ids は参加するチーム。返り値は組ごとの id の並び（並び＝組の中の番号） */
   function drawGroups(ids, div, rnd) {
+    if (POOL[div]) return ids.length ? [shuffle(ids, rnd || Math.random)] : [];
     const sz = groupSizes(ids.length, GROUP_SIZE[div]), s = shuffle(ids, rnd || Math.random), out = [];
     let k = 0; sz.forEach((n) => { out.push(s.slice(k, k + n)); k += n; });
     return out;
@@ -54,8 +58,17 @@ const ENG = (() => {
     return Array.from({ length: per }, (_, i) => c.base + gi * c.per + i);
   }
   /* 予選の試合を作る */
-  function buildPre(div, groups, conf) {
+  function buildPre(div, groups, conf, rnd) {
     const out = [];
+    if (POOL[div]) {
+      /* 組なし：円の回し方の総当たり（同じ相手とは当たらない）から、POOL_ROUNDS 回をくじで選ぶ。コートは回ごとに始めの番号から順に */
+      const ids = groups[0] || [], all = rrRounds(ids.length), pick = shuffle(all.map((_, i) => i), rnd || Math.random).slice(0, Math.min(POOL_ROUNDS, all.length));
+      const c = Object.assign({}, COURT[div], (conf && conf.court && conf.court[div]) || {});
+      pick.forEach((ri, r) => {
+        shuffle(all[ri], rnd || Math.random).forEach(([x, y], k) => out.push({ id: div + '-p-' + (r + 1) + '-' + (k + 1), div, st: 'pre', grp: ALL, rnd: r + 1, slot: 'p' + (r + 1), court: c.base + k, teams: [ids[x], ids[y]], fmt: 'pre', ord: k }));
+      });
+      return out;
+    }
     groups.forEach((ids, gi) => {
       const g = GL[gi], courts = groupCourts(div, gi, ids.length, conf);
       rrRounds(ids.length).forEach((pr, ri) => {
@@ -164,7 +177,10 @@ const ENG = (() => {
       h2h[m.teams[0] + '|' + m.teams[1]] = [oc.wins[0], oc.wins[1]]; h2h[m.teams[1] + '|' + m.teams[0]] = [oc.wins[1], oc.wins[0]];
     });
     const done = ids.every((id) => row[id].left === 0);
-    const base = (a, b) => (a.out - b.out) || (b.sw - a.sw) || (b.pf - a.pf);
+    const pool = grp === ALL;
+    const av = (x, k) => (x.played ? x[k] / x.played : 0);
+    const base = pool ? (a, b) => (a.out - b.out) || (av(b, 'sw') - av(a, 'sw')) || (av(b, 'pf') - av(a, 'pf')) : (a, b) => (a.out - b.out) || (b.sw - a.sw) || (b.pf - a.pf);
+    const NTOP = pool ? topSize(div, 1, ids.filter((id) => !row[id].out).length) : 0;
     const list = ids.map((id) => row[id]).sort((a, b) => base(a, b) || ((noOf ? noOf(a.id) : 0) - (noOf ? noOf(b.id) : 0)));
     const pend = [];
     let i = 0;
@@ -173,7 +189,11 @@ const ENG = (() => {
       if (j - i > 1 && !list[i].out) {
         const blk = list.slice(i, j);
         let ordered = null;
-        if (blk.length === 2) {
+        if (pool && i >= NTOP) {
+          /* 組なしで本戦に関わらない同点（下位トーナメントの並びだけ）：1試合あたりの失点の少ない順 → 抽選の番号順。モルックアウトはしない */
+          ordered = blk.slice().sort((a, b) => (av(a, 'pa') - av(b, 'pa')) || ((noOf ? noOf(a.id) : 0) - (noOf ? noOf(b.id) : 0)));
+        }
+        if (!ordered && !pool && blk.length === 2) {
           const h = h2h[blk[0].id + '|' + blk[1].id];
           if (h && h[0] !== h[1]) ordered = h[0] > h[1] ? blk : [blk[1], blk[0]];
         }
@@ -433,8 +453,8 @@ const ENG = (() => {
     bg: {
       lec: { after: 'open', gap: 0, dur: 30, label: 'ルールとマナーのレクチャー' },
       p1: { after: 'lec', gap: 0, dur: 25, label: '予選 第1回' }, p2: { after: 'p1', gap: 5, dur: 25, label: '予選 第2回' }, p3: { after: 'p2', gap: 5, dur: 25, label: '予選 第3回' },
-      p4: { after: 'p3', gap: 5, dur: 25, label: '予選 第4回' }, p5: { after: 'p4', gap: 5, dur: 25, label: '予選 第5回' },
-      lunch: { after: 'p5', gap: 0, dur: 35, label: '昼休憩・本戦の組み合わせ発表' },
+      p4: { after: 'p3', gap: 5, dur: 25, label: '予選 第4回' },
+      lunch: { after: 'p4', gap: 0, dur: 30, label: '昼休憩・本戦の組み合わせ発表' },
       r1: { after: 'lunch', gap: 0, dur: 30, label: '本戦 準決勝／下位 1回戦' }, r2: { after: 'r1', gap: 5, dur: 30, label: '本戦 決勝／下位 準決勝' },
       r3: { after: 'r2', gap: 5, dur: 30, label: '下位 決勝' }
     }
@@ -463,6 +483,6 @@ const ENG = (() => {
   }
   function hm(min) { min = Math.round(min); return Math.floor(min / 60) + ':' + String(((min % 60) + 60) % 60).padStart(2, '0'); }
 
-  return { DIVN, FMT, GL, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, times, hm, roundName };
+  return { DIVN, FMT, GL, POOL, ALL, POOL_ROUNDS, grpName, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, times, hm, roundName };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

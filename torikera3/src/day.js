@@ -109,9 +109,10 @@ function render() {
   if (!T.byId[D.me]) { renderPick(); return; }
   $('pickBox').hidden = true; $('appBox').hidden = false;
   const me = T.byId[D.me];
-  $('meBar').innerHTML = `<p class="myteam"><span class="tag ${me.div}">${SHORT[me.div]}</span> <b>${esc(me.name)}</b>${me.grp ? ` <span class="g">${me.grp}組</span>` : ''}</p><p class="mylinks"><button type="button" class="lnk" id="chgTeam">チームを変える</button>${getPin(me.id) ? '<button type="button" class="lnk" id="clrPin">このスマホからPINを消す</button>' : ''}</p>`;
+  $('meBar').innerHTML = `<p class="myteam"><span class="tag ${me.div}">${SHORT[me.div]}</span> <b>${esc(me.name)}</b>${gShow(me.grp) ? ` <span class="g">${me.grp}組</span>` : ''}</p><p class="mylinks"><button type="button" class="lnk" id="chgTeam">チームを変える</button>${getPin(me.id) ? '<button type="button" class="lnk" id="clrPin">このスマホからPINを消す</button>' : ''}</p>`;
   $('chgTeam').onclick = () => { D.me = ''; lsSet(MK, null); resubMine(); render(); };
   if ($('clrPin')) $('clrPin').onclick = () => { setPin(me.id, ''); toast('このスマホからPINを消しました'); render(); };
+  const gt = document.querySelector('.dtabs [data-tab=grp]'); if (gt) gt.textContent = me.grp === ENG.ALL ? '順位' : '組';
   document.querySelectorAll('.dtabs [data-tab]').forEach((b) => { b.setAttribute('aria-selected', b.dataset.tab === D.tab ? 'true' : 'false'); b.onclick = () => { D.tab = b.dataset.tab; if (D.tab === 'all' || (D.tab === 'grp' && D.view.grp && D.view.grp !== me.grp)) loadBoard(D.view.div || me.div); render(); window.scrollTo({ top: $('meBar').offsetTop - 8 }); }; });
   document.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== D.tab; });
   if (D.tab === 'me') renderMe(); else if (D.tab === 'grp') renderGrp(); else if (D.tab === 'all') renderAll(); else renderBrk();
@@ -233,7 +234,7 @@ function finalCard(div) {
 /* ===== 組 ===== */
 const RULE_LINE = {
   ex: '順位の決め方：勝ったセットの数 → 総得点。並んだら、2チームなら直接対決、3チーム以上ならモルックアウト。各組の上位3チームと、4位のうち成績のよい2チームが本戦へ。',
-  bg: '順位の決め方：勝ったセットの数 → 総得点。並んだら、2チームなら直接対決、3チーム以上ならモルックアウト。各組の1位と、2位のうち成績のよい4チームが本戦へ。'
+  bg: '組はありません。予選は全チームで1つの順位表です。実際に行った1試合あたりの勝ったセットの数、次に1試合あたりの得点で比べます（休みの回と「試合なし」は数えません）。大会欠席を除いて9チーム以上なら上位9チーム、8チーム以下なら上位3チームが本戦へ。本戦に関わる同点はモルックアウト、下位トーナメントの並びだけに関わる同点は1試合あたりの失点が少ない順、それでも並べば抽選の番号の小さい順です。'
 };
 function grpMatchesOf(div, g) {
   const me = T.byId[D.me];
@@ -245,16 +246,16 @@ function renderGrp() {
   const groups = [...new Set(T.teams.filter((t) => t.div === div && t.grp).map((t) => t.grp))].sort();
   const g = D.view.grp && groups.includes(D.view.grp) ? D.view.grp : me.grp;
   const ms = grpMatchesOf(div, g);
-  let html = `<div class="gsel">${groups.map((x) => `<button type="button" class="gb2 ${x === g ? 'on' : ''}" data-g="${x}">${x}組</button>`).join('')}</div>`;
+  let html = groups.length > 1 ? `<div class="gsel">${groups.map((x) => `<button type="button" class="gb2 ${x === g ? 'on' : ''}" data-g="${x}">${gl(x)}</button>`).join('')}</div>` : '';
   if (!ms) { html += '<p class="note">読み込んでいます…</p>'; el.innerHTML = html; wireGrp(el, div); return; }
   const ids = T.teams.filter((t) => t.div === div && t.grp === g).map((t) => t.id), out = {};
   T.teams.forEach((t) => { if (t.out) out[t.id] = 1; });
   const tb = ENG.groupTable(div, g, ids, ms, D.ties, out, (id) => (T.byId[id] || {}).no || 0);
-  html += `<h2 class="bar">${g}組の順位</h2><p class="rl">${RULE_LINE[div]}</p>
+  html += `<h2 class="bar">${g === ENG.ALL ? '予選の順位（全チーム）' : gl(g) + 'の順位'}</h2><p class="rl">${RULE_LINE[div]}</p>
     <table class="gt"><thead><tr><th>順位</th><th>チーム</th><th>勝ちセット</th><th>総得点</th><th>失点</th><th>試合</th></tr></thead><tbody>${tb.rows.map((r) => `<tr class="${r.id === D.me ? 'me' : ''} ${qualMark(div, r.id)}"><td>${r.out ? '－' : r.rank}${r.pend ? '<small>決着待ち</small>' : ''}</td><td>${esc(tn(r.id))}${r.out ? '<small>欠席</small>' : ''}${qualText(div, r.id)}</td><td>${r.sw}</td><td>${r.pf}</td><td>${r.pa}</td><td>${r.played}</td></tr>`).join('')}</tbody></table>
     ${tb.pend.length ? `<p class="stop">同点のチームがあります。${tb.done ? '本部でモルックアウトをして決めます。' : '試合が全部終わってから、本部でモルックアウトをして決めます。'}</p>` : ''}
     ${g !== me.grp && D.board[div] ? `<p class="fresh">${fmtTime(D.board[div].at || 0)}時点（<button type="button" class="lnk" data-reload>更新</button>）</p>` : ''}
-    <h2 class="bar">${g}組の試合</h2>${grpRounds(ms)}`;
+    ${g === ENG.ALL ? '<p class="note">全部の試合は「試合」タブで見られます。</p>' : `<h2 class="bar">${gl(g)}の試合</h2>${grpRounds(ms)}`}`;
   el.innerHTML = html; wireGrp(el, div);
 }
 function qualMark(div, id) { const st = ((D.conf[div] || {}).stage) || 'pre'; if (st !== 'main' && st !== 'done') return ''; const tops = (D.conf[div] || {}).top || []; return tops.includes(id) ? 'qtop' : ''; }

@@ -11,6 +11,9 @@ const MINI_RULE = {
 const MINI_WHO = '試合に負けて大会を終えた人なら、エキスパート・ビギナーどちらも参加できます（その時刻までに終えた人から。回を追うごとに参加できる人が増えます）。時間どおりに、現地で進めます。王には小さな賞品があります。';
 const miniRule = (g) => String(g.rule || MINI_RULE[g.id] || '').trim();
 const T = { teams: [], byId: {} };
+/* 組の呼び名。ビギナーは組なし（ENG.ALL）なので「全チーム」 */
+const gl = (g) => (g === ENG.ALL ? '全チーム' : (g || '') + '組');
+const gShow = (g) => !!g && g !== ENG.ALL; // 「A組」のように出すか
 function setTeams(rows) { T.teams = rows || []; T.byId = {}; T.teams.forEach((t) => { T.byId[t.id] = t; }); }
 const tn = (id) => (id === 'staff' ? '本部' : T.byId[id] ? T.byId[id].name : id ? '（不明のチーム）' : '未定');
 /* 大会の日の0時。練習（box=test）は運営が決めた日（day）。なければ今日 */

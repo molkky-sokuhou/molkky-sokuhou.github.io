@@ -16,7 +16,7 @@ const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
 const KINDS = { team: 'チーム', solo: '個人' };
-const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 22, bg_solo: 9 };
+const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 21, bg_solo: 9 }; // ビギナーは24チーム（チーム21＋個人で3チーム）。組なし・抽選4試合で休みが出ない数（2026-12-09）
 /* 徳島県民の先行受付で受け付ける上限（各枠の半分）。枠（pools）の localCap がないときはこの数（ルールにも同じ数を書く） */
 const DEFAULT_LOCAL_CAP = { ex_team: 27, ex_solo: 9, bg_team: 11, bg_solo: 5 };
 function localCapOf(p, pool) { return p && typeof p.localCap === 'number' ? p.localCap : DEFAULT_LOCAL_CAP[pool]; }

@@ -28,9 +28,17 @@ ok(pre60.length === 150, 'エキスパート60チームの予選は150試合');
 ok(Math.max(...pre60.map((m) => m.court)) === 30 && Math.min(...pre60.map((m) => m.court)) === 1, 'エキスパートのコートは1〜30');
 const perSlot = {}; pre60.forEach((m) => { const k = m.slot + '/' + m.court; ok(!perSlot[k], '同じ回・同じコートに2試合しない'); perSlot[k] = 1; });
 ok(new Set(pre60.map((m) => m.slot)).size === 5, '予選は5回');
-const g25 = E.drawGroups(ids(25, 'B'), 'bg', seeded(2)), pre25 = E.buildPre('bg', g25, {});
-ok(pre25.length === 50 && Math.min(...pre25.map((m) => m.court)) === 31 && Math.max(...pre25.map((m) => m.court)) === 40, 'ビギナー25チーム：50試合・31〜40');
-const cnt = {}; pre25.forEach((m) => m.teams.forEach((t) => { cnt[t] = (cnt[t] || 0) + 1; })); ok(Object.values(cnt).every((x) => x === 4), 'ビギナーは全チーム4試合');
+/* ビギナー：組なし・抽選で4試合（2026-12-09）。24チーム → 48試合・1回12試合・コート31〜42・全チーム4試合・同じ相手と2回当たらない */
+for (const nB of [24, 25, 20, 9, 6]) {
+  const gB = E.drawGroups(ids(nB, 'B'), 'bg', seeded(nB)), pB = E.buildPre('bg', gB, {}, seeded(nB + 1));
+  ok(gB.length === 1 && gB[0].length === nB, 'ビギナーは組なし（1つ） ' + nB);
+  ok(new Set(pB.map((m) => m.slot)).size === Math.min(4, nB - (nB % 2 ? 0 : 1)), 'ビギナーの予選は4回 ' + nB);
+  const seen = new Set(), cntB = {};
+  pB.forEach((m) => { const k = m.teams.slice().sort().join('|'); ok(!seen.has(k), '同じ相手と2回当たらない ' + nB); seen.add(k); m.teams.forEach((t) => { cntB[t] = (cntB[t] || 0) + 1; }); ok(m.grp === E.ALL, '組の名前は「全」'); });
+  const perSlot2 = {}; pB.forEach((m) => { const k = m.slot + '/' + m.court; ok(!perSlot2[k], '同じ回・同じコートに2試合しない ' + nB); perSlot2[k] = 1; ok(m.court >= 31, 'ビギナーは31番から'); });
+  if (nB === 24) { ok(pB.length === 48 && Math.max(...pB.map((m) => m.court)) === 42 && Object.values(cntB).every((x) => x === 4), '24チーム：48試合・コート31〜42・全チーム4試合'); }
+  if (nB === 25) ok(Object.values(cntB).every((x) => x === 3 || x === 4) && Object.keys(cntB).length === 25, '25チーム：休みが出るチームは3試合');
+}
 
 /* 1セットの勝ち */
 ok(E.setWin([50, 30]) === 0 && E.setWin([12, 50]) === 1, '50点が勝ち');
@@ -74,7 +82,7 @@ t = E.groupTable('ex', 'A', ['a', 'b'], [{ fmt: 'pre', teams: ['a', 'b'], none: 
 function fullDiv(div, nTeams, seed) {
   const rnd = seeded(seed), g = E.drawGroups(ids(nTeams, div), div, rnd), pre = E.buildPre(div, g, {});
   pre.forEach((m) => { const a = Math.floor(rnd() * 51), b = Math.floor(rnd() * 50); m.res = { s: [[50, b], [a === 50 ? 49 : a, 50]] }; if (rnd() < 0.5) m.res.s[1] = [50, a === 50 ? 49 : a]; });
-  const tables = {}; g.forEach((ids_, gi) => { const L = E.GL[gi]; tables[L] = E.groupTable(div, L, ids_, pre.filter((m) => m.grp === L), {}, {}); });
+  const tables = {}; g.forEach((ids_, gi) => { const L = E.grpName(div, gi); tables[L] = E.groupTable(div, L, ids_, pre.filter((m) => m.grp === L), {}, {}); });
   return { g, pre, tables };
 }
 for (let nT = 12; nT <= 70; nT++) {
@@ -122,7 +130,7 @@ const b9 = E.buildTopBg(ids(9, 's')); ok(b9[0].teams.join() === 's1,s6,s7' && b9
 const ex = E.times('ex', {}, 0), bg = E.times('bg', {}, 0);
 const at = (L, k) => E.hm(L.find((s) => s.key === k).start) + '-' + E.hm(L.find((s) => s.key === k).end);
 ok(at(ex, 'p1') === '10:15-10:40' && at(ex, 'p5') === '12:15-12:40' && at(ex, 'r1') === '13:10-13:50' && at(ex, 'qf') === '14:40-15:15' && at(ex, 'lsf') === '14:40-15:20' && at(ex, 'sf') === '15:20-16:10' && at(ex, 'lfin') === '15:25-16:05' && at(ex, 'fin') === '16:15-17:25' && at(ex, 'award') === '17:30-17:50', 'エキスパートの時刻が要項どおり');
-ok(at(bg, 'p1') === '10:45-11:10' && at(bg, 'p5') === '12:45-13:10' && at(bg, 'r1') === '13:45-14:15' && at(bg, 'r2') === '14:20-14:50' && at(bg, 'r3') === '14:55-15:25', 'ビギナーの時刻が要項どおり');
+ok(at(bg, 'p1') === '10:45-11:10' && at(bg, 'p4') === '12:15-12:40' && at(bg, 'lunch') === '12:40-13:10' && at(bg, 'r1') === '13:10-13:40' && at(bg, 'r2') === '13:45-14:15' && at(bg, 'r3') === '14:20-14:50' && at(ex, 'lunch') === '12:40-13:10', 'ビギナーの時刻：お昼がエキスパートとそろう');
 const early = E.times('ex', { act: { 'ex.p1': { s: 615 * 60000, e: 635 * 60000 } } }, 0);
 ok(at(early, 'p2') === '10:40-11:05', '早く終わると後ろが詰まる');
 const fx = E.times('ex', { act: { 'ex.p1': { s: 615 * 60000, e: 635 * 60000 } }, fix: { 'ex.award': 1050 } }, 0); ok(at(fx, 'award') === '17:30-17:50', '固定した時刻は動かない');
@@ -131,8 +139,8 @@ const sh = E.times('ex', { gap: { 'ex.p3': 15 } }, 0); ok(at(sh, 'p3') === '11:2
 {
   const d = fullDiv('ex', 36, 7), ov = E.overall('ex', d.tables, {}), q = E.qualify('ex', ov, d.g.length), rk = {}; ov.rows.forEach((r) => { rk[r.id] = r.rank; });
   ok(q.top.length === 16 && q.top.filter((id) => rk[id] <= 2).length === 12 && q.top.filter((id) => rk[id] === 3).length === 4, 'ex 6組：各組2位まで＋3位の上位4');
-  const b = fullDiv('bg', 10, 9), ob = E.overall('bg', b.tables, {}), qb = E.qualify('bg', ob, b.g.length), rb = {}; ob.rows.forEach((r) => { rb[r.id] = r.rank; });
-  ok(qb.top.length === 9 && qb.top.filter((id) => rb[id] <= 4).length === 8, 'bg 2組10チーム：4位まで全部＋5位の上位1');
+  const b = fullDiv('bg', 10, 9), ob = E.overall('bg', b.tables, {}), qb = E.qualify('bg', ob, b.g.length);
+  ok(qb.top.length === 9 && qb.top.every((id, k) => ob.rows[k].id === id), 'bg 組なし：全体の上から9チーム');
   const b8 = fullDiv('bg', 8, 3), q8 = E.qualify('bg', E.overall('bg', b8.tables, {}), b8.g.length); ok(q8.top.length === 3, 'bg 8チーム：決勝3チームだけ');
 }
 /* 前の試合の結果が消えたら、次の試合は空に戻る */
@@ -146,4 +154,34 @@ const sh = E.times('ex', { gap: { 'ex.p3': 15 } }, 0); ok(at(sh, 'p3') === '11:2
 }
 /* 決着の順番は、同点のチームの中だけを並べ替える */
 o = E.outcome(M('t3f2', ['a', 'b', 'c'], { s: [[50, 2, 3], [50, 3, 2]], w: ['c', 'b', 'a'] })); ok(o.order[0] === 'a' && o.order[1] === 'c', '同点でないチームの順番は動かない');
+/* 組なしの同点：本戦の境目・本戦の並びに関わるものだけモルックアウト待ち。下位だけの同点は失点の少ない順 */
+{
+  const T8 = ids(12, 'z'), ms = [];
+  for (let i = 0; i < 12; i += 2) ms.push({ fmt: 'pre', teams: [T8[i], T8[i + 1]], res: { s: [[50, 10], [10, 50]] } }); // 全員 1勝1敗・60点
+  const tb = E.groupTable('bg', E.ALL, T8, ms, {}, {}, (id) => T8.indexOf(id));
+  ok(tb.pend.length === 1 && tb.pend[0].ids.length === 12, '全員並ぶと、本戦に関わるのでモルックアウト待ち');
+  const T20 = ids(20, 'y'), ms2 = [];
+  for (let i = 0; i < 10; i++) { const l = Math.max(0, i - 1); ms2.push({ fmt: 'pre', teams: [T20[2 * i], T20[2 * i + 1]], res: { s: [[50, l], [50, l]] } }); } // 勝者10チームは並ぶ、負けの下の2チームが0点で並ぶ
+  const tb2 = E.groupTable('bg', E.ALL, T20, ms2, {}, {}, (id) => T20.indexOf(id));
+  ok(tb2.pend.length === 1 && tb2.pend[0].ids.length === 10, '本戦に関わる同点だけモルックアウト待ち、下位だけの同点（19・20位）はなし ' + JSON.stringify(tb2.pend.map((x) => x.ids.length)));
+  ok(tb2.rows[18].id === 'y2' && tb2.rows[19].id === 'y4', '下位だけの同点：失点も並べば抽選の番号順');
+  /* 失点の比べ方は1試合あたり：抽選の番号・総失点の順と逆になるデータ。aは2試合で失点120（1試合60）、bは1試合で失点70。勝ちセット0・得点0で並ぶ */
+  const P = ['a', 'b', 'x1', 'x2', 'x3', ...ids(10, 'w')];
+  const ms3 = [
+    { fmt: 'pre', teams: ['a', 'x1'], res: { s: [[0, 50], [0, 10]] } }, { fmt: 'pre', teams: ['a', 'x2'], res: { s: [[0, 50], [0, 10]] } },
+    { fmt: 'pre', teams: ['x3', 'b'], res: { s: [[50, 0], [20, 0]] } }
+  ].concat(ids(10, 'w').map((w, k) => ({ fmt: 'pre', teams: [w, 'x3'], res: { s: [[50, 0], [50, 0]] } })));
+  const tb3 = E.groupTable('bg', E.ALL, P, ms3, {}, {}, (id) => ({ b: 1, a: 2 }[id] || 9));
+  const ra = tb3.rows.findIndex((r) => r.id === 'a'), rb = tb3.rows.findIndex((r) => r.id === 'b');
+  ok(ra >= 9 && rb >= 9 && ra < rb && !tb3.pend.some((x) => x.ids.includes('a')), '下位だけの同点：1試合あたりの失点が少ない順（総失点・番号の順とは逆）' + ra + ',' + rb);
+  /* 9位と10位にかかる同点は決着待ち、10位と11位だけの同点は決着待ちなし（全員1勝1敗、得点だけで並べる） */
+  const tieAt = (k) => {
+    const pf = Array.from({ length: 20 }, (_, i) => 99 - i); pf[k + 1] = pf[k]; // k番目（0から）と次が同点
+    const T20b = ids(20, 'u'), m5 = [];
+    for (let i = 0; i < 10; i++) m5.push({ fmt: 'pre', teams: [T20b[i], T20b[i + 10]], res: { s: [[50, pf[i + 10] - 50], [pf[i] - 50, 50]] } });
+    return E.groupTable('bg', E.ALL, T20b, m5, {}, {}, () => 0);
+  };
+  ok(tieAt(8).pend.length === 1 && tieAt(8).pend[0].ids.length === 2, '9位と10位にかかる同点は決着待ち');
+  ok(tieAt(9).pend.length === 0, '10位と11位だけの同点は決着待ちなし');
+}
 console.log('engine ok', n);

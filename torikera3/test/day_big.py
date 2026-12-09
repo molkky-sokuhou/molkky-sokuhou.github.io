@@ -13,13 +13,15 @@ async def main():
         await adm.goto(BASE + 'taikai/admin/?fake=1&box=test')
         await adm.evaluate("localStorage.clear(); sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'owner@example.com',verified:true,uid:'o',provider:'google.com'}))")
         await adm.reload(); await adm.wait_for_timeout(1000)
-        E = [ent(i, 'ex', 'team') for i in range(1, 61)] + [ent(i, 'bg', 'team') for i in range(101, 126)]
+        E = [ent(i, 'ex', 'team') for i in range(1, 61)] + [ent(i, 'bg', 'team') for i in range(101, 125)]
         await adm.evaluate("""async (E) => { const B = window.__t3a.B; const w = [{op:'set', path:'t3staff/list', data:{emails:[], owner:'owner@example.com'}}]; E.forEach(([k,d]) => w.push({op:'set', path:'t3/test/ent/'+k, data:d})); await B.batch(w); }""", E)
         await adm.wait_for_timeout(400); await adm.click('#setupBtn'); await adm.wait_for_timeout(600)
         await adm.click('[data-tab=prep]'); await adm.click('#draw'); await adm.wait_for_timeout(600)
         await adm.click('#pubDraft'); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(1500)
         ms = await adm.evaluate("window.__t3a.A.ms")
-        check(len(ms) == 200, '予選200試合（%d）' % len(ms))
+        check(len(ms) == 198, '予選198試合（エキスパート150・ビギナー48）（%d）' % len(ms))
+        bgp = [m for m in ms if m['div'] == 'bg']
+        check(sorted(set(m['court'] for m in bgp)) == list(range(31, 43)) and len(set(m['slot'] for m in bgp)) == 4, 'ビギナー：コート31〜42・4回')
         await adm.evaluate("async () => { const A = window.__t3a.A, B = window.__t3a.B, m = {}; A.teams.rows.forEach(r => m[r.id] = 1); await B.batch([{op:'set', path:'t3/test/dstaff/recv', data:{t:m}}]); await B.tx(async t => { const c = await t.get('t3/test/dconf/main'); delete c.id; c.phase='live'; t.set('t3/test/dconf/main', c); }); }")
         await adm.evaluate("""async () => { const A = window.__t3a.A, B = window.__t3a.B, w = []; let i = 0;
           for (const m of A.ms) { i++; const a = (i * 7) % 49, c = (i * 13) % 49; w.push({op:'update', path:'t3/test/dm/'+m.id, data:{res:{s:[{p:[50, a]},{p:[c, 50]}], by:'staff', teams:m.teams, n:'staffxxxxxxx'}, rat: Date.now()}}); }
