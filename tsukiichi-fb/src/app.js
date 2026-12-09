@@ -1886,7 +1886,7 @@ function rebuildNow() {
    締めるとき：結果が1件でもあれば、その回の順位（events.final）と、チームに入っていた人の1人1件の記録（hist）を残す。結果がない回は記録を作らない。
    記録は名簿の番号（rid）に結び付く。まとめた人（mergedInto）の記録は、まとめ先の人の記録として数える（記録そのものは書き換えない）。 */
 const SEASON_START = '2025-11-22';
-function jstDate(ms) { const d = new Date(ms + 9 * 3600000); return d.toISOString().slice(0, 10); }
+function jstDate(ms) { const d = new Date(Number(ms) + 9 * 3600000); return isNaN(d) ? '' : d.toISOString().slice(0, 10); }
 function evDate(ev) { return (ev && ev.date) || (ev && num(ev.createdAt) ? jstDate(num(ev.createdAt)) : jstDate(Date.now())); }
 const fmtDate = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); return m ? m[1] + '/' + (+m[2]) + '/' + (+m[3]) : (d || ''); };
 /* 締めの中身。ctx（サーバーから読み直した開催回・受付・名簿）を渡せばそれで、なければこの端末の表示で計算する */
@@ -2144,7 +2144,7 @@ function seedHistory() {
 const PUB = 'public/tsukiichi_' + BOX;
 const INFO = ROOT + '/conf/info';
 const SETTINGS = { '大会名': '月いちモルック', '時間': '12時〜17時', '場所': '香川県高松市国分寺 B&G海洋センター ゲートボールコート', '住所': '香川県高松市国分寺町新名2069-1', '参加費': '1人200円', 'お知らせ': '指導員6名在籍なので初心者の方も大歓迎！小学生もガンガン投げてますよ。家族で参加大歓迎。', 'インスタ': 'izumi_molkky' };
-function stamp(ms) { const d = new Date(ms + 9 * 3600000); return d.toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/'); }
+function stamp(ms) { const d = new Date(Number(ms) + 9 * 3600000); if (isNaN(d)) return ''; return d.toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/'); }
 /* 記録（hist）を大会ごとにまとめる：前回の結果と、これまでの優勝チーム。
    チームは番号（teamNo。版15から記録に入れる）で分け、ない記録はチーム名・順位・合計点で分ける（同じ名前の別チームを1行にまぜない）。
    同じ日に2回締めたときも、締めた時刻（at）で新しい方を前にする */
@@ -2388,7 +2388,7 @@ function openHaoh(no) {
 /* ===== バックアップ（自宅NASのフォルダへ）=====
    パソコンの Chrome・Edge では、保存先のフォルダ（NASの共有フォルダ）を一度選べば、ボタン1つと「回を締めたとき」に、日付つきのファイルをそこへ保存する。
    選べない端末（iPhone など）は、ファイルとして保存（「ファイル」アプリから NAS へ入れる）。中身は名簿・記録・開催回（受付つき）・大会の案内 */
-const BK = { dir: null, last: ls.get('bk_last', 0), busy: false };
+const BK = { dir: null, last: Number(ls.get('bk_last', 0)) || 0, busy: false }; // 端末に覚えた値は文字なので数にする（文字のまま足すと日付が壊れ、記録タブが途中で止まった）
 const bkIdb = () => new Promise((res, rej) => { const r = indexedDB.open('tk_backup', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function bkGet(k) { const db = await bkIdb(); return new Promise((res) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); }
 async function bkPut(k, v) { const db = await bkIdb(); return new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); }); }
