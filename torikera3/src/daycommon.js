@@ -168,6 +168,23 @@ const TT_SHORT = {
   ex: { p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', p5: '予選5', lunch: '昼休憩', r1: '1回戦（本戦・下位）', r2: '2回戦（本戦・下位）', qf: '準々決勝', lsf: '下位 準決勝', sf: '準決勝', lfin: '下位 決勝', fin: '決勝', award: '表彰式' },
   bg: { lec: 'レクチャー', p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', lunch: '昼休憩', r1: '準決勝・下位1回戦', r2: '決勝・下位準決勝', r3: '下位 決勝' }
 };
+/* 回の状態：done 終えた記録あり／run 始めた記録あり／idone・irun 記録はないが、前の回が終わっていて予定の時刻を過ぎた（押し忘れとみなす）／'' まだ。
+   前の回が進行中・まだのときは、予定の時刻を過ぎていても「まだ」（延びて待っている） */
+function slotStates(div, conf, now) {
+  const L = slotsOf(div, conf), by = {}, out = {};
+  L.forEach((x) => { by[x.key] = x; });
+  const st = (x) => {
+    if (out[x.key] != null) return out[x.key];
+    if (x.ended) return (out[x.key] = 'done');
+    if (x.started) return (out[x.key] = 'run');
+    const d = ENG.SLOT[div][x.key] || {}, pk = d.after, pr = by[pk];
+    const pOk = pr ? ['done', 'idone'].includes(st(pr)) : (ENG.SLOT[pk] ? ENG.SLOT[pk].at + ENG.SLOT[pk].dur <= now : true);
+    out[x.key] = !pOk ? '' : x.end <= now ? 'idone' : x.start <= now ? 'irun' : '';
+    return out[x.key];
+  };
+  L.forEach(st);
+  return out;
+}
 function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k === 'fin' ? 'fin' : k === 'lec' ? 'lec' : /^l/.test(k) || k === 'r3' ? 'low' : 'top'; }
 /* 縦の時間割（2列：エキスパート｜ビギナー）。時刻を動かすと、ブロックが上下に動き、長さが伸び縮みする。
    点線の枠ははじめの予定、赤い横線は今。同じ時間に2つある枠（本戦と下位）は列の中で左右に分ける */
@@ -184,19 +201,33 @@ function ganttHTML(conf, divs) {
   const PX = 1.7; // 1分あたりの高さ
   const y = (m) => ((m - lo) * PX).toFixed(1) + 'px', h = (a, b) => (Math.max(0, b - a) * PX).toFixed(1) + 'px';
   const hours = []; for (let t = lo; t <= hi; t += 60) hours.push(t);
-  const block = (s, p, cls, label, lane) => {
+  const block = (s, p, cls, label, lane, plane) => {
     const diff = p ? Math.round(s.start - p.start) : 0, dl = p ? Math.round((s.end - s.start) - (p.end - p.start)) : 0;
     const on = now >= s.start && now < s.end && !s.ended, small = (s.end - s.start) * PX < 36;
     const note = (diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : '') + (dl ? (diff ? '・' : '') + '長さ' + (dl > 0 ? '+' : '') + dl + '分' : '');
     const ln = lane === 1 ? 'l1' : lane === 2 ? 'l2' : '';
-    return (p && (diff || dl) ? `<u class="tplan ${ln}" style="top:${y(p.start)};height:${h(p.start, p.end)}"></u>` : '')
-      + `<div class="tk ${cls} ${ln} ${on ? 'kon' : ''} ${s.ended ? 'kend' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${ln && diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : note}</em>` : ''}</div>`;
+    const pl = plane === 1 ? 'l1' : plane === 2 ? 'l2' : '';
+    return (p && (diff || dl) ? `<u class="tplan ${pl}" style="top:${y(p.start)};height:${h(p.start, p.end)}"></u>` : '')
+      + `<div ${note ? `title="${note}"` : ''} class="tk ${cls} ${ln} ${on ? 'kon' : ''} ${s.ended ? 'kend' : ''} ${small ? 'sm' : ''}" style="top:${y(s.start)};height:${h(s.start, s.end)}"><b>${esc(label)}</b><span>${ENG.hm(s.start)}〜${ENG.hm(s.end)}</span>${note ? `<em>${ln && diff ? (diff < 0 ? Math.abs(diff) + '分早い' : diff + '分おそい') : note}</em>` : ''}</div>`;
   };
   /* 同じ時間に重なる枠は左右に分ける（下位・ビギナーの下位は右） */
-  const laneOf = (d, x) => { const ov = cur[d].some((o) => o !== x && o.key !== 'lunch' && x.key !== 'lunch' && o.start < x.end && x.start < o.end); return ov ? (ttKind(x.key) === 'low' ? 2 : 1) : 0; };
+  /* 重なる枠に左右のレーンを割り当てる（本戦などは左、下位は右を先に使う）。どれとも重ならない枠は幅いっぱい */
+  const lanes = (L) => {
+    const asg = {}, ov = (a, b) => a.start < b.end && b.start < a.end;
+    const order = L.slice().sort((a, b) => (ttKind(a.key) === 'low') - (ttKind(b.key) === 'low') || a.start - b.start);
+    order.forEach((x) => {
+      if (!L.some((o) => o !== x && ov(o, x))) { asg[x.key] = 0; return; }
+      const pref = ttKind(x.key) === 'low' ? [2, 1] : [1, 2];
+      asg[x.key] = pref.find((n) => !order.some((o) => o !== x && asg[o.key] === n && ov(o, x))) || pref[0];
+    });
+    return asg;
+  };
+  const LC = {}, LP = {};
+  order.forEach((d) => { const f = (A) => A.filter((x) => x.key !== 'award'); LC[d] = lanes(f(cur[d])); LP[d] = lanes(f(plan[d])); });
+  const laneOf = (d, x) => LC[d][x.key] || 0;
   const col = (d) => {
     const L = cur[d].filter((x) => x.key !== 'award');
-    let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x))).join('');
+    let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x), LP[d][x.key] || 0)).join('');
     if (d === 'bg' && award) { const last = L[L.length - 1]; if (last && award.start - last.end >= 30) html += `<div class="tk t-free" style="top:${y(last.end)};height:${h(last.end, award.start)}"><b>交流戦・観戦</b><span>${ENG.hm(last.end)}〜</span></div>`; }
     return `<div class="tcol c-${d}">${html}</div>`;
   };
