@@ -7,17 +7,10 @@
   <div id="appBox" hidden>
     <section id="statusBox" class="astatus"></section>
     <nav class="atabs2" role="tablist">
-      <button type="button" role="tab" data-tab="run" aria-selected="true">進行</button>
-      <button type="button" role="tab" data-tab="recv" aria-selected="false">受付</button>
-      <button type="button" role="tab" data-tab="res" aria-selected="false">試合・修正</button>
-      <button type="button" role="tab" data-tab="rank" aria-selected="false">順位・決着</button>
-      <button type="button" role="tab" data-tab="time" aria-selected="false">時間</button>
-      <button type="button" role="tab" data-tab="news" aria-selected="false">お知らせ・ミニゲーム</button>
-      <button type="button" role="tab" data-tab="prep" aria-selected="false">準備</button>
-      <button type="button" role="tab" data-tab="bill" aria-selected="false">請求</button>
-      <button type="button" role="tab" data-tab="data" aria-selected="false">データ表</button>
-      <button type="button" role="tab" data-tab="conf" aria-selected="false">大会の設定</button>
-      <button type="button" role="tab" data-tab="sys" aria-selected="false">システム</button>
+      <div class="tg" role="group" aria-label="大会前"><span class="tgl">大会前</span><div class="tb"><button type="button" role="tab" data-tab="conf" aria-selected="false">大会の設定</button><button type="button" role="tab" data-tab="prep" aria-selected="false">準備</button></div></div>
+      <div class="tg" role="group" aria-label="当日"><span class="tgl">当日</span><div class="tb"><button type="button" role="tab" data-tab="recv" aria-selected="false">受付</button><button type="button" role="tab" data-tab="run" aria-selected="true">進行</button><button type="button" role="tab" data-tab="res" aria-selected="false">試合・修正</button><button type="button" role="tab" data-tab="rank" aria-selected="false">順位・決着</button><button type="button" role="tab" data-tab="time" aria-selected="false">時間</button><button type="button" role="tab" data-tab="news" aria-selected="false">お知らせ・ミニゲーム</button></div></div>
+      <div class="tg" role="group" aria-label="大会後"><span class="tgl">大会後</span><div class="tb"><button type="button" role="tab" data-tab="bill" aria-selected="false">請求</button><button type="button" role="tab" data-tab="data" aria-selected="false">データ表</button></div></div>
+      <div class="tg" role="group" aria-label="仕組み"><span class="tgl">仕組み</span><div class="tb"><button type="button" role="tab" data-tab="sys" aria-selected="false">システム</button></div></div>
     </nav>
     <section id="pane"></section>
     <p class="row"><a class="btn sub" href="../">参加者の画面に戻る</a></p>

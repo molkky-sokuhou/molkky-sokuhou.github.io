@@ -284,8 +284,13 @@ body.lock{overflow:hidden}
 .nx p{margin:.2rem 0}
 .wl2{margin:.2rem 0;padding-left:1.1rem}
 .wl2 li{margin:.15rem 0}
-.atabs2{display:flex;flex-wrap:wrap;gap:4px;margin:1rem 0;border-bottom:3px solid var(--or)}
-.atabs2 button{flex:1 1 auto;min-height:44px;padding:0 .7rem;font:inherit;font-weight:700;background:var(--sheet);color:var(--ink);border:1px solid var(--line);cursor:pointer}
+/* 運営のタブは時間の順に「大会前・当日・大会後・仕組み」でまとめる */
+.atabs2{display:grid;gap:6px;margin:1rem 0;padding-bottom:6px;border-bottom:3px solid var(--or)}
+.atabs2 .tg{display:grid;grid-template-columns:2.9em 1fr;gap:4px}
+.atabs2 .tb{display:flex;flex-wrap:wrap;gap:4px}
+.atabs2 [data-tab=sys]{flex:0 0 auto}
+.atabs2 .tgl{display:flex;align-items:center;font-size:.72rem;line-height:1.2;font-weight:700;color:var(--sub)}
+.atabs2 button{flex:1 1 auto;min-height:42px;padding:0 .45rem;font:inherit;font-size:.92rem;font-weight:700;background:var(--sheet);color:var(--ink);border:1px solid var(--line);cursor:pointer}
 .atabs2 button[aria-selected=true]{background:var(--or);color:#1c1c1c}
 .rx{display:grid;grid-template-columns:1fr auto;gap:.4rem;align-items:center;border-bottom:1px solid var(--line);padding:.35rem 0}
 .rx .nm{font-weight:700}
@@ -322,7 +327,7 @@ body.lock{overflow:hidden}
 </head>
 <body>
 <a class="skip" href="#main">本文へ</a>
-<div class="top"><span class="ver">版 2026.12.09-4</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
+<div class="top"><span class="ver">版 2026.12.09-5</span><span id="net" class="net" role="status"></span><button type="button" class="tbtn" data-vercheck>最新にする</button><button type="button" class="tbtn" id="themeBtn" aria-pressed="false">暗い画面</button></div>
 <div id="prevBar" class="prev" hidden>練習用の大会です（本番の結果ではありません）</div>
 <div id="notice" class="notice" hidden role="status"><span class="nl">本部より</span><div class="nw"><p id="noticeT"></p></div></div>
 <header class="hd small"><p class="org">徳島モルックの会</p><h1>トリケラスリー<wbr><span class="step">2歩目</span></h1><p class="sub">大会ページ</p></header>
@@ -465,7 +470,7 @@ function fakeDayCanRead(path, docs) {
 }
 
 /* ===== トリケラスリー2歩目 エントリー：共通部分（保存先・ルール・版の確認・表示の切り替え） ===== */
-const VER = '2026.12.09-4';
+const VER = '2026.12.09-5';
 const FB_VER = '13.2.0';
 const FB_PROJECT = 'torikera3-afec3';
 const firebaseConfig = {
