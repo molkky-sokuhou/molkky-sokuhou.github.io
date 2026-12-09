@@ -116,10 +116,11 @@ body.lock{overflow:hidden}
 .wl2 li{margin:.15rem 0}
 /* 運営のタブは時間の順に「大会前・当日・大会後・仕組み」でまとめる */
 .atabs2{display:grid;gap:6px;margin:1rem 0;padding-bottom:6px;border-bottom:3px solid var(--or)}
-.atabs2 .tg{display:grid;grid-template-columns:2.9em 1fr;gap:4px}
+.atabs2 .tg{display:grid;grid-template-columns:2.9em 1fr;gap:4px;align-items:start}
+.atabs2 .tg+.tg{border-top:1px dashed var(--line);padding-top:6px}
 .atabs2 .tb{display:flex;flex-wrap:wrap;gap:4px}
 .atabs2 [data-tab=sys]{flex:0 0 auto}
-.atabs2 .tgl{display:flex;align-items:center;font-size:.72rem;line-height:1.2;font-weight:700;color:var(--sub)}
+.atabs2 .tgl{display:flex;align-items:center;min-height:42px;font-size:.72rem;line-height:1.2;font-weight:700;color:var(--sub)}
 .atabs2 button{flex:1 1 auto;min-height:42px;padding:0 .45rem;font:inherit;font-size:.92rem;font-weight:700;background:var(--sheet);color:var(--ink);border:1px solid var(--line);cursor:pointer}
 .atabs2 button[aria-selected=true]{background:var(--or);color:#1c1c1c}
 .rx{display:grid;grid-template-columns:1fr auto;gap:.4rem;align-items:center;border-bottom:1px solid var(--line);padding:.35rem 0}

@@ -138,7 +138,10 @@ legend{font-weight:700;margin-bottom:.3rem}
 .ctl .ck{margin:0}
 .memo{flex:1;min-width:10rem;font:inherit;font-size:16px;padding:.4rem .5rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}
 .af{max-width:30rem}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
+.need{margin:0 0 .6rem;font-size:.9rem;line-height:1.4}
+/* 括弧・かぎ括弧の前後で変に改行しないように、core.js がまとめる */
+.nb{white-space:nowrap}
 .sl{padding-left:1.2rem}
 .rulestate{font-weight:700;padding:.5rem .7rem;border:2px solid var(--line)}
 .rulestate.ok{border-color:var(--ok);color:var(--ok)}.rulestate.old{border-color:var(--bad);color:var(--bad)}

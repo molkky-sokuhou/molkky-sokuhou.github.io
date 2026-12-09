@@ -21,7 +21,7 @@ PRE = ('<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link 
        f'<link rel="modulepreload" href="{FB}firebase-app.js"><link rel="modulepreload" href="{FB}firebase-firestore.js">')
 
 def page(title, body, js, extra='', css=''):
-    core = r('dayrules.js') + '\n' + r('core.js').replace('@@VER@@', VER)
+    core = r('dayrules.js') + '\n' + r('jpbreak.js') + '\n' + r('core.js').replace('@@VER@@', VER)
     return f'''<!DOCTYPE html>
 <html lang="ja">
 <head>

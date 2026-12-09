@@ -186,8 +186,12 @@ const ENG = (() => {
       }
       i = j;
     }
+    /* 運営が手で決めた順位（もしものとき）。同じチームがそろっているときだけ、計算と決着より優先する */
+    const fo = ties && ties['f:' + div + ':' + grp];
+    const forced = Array.isArray(fo) && fo.length === list.length && list.every((x) => fo.includes(x.id));
+    if (forced) { list.sort((a, b) => fo.indexOf(a.id) - fo.indexOf(b.id)); pend.length = 0; list.forEach((x) => { x.pend = false; }); }
     list.forEach((x, k) => { x.rank = k + 1; });
-    return { rows: list, done, pend };
+    return { rows: list, done, pend, forced };
   }
 
   /* ---- 組をまたぐ全体の順位 ----

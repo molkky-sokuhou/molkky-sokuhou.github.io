@@ -41,6 +41,47 @@ const FAKE = qs.get('fake') === '1' || !!window.__FAKE;
    運営のログインもエミュレーターの偽アカウントでできるので、本物の運営名簿をゆるめずに通しの試験ができる（emu/README.md） */
 const EMU = qs.get('emu') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ROOT = 't3/' + BOX;
+/* 日本語の改行：文節の切れ目（BudouX、jpbreak.js）にだけ <wbr> を入れ、短い（…）「…」はまとめて、長いものは括弧と隣の1文字をつなげる。
+   これで「ミニゲー｜ム」のような単語の途中や、括弧の直後で行が切れない。画面を描き直すたびに、新しく入った文字だけを見る（入力欄・コードは触らない） */
+(() => {
+  const M = BUDOUX_JA, G = (k, x) => (M[k] && M[k][x]) || 0;
+  let tot = 0; Object.values(M).forEach((g) => Object.values(g).forEach((v) => { tot += v; }));
+  const cut = (s) => { /* 文節の切れ目の位置 */
+    const c = [...s], out = [];
+    for (let i = 1; i < c.length; i++) {
+      let sc = -tot;
+      if (i > 2) sc += 2 * (G('UW1', c[i - 3]) + G('TW1', c[i - 3] + c[i - 2] + c[i - 1]));
+      if (i > 1) sc += 2 * (G('UW2', c[i - 2]) + G('BW1', c[i - 2] + c[i - 1]) + G('TW2', c[i - 2] + c[i - 1] + c[i]));
+      sc += 2 * (G('UW3', c[i - 1]) + G('UW4', c[i]) + G('BW2', c[i - 1] + c[i]));
+      if (i + 1 < c.length) sc += 2 * (G('UW5', c[i + 1]) + G('BW3', c[i] + c[i + 1]) + G('TW3', c[i - 1] + c[i] + c[i + 1]));
+      if (i + 2 < c.length) sc += 2 * (G('UW6', c[i + 2]) + G('TW4', c[i] + c[i + 1] + c[i + 2]));
+      if (sc > 0) out.push(i);
+    }
+    return { c, out };
+  };
+  const RE = /（[^（）\n]{1,13}）|「[^「」\n]{1,14}」|[（「『][^\s（「『）」』]|[^\s（「『）」』][）」』]/g, JA = /[぀-ヿ一-鿿]/;
+  const SKIP = 'script,style,textarea,input,select,option,code,pre,svg,.jb,.nb';
+  const addText = (f, s) => {
+    if (!JA.test(s)) { f.appendChild(document.createTextNode(s)); return; }
+    const { c, out } = cut(s); let a = 0;
+    out.forEach((k) => { f.appendChild(document.createTextNode(c.slice(a, k).join(''))); f.appendChild(document.createElement('wbr')); a = k; });
+    f.appendChild(document.createTextNode(c.slice(a).join('')));
+  };
+  const fix = (root) => {
+    if (!root || root.nodeType !== 1 || root.closest(SKIP)) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.length > 3 && JA.test(n.nodeValue) && !n.parentNode.closest(SKIP) ? 1 : 3) });
+    const L = []; while (w.nextNode()) L.push(w.currentNode);
+    L.forEach((n) => {
+      const s = n.nodeValue, box = document.createElement('span'); box.className = 'jb'; /* 1つの span にまとめる（flex の中でも1つの並びのまま） */
+      RE.lastIndex = 0; let m, at = 0;
+      while ((m = RE.exec(s))) { if (m.index > at) addText(box, s.slice(at, m.index)); const b = document.createElement('span'); b.className = 'nb'; b.textContent = m[0]; box.appendChild(b); at = m.index + m[0].length; }
+      if (at < s.length) addText(box, s.slice(at));
+      if (box.childNodes.length > 1) n.parentNode.replaceChild(box, n);
+    });
+  };
+  const go = () => { fix(document.body); new MutationObserver((rs) => rs.forEach((r) => r.addedNodes.forEach((x) => { if (x.nodeType === 1) fix(x); else if (x.nodeType === 3 && x.parentNode) fix(x.parentNode); }))).observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+})();
 /* 運営画面の切り替え・行き来のリンクは、練習用（box=test）などの指定をそのまま引き継ぐ（本番を開いているときは本番のまま） */
 (() => { const q = new URLSearchParams(); ['box', 'emu', 'fake'].forEach((k) => { if (qs.get(k)) q.set(k, qs.get(k)); }); const s = q.toString(); if (s) document.querySelectorAll('a[data-keepq]').forEach((a) => { a.href = a.getAttribute('href') + '?' + s; }); })();
 const WD = ['日', '月', '火', '水', '木', '金', '土'];

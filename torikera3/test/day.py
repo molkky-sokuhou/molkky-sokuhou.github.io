@@ -285,6 +285,24 @@ async def main():
         await adm.click('[data-undo]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
         back = await adm.evaluate("(id) => window.__t3a.A.ms.find(x => x.id === id).res.s[0][1]", m['id'])
         check(back == 1, '記録から元に戻せる（%s）' % back)
+        # もしものとき：組の順位を手で決める（確認の窓のあと）→ 計算に戻す
+        await adm.click('[data-tab=rank]'); await adm.wait_for_timeout(300)
+        box = await adm.query_selector('details.force'); await box.evaluate('b => b.querySelector("summary").click()'); await adm.wait_for_timeout(200)
+        key = await box.get_attribute('data-fk')
+        ids = await adm.eval_on_selector_all('details.force[data-fk="%s"] .tord [data-t]' % key, 'L => L.map(x => x.dataset.t)')
+        for t in reversed(ids):
+            await adm.click('details.force[data-fk="%s"] [data-t="%s"]' % (key, t)); await adm.wait_for_timeout(150)
+        check(await adm.evaluate("(k) => !!document.querySelector('details.force[data-fk=\"' + k + '\"]').open", key), '押している間、手で決める欄は開いたまま')
+        await adm.click('details.force[data-fk="%s"] [data-tsave]' % key); await adm.wait_for_timeout(300)
+        check(await adm.is_visible('#cOk'), '順位を手で変える前に「本当に変えますか」が出る')
+        await click_ok(adm); await adm.wait_for_timeout(600)
+        div, g = key.split(':')[1:]
+        first = await adm.evaluate("([d, g]) => window.__t3a.A.ties['f:' + d + ':' + g]", [div, g])
+        check(first == list(reversed(ids)), '手で決めた順位が保存される')
+        txt = await adm.inner_text('#pane'); check('運営が手で決めた順位' in txt, '手で決めた組だと分かる表示')
+        await adm.evaluate("(k) => { const d = document.querySelector('details.force[data-fk=\"' + k + '\"]'); if (!d.open) d.querySelector('summary').click(); }", key); await adm.wait_for_timeout(200)
+        await adm.click('details.force[data-fk="%s"] [data-funset]' % key); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(600)
+        check(await adm.evaluate("([d, g]) => !(('f:' + d + ':' + g) in window.__t3a.A.ties)", [div, g]), '計算した順位に戻せる')
         # 横にはみ出さない・暗い画面
         for pg, name in [(pl, 'p'), (adm, 'a')]:
             w = await pg.evaluate("document.documentElement.scrollWidth")

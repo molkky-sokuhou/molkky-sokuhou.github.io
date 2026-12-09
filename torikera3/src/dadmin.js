@@ -534,7 +534,7 @@ function paneRank() {
     html += `<h2 class="bar">${SHORT[div]}</h2>`;
     const pend = Object.values(tb).flatMap((t) => t.pend).concat(ov.pend);
     if (pend.length) html += `<div class="nx"><p><b>同点の決着（モルックアウト）を入れる</b>：上から順にチームを押して「保存」。</p>${pend.map((p) => `<div class="tie" data-key="${esc(p.key)}"><p>${p.grp === 'all' ? '組をまたぐ比較' : p.grp + '組'}：${p.ids.map((i) => esc(tn(i))).join('・')}${p.need === false ? '（組の試合がまだ残っています）' : ''}</p><div class="tord">${p.ids.map((i) => `<button type="button" data-t="${esc(i)}">${esc(tn(i))}</button>`).join('')}</div><button type="button" class="btn sub" data-tsave>保存</button> <button type="button" class="lnk" data-tclr>押し直す</button></div>`).join('')}</div>`;
-    html += Object.keys(tb).map((g) => `<h3 class="rh">${g}組${tb[g].done ? '' : '（試合中）'}</h3><table class="gt"><thead><tr><th>順位</th><th>チーム</th><th>勝ちセット</th><th>総得点</th><th>失点</th><th>試合</th></tr></thead><tbody>${tb[g].rows.map((r) => `<tr class="${q.top.includes(r.id) ? 'qtop' : ''}"><td>${r.rank}${r.pend ? '<small>決着待ち</small>' : ''}</td><td>${esc(tn(r.id))}${r.out ? '<small>欠席</small>' : ''}</td><td>${r.sw}</td><td>${r.pf}</td><td>${r.pa}</td><td>${r.played}</td></tr>`).join('')}</tbody></table>`).join('');
+    html += Object.keys(tb).map((g) => `<h3 class="rh">${g}組${tb[g].done ? '' : '（試合中）'}</h3><table class="gt"><thead><tr><th>順位</th><th>チーム</th><th>勝ちセット</th><th>総得点</th><th>失点</th><th>試合</th></tr></thead><tbody>${tb[g].rows.map((r) => `<tr class="${q.top.includes(r.id) ? 'qtop' : ''}"><td>${r.rank}${r.pend ? '<small>決着待ち</small>' : ''}</td><td>${esc(tn(r.id))}${r.out ? '<small>欠席</small>' : ''}</td><td>${r.sw}</td><td>${r.pf}</td><td>${r.pa}</td><td>${r.played}</td></tr>`).join('')}</tbody></table>${forceBox(div, g, tb[g])}`).join('');
     html += `<details><summary>全体の順位と本戦に進むチーム（${q.N}）</summary><ol>${ov.rows.map((r) => `<li>${esc(tn(r.id))}（${r.grp}組${r.rank}位）${q.top.includes(r.id) ? ' <b>本戦</b>' : ''}${r.xpend ? ' <small>決着待ち</small>' : ''}</li>`).join('')}</ol></details>`;
     html += awardInputs(div);
   });
@@ -553,6 +553,28 @@ function paneRank() {
   const saveTie = async (key, val, label) => { if (await run('保存しました', () => B.tx(async (t) => { const x = (await t.get(P('dconf', 'ties'))) || {}; const y = clean(x); delete y.id; y[key] = val; t.set(P('dconf', 'ties'), y); }))) { delete A.tsel[key]; log(label, { key, order: val }); } };
   el.querySelectorAll('.tie').forEach((box) => wireOrd(box, box.dataset.key, (order, all) => { if (order.length < all.length - 1) { toast('上から順に、全部のチームを押してください', true); return; } saveTie(box.dataset.key, order.concat(all.filter((x) => !order.includes(x))), '決着'); }));
   el.querySelectorAll('[data-jk]').forEach((box) => wireOrd(box, box.dataset.jk, (order) => { if (!order.length) return; saveTie(box.dataset.jk, order, 'じゃんけん'); }));
+  el.querySelectorAll('details.force').forEach((box) => {
+    const key = box.dataset.fk, [, div, g] = key.split(':');
+    box.addEventListener('toggle', () => { if (box.open) A.fopen = key; else if (A.fopen === key) A.fopen = null; });
+    const later = ((A.conf || {})[div] || {}).stage && (A.conf[div].stage !== 'pre') ? '<br><b>予選はもう確定しています。</b>本戦の組み合わせは自動では作り直されません。' : '';
+    wireOrd(box, key, (order, all) => {
+      if (order.length < all.length - 1) { toast('1位から順に、全部のチームを押してください', true); return; }
+      const full = order.concat(all.filter((x) => !order.includes(x)));
+      confirmBox('順位を手で変える', `${esc(SHORT[div])} ${esc(g)}組の順位を、計算ではなく次の順にします。本当に変えますか？<br>${full.map((id, k) => `${k + 1}位 ${esc(tn(id))}`).join('<br>')}${later}`, () => saveTie(key, full, '順位を手で決めた'), '変える');
+    });
+    const un = box.querySelector('[data-funset]');
+    if (un) un.onclick = () => confirmBox('計算した順位に戻す', `${esc(SHORT[div])} ${esc(g)}組を、手で決めた順位から計算した順位に戻します。本当に戻しますか？${later}`, async () => {
+      if (await run('戻しました', () => B.tx(async (t) => { const x = (await t.get(P('dconf', 'ties'))) || {}; const y = clean(x); delete y.id; delete y[key]; t.set(P('dconf', 'ties'), y); }))) log('手で決めた順位を外した', { key });
+    }, '戻す');
+  });
+}
+/* もしものときに、組の順位を運営が手で決める（計算・決着より優先）。押した順に並べ、確認の窓で「変える」を押したときだけ保存 */
+function forceBox(div, g, t) {
+  const key = 'f:' + div + ':' + g, ids = t.rows.map((r) => r.id);
+  return `${t.forced ? '<p class="warn">この組は、運営が手で決めた順位です（計算した順位ではありません）。</p>' : ''}<details class="force" data-fk="${esc(key)}" ${A.fopen === key ? 'open' : ''}><summary>この組の順位を手で決める（もしものとき）</summary>
+    <p class="note">上の順位から変えたいときだけ使います。1位から順にチームを押し、「この順位にする」。</p>
+    <div class="tord">${ids.map((id) => `<button type="button" data-t="${esc(id)}">${esc(tn(id))}</button>`).join('')}</div>
+    <div class="row"><button type="button" class="btn sub" data-tclr>押し直す</button><button type="button" class="btn danger" data-tsave>この順位にする</button>${t.forced ? '<button type="button" class="btn sub" data-funset>計算した順位に戻す</button>' : ''}</div></details>`;
 }
 /* 3位・4位（エキスパート：準決勝で負けた2チームのじゃんけん）、ビギナー4位（準決勝で負けた6チームのじゃんけん） */
 function sfLosers(div) {
@@ -825,10 +847,11 @@ function saveXlsx() {
 function paneConf() {
   const el = $('pane'), c = A.conf; if (!c) { el.innerHTML = ''; return; }
   const need = Math.max(0, ...A.ms.map((m) => m.court || 0));
-  el.innerHTML = `<h2 class="bar">紙のスコアシート</h2><label class="ck"><input type="checkbox" id="sh" ${c.sheet !== false ? 'checked' : ''}> 使う（結果の送信のあとに「スコアシートを本部に出してください」を出す）</label>
-    <h2 class="bar">コート</h2><p>必要な数（組み合わせから）：<b>${need}</b>面　設営する数：<input class="memo" id="cs" inputmode="numeric" value="${c.courtsSet || 42}" style="max-width:6rem">面</p>${need > (c.courtsSet || 42) ? '<p class="warn">コートが足りません。</p>' : ''}
-    <p class="note">予選のコート：エキスパートは1番から1組3面、ビギナーは31番から1組2面（組み合わせを作る前なら変えられます）。</p>
-    <div class="row2"><label class="fl">エキスパートの始めの番号<input id="cbE" inputmode="numeric" value="${((c.court || {}).ex || {}).base || 1}"></label><label class="fl">ビギナーの始めの番号<input id="cbB" inputmode="numeric" value="${((c.court || {}).bg || {}).base || 31}"></label></div>
+  el.innerHTML = `<h2 class="bar">紙のスコアシート</h2><label class="ck"><input type="checkbox" id="sh" ${c.sheet !== false ? 'checked' : ''}> 使う（結果を送ったあと、紙の提出の案内を出す）</label>
+    <h2 class="bar">コート</h2><div class="row2"><label class="fl">設営する面数<input id="cs" inputmode="numeric" value="${c.courtsSet || 42}"></label><p class="need">組み合わせに<br>必要な数：<b>${need}</b>面</p></div>${need > (c.courtsSet || 42) ? '<p class="warn">コートが足りません。</p>' : ''}
+    <p class="note">予選は1組に、エキスパート3面・ビギナー2面を使います。始めの番号は、組み合わせを作る前なら変えられます。</p>
+    <h3 class="rh">予選コートの始めの番号</h3>
+    <div class="row2"><label class="fl">エキスパート<input id="cbE" inputmode="numeric" value="${((c.court || {}).ex || {}).base || 1}"></label><label class="fl">ビギナー<input id="cbB" inputmode="numeric" value="${((c.court || {}).bg || {}).base || 31}"></label></div>
     <div class="row"><button type="button" class="btn main" id="cSave">保存する</button></div>`;
   $('cSave').onclick = () => updConf((n) => { n.sheet = $('sh').checked; n.courtsSet = Number($('cs').value) || 42; n.court = { ex: { base: Number($('cbE').value) || 1, per: 3 }, bg: { base: Number($('cbB').value) || 31, per: 2 } }; }, '保存しました');
 }
