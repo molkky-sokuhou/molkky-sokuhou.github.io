@@ -41,6 +41,8 @@ const FAKE = qs.get('fake') === '1' || !!window.__FAKE;
    運営のログインもエミュレーターの偽アカウントでできるので、本物の運営名簿をゆるめずに通しの試験ができる（emu/README.md） */
 const EMU = qs.get('emu') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ROOT = 't3/' + BOX;
+/* 運営画面の切り替え・行き来のリンクは、練習用（box=test）などの指定をそのまま引き継ぐ（本番を開いているときは本番のまま） */
+(() => { const q = new URLSearchParams(); ['box', 'emu', 'fake'].forEach((k) => { if (qs.get(k)) q.set(k, qs.get(k)); }); const s = q.toString(); if (s) document.querySelectorAll('a[data-keepq]').forEach((a) => { a.href = a.getAttribute('href') + '?' + s; }); })();
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 /* 日本時間で表示する（端末の時刻の設定に左右されない） */
 function jst(ms) { const d = new Date(ms + 9 * 3600e3); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WD[d.getUTCDay()], h: d.getUTCHours(), mi: d.getUTCMinutes() }; }

@@ -6,6 +6,11 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.75 "BIZ UDPGothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
 :focus-visible{outline:3px solid var(--or);outline-offset:2px}
 a{color:inherit}
+/* 運営画面の切り替え（エントリー｜大会当日）。いまの画面に色 */
+.sw{max-width:44rem;margin:-.5rem auto .25rem;padding:0 16px}
+.sw .pill{display:flex;max-width:20rem;border:2px solid var(--or);border-radius:999px;overflow:hidden}
+.sw a{flex:1;text-align:center;padding:.3rem .5rem;font-weight:700;text-decoration:none;min-height:40px;display:flex;align-items:center;justify-content:center}
+.sw a[aria-current=page]{background:var(--or);color:#1c1c1c}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--sheet);padding:4px 8px;z-index:9}
 .top{display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:8px 12px;max-width:44rem;margin:0 auto;flex-wrap:wrap}
 .top .ver{font-size:.8rem;color:var(--sub);margin-right:auto}
