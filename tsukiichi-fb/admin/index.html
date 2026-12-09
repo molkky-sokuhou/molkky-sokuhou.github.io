@@ -341,8 +341,8 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 .bnav-in { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
 .nb { position: relative; border: 0; background: none; padding: 8px 2px 9px; min-height: 60px; display: grid; justify-items: center; align-content: center; gap: 3px; font-weight: 900; font-size: .8rem; color: var(--muted); }
 .nb svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.nb[aria-current="page"] { color: var(--red); }
-.nb[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 4px; border-radius: 0 0 4px 4px; background: var(--red); }
+.nb[aria-current="page"], .nb.on { color: var(--red); }
+.nb[aria-current="page"]::before, .nb.on::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 4px; border-radius: 0 0 4px 4px; background: var(--red); }
 .nb .badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--red); color: #fff; font-size: .66rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .nb .badge.ok { background: var(--good); }
 
@@ -643,7 +643,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.08-34　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.09-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -896,7 +896,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.08-34　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.09-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1040,7 +1040,7 @@ if (typeof module !== 'undefined') module.exports = { fakeServerCommit, fakeAppl
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.08-34';
+const VER = '2026.12.09-1';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -4122,18 +4122,21 @@ async function clUndo() {
 /* ===== タブ ===== */
 function showPhase(ph) {
   S.phase = ph; ls.set('phase', ph);
+  /* 下のメニューの赤い印は、中身を描く前に動かす（中身の描画で止まっても、押したタブに印が移る。iPhone で印が前のタブに残った件） */
+  document.querySelectorAll('.nb').forEach((b) => { const on = b.dataset.ph === ph; b.setAttribute('aria-current', on ? 'page' : 'false'); b.classList.toggle('on', on); });
+  const n = $('bnav'); if (n && !n.hidden) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; }
   $('ph-entry').hidden = ph !== 'entry';
   $('ph-set').hidden = ph !== 'set';
   $('ph-team').hidden = ph !== 'team';
   $('ph-game').hidden = ph !== 'game';
   $('ph-other').hidden = ph !== 'rec';
   $('ph-sys').hidden = ph !== 'sys';
-  if (ph === 'sys') renderSys();
   $('otherH').textContent = '記録';
-  if (ph === 'rec') renderRec();
-  if (ph === 'team') renderTeam();
-  if (ph === 'game') renderGame();
-  document.querySelectorAll('.nb').forEach((b) => b.setAttribute('aria-current', b.dataset.ph === ph ? 'page' : 'false'));
+  const draw = (f) => { try { f(); } catch (e) { console.error(e); toast('画面の一部を出せませんでした（' + ((e && e.message) || e) + '）。この画面をスクショで送ってください', true); } };
+  if (ph === 'sys') draw(renderSys);
+  if (ph === 'rec') draw(renderRec);
+  if (ph === 'team') draw(renderTeam);
+  if (ph === 'game') draw(renderGame);
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('.nb').forEach((b) => { b.onclick = () => showPhase(b.dataset.ph); });

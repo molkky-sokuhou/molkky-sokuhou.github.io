@@ -2640,18 +2640,21 @@ async function clUndo() {
 /* ===== タブ ===== */
 function showPhase(ph) {
   S.phase = ph; ls.set('phase', ph);
+  /* 下のメニューの赤い印は、中身を描く前に動かす（中身の描画で止まっても、押したタブに印が移る。iPhone で印が前のタブに残った件） */
+  document.querySelectorAll('.nb').forEach((b) => { const on = b.dataset.ph === ph; b.setAttribute('aria-current', on ? 'page' : 'false'); b.classList.toggle('on', on); });
+  const n = $('bnav'); if (n && !n.hidden) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; }
   $('ph-entry').hidden = ph !== 'entry';
   $('ph-set').hidden = ph !== 'set';
   $('ph-team').hidden = ph !== 'team';
   $('ph-game').hidden = ph !== 'game';
   $('ph-other').hidden = ph !== 'rec';
   $('ph-sys').hidden = ph !== 'sys';
-  if (ph === 'sys') renderSys();
   $('otherH').textContent = '記録';
-  if (ph === 'rec') renderRec();
-  if (ph === 'team') renderTeam();
-  if (ph === 'game') renderGame();
-  document.querySelectorAll('.nb').forEach((b) => b.setAttribute('aria-current', b.dataset.ph === ph ? 'page' : 'false'));
+  const draw = (f) => { try { f(); } catch (e) { console.error(e); toast('画面の一部を出せませんでした（' + ((e && e.message) || e) + '）。この画面をスクショで送ってください', true); } };
+  if (ph === 'sys') draw(renderSys);
+  if (ph === 'rec') draw(renderRec);
+  if (ph === 'team') draw(renderTeam);
+  if (ph === 'game') draw(renderGame);
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('.nb').forEach((b) => { b.onclick = () => showPhase(b.dataset.ph); });
