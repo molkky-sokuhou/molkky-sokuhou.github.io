@@ -195,7 +195,10 @@ async def main():
         # 1. 古い「みなし」の記録があっても使わず、回を終えると本当の記録になる（確認がくり返されない）
         await adm.evaluate("window.__t3a.updConf(n => { n.day = Date.now() - 660 * 60000; n.sch = { act: { 'bg.p1': { s: n.day + 600 * 60000, e: n.day + 610 * 60000, inf: 1 } } }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         check(abs(await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p1').start") - 645) < 0.01, 'つながった回の古い「みなし」は使わず、エキスパートの時刻のまま')
+        await adm.evaluate("window.__t3a.knobSet('ex', 'sf', 5)"); await adm.wait_for_timeout(700)
+        check(len(await adm.evaluate("window.__t3a.A.tundo")) >= 1, '時刻の操作は「元に戻す」の履歴に積まれる')
         await adm.evaluate("window.__t3a.endSlot('bg', 'p1')"); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(1000)
+        check(len(await adm.evaluate("window.__t3a.A.tundo")) == 0, '「回を終える」のあとは、それより前の時刻の操作を元に戻せない（レビュー076）')
         a1 = await adm.evaluate("JSON.stringify(window.__t3a.A.conf.sch.act['bg.p1'])"); a1 = json.loads(a1); dms = await adm.evaluate("window.__t3a.A.conf.day")
         check(a1.get('e') and not a1.get('inf') and a1['s'] == dms + 645 * 60000 and await adm.evaluate("document.getElementById('ov').hidden"), 'ビギナーの予選を「回を終える」：記録が残り、確認がくり返されない %s' % a1)
         # 2. ビギナーが始めた回は、エキスパートが先に終えても見込みが変わらない
@@ -210,6 +213,12 @@ async def main():
         await adm.evaluate("window.__t3a.startNow('bg', 'p3')"); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
         p3 = await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p3').dur")
         check(p3 == 25, 'エキスパートが先に早く終えてからビギナーが始めても、25分で見込む（%s）' % p3)
+        # 2c. 運営2人：「今から始める」の確認を開いたあとに、ほかの運営が同じ回を記録したら、上書きしない（レビュー076）
+        await adm.evaluate("window.__t3a.startNow('bg', 'p4')"); await adm.wait_for_timeout(300)
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch.act['bg.p4'] = { s: n.day + 700 * 60000, e: n.day + 720 * 60000 }; }, 'test')"); await adm.wait_for_timeout(500)
+        await click_ok(adm); await adm.wait_for_timeout(800)
+        p4 = await adm.evaluate("(async () => { const m = await window.__t3a.B.get('t3/test/dconf/main'); return m.sch.act['bg.p4'].e - m.day; })()")
+        check(p4 == 720 * 60000, '確認のあとにほかの運営が記録した回は、「今から始める」で上書きしない')
         # 3. 運営2人：古い画面から「終えた」を押しても、先に記録された終わりの時刻を上書きしない
         await adm.click('[data-tab=time]'); await adm.wait_for_timeout(300)
         if not await adm.evaluate("document.querySelector('details.kdet[data-div=\"bg\"]').open"): await adm.click('details.kdet[data-div="bg"] > summary'); await adm.wait_for_timeout(200)
