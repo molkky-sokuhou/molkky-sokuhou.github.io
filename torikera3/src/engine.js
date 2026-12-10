@@ -494,7 +494,7 @@ const ENG = (() => {
         const dur = act.s ? ((sch.dur || {})[full] != null ? sch.dur[full] : plan) : mr.e - mr.s;
         const start = act.s ? toMin(act.s) : pm ? Math.max(mr.s, p.end + gap) : mr.s;
         const end = act.e ? toMin(act.e) : act.s ? start + dur : Math.max(mr.e, start + dur);
-        out[k] = { key: k, full, g: d.g || '', label: d.label, start, end, dur: Math.round(end - start), started: !!act.s, ended: !!act.e, fixed: false, link: 'ex.' + mr.of };
+        out[k] = { key: k, full, g: d.g || '', label: d.label, start, end, dur: Math.round(end - start), plan, started: !!act.s, ended: !!act.e, fixed: false, link: 'ex.' + mr.of };
         return out[k];
       }
       const dur = (sch.dur || {})[full] != null ? sch.dur[full] : d.dur;

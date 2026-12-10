@@ -255,9 +255,9 @@ function startNow(div, key) {
   const prev = slotsOf(div, A.conf).filter((s) => s.end <= sl.start && !s.ended && s.started);
   confirmBox(sl.label + 'を今から始める', `開始を今（${fmtTime(serverNow())}）にして、あとの回もそろえて動かします（固定した時刻はそのまま）。参加者の画面に新しい時刻が出ます。${prev.length ? '<br><b>前の回がまだ「終える」になっていません。前の回も今の時刻で終えたことにします。</b>' : ''}`, () => updConf((n) => {
     n.sch = n.sch || {}; n.sch.act = n.sch.act || {}; const now = serverNow();
-    prev.forEach((p) => { const k = p.full; n.sch.act[k] = Object.assign({ s: msOf(A.conf, p.start) }, n.sch.act[k] || {}, { e: now }); });
+    prev.forEach((p) => { const k = p.full, o = n.sch.act[k] || {}; if (o.e && !o.inf) return; n.sch.act[k] = { s: o.s && !(o.inf && p.link) ? o.s : msOf(A.conf, p.start), e: now }; }); /* 本当の終わりがあればそのまま。書くときは「みなし」の印を残さない */
     n.sch.act[div + '.' + key] = { s: now };
-    if (ENG.linkOf(div, key)) { n.sch.dur = n.sch.dur || {}; n.sch.dur[div + '.' + key] = sl.dur; } /* つながった回は、始めたときの長さで見込む */
+    if (ENG.linkOf(div, key)) { n.sch.dur = n.sch.dur || {}; n.sch.dur[div + '.' + key] = Math.round(sl.plan != null ? sl.plan : sl.dur); } /* つながった回は、エキスパートの予定の長さで見込む（エキスパートが早く終えていても、その実際の長さは使わない） */
     n.timeAt = Date.now();
   }, '始めました'));
 }

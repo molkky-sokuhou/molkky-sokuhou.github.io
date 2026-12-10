@@ -205,6 +205,11 @@ async def main():
         await adm.evaluate("window.__t3a.updConf(n => { n.sch.act['ex.p3'] = { s: Date.now() - 20 * 60000, e: Date.now() - 60000 }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(600)
         e1 = await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p2').end")
         check(abs(e1 - e0) < 0.01, '始めたビギナーの回は、エキスパートが先に終えても終わりの見込みが変わらない（%.1f／%.1f）' % (e0, e1))
+        # 2b. エキスパートが先に早く終えたあとにビギナーが始めても、予定の長さ（25分）で見込む（レビュー074）
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch.act['ex.p4'] = { s: Date.now() - 16 * 60000, e: Date.now() - 60000 }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(500)
+        await adm.evaluate("window.__t3a.startNow('bg', 'p3')"); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
+        p3 = await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p3').dur")
+        check(p3 == 25, 'エキスパートが先に早く終えてからビギナーが始めても、25分で見込む（%s）' % p3)
         # 3. 運営2人：古い画面から「終えた」を押しても、先に記録された終わりの時刻を上書きしない
         await adm.click('[data-tab=time]'); await adm.wait_for_timeout(300)
         if not await adm.evaluate("document.querySelector('details.kdet[data-div=\"bg\"]').open"): await adm.click('details.kdet[data-div="bg"] > summary'); await adm.wait_for_timeout(200)
