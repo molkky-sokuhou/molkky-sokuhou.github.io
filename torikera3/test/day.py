@@ -330,10 +330,15 @@ async def main():
         await pl.screenshot(path=str(SHOT / 'p11_bg_pool.png'), full_page=True)
         # タイムスケジュール：運営が時刻を動かすと、参加者のバーも動く
         await adm.click('[data-tab=time]'); await adm.wait_for_timeout(300)
-        await adm.click('details.kdet[data-div="bg"] > summary'); await adm.wait_for_timeout(200)
-        await adm.click('[data-sh="bg|p2|5"]'); await adm.wait_for_timeout(700)
-        check(await adm.evaluate("document.querySelector('details.kdet[data-div=\"bg\"]').open"), '運営：回ごとに細かく動かすは、押したあとも開いたまま')
-        await adm.click('[data-sh="bg|p2|5"]'); await adm.wait_for_timeout(700)
+        await adm.click('details.kdet[data-div="ex"] > summary'); await adm.wait_for_timeout(200)
+        check(not await adm.query_selector('[data-sh="bg|p2|5"]') and not await adm.query_selector('[data-kn="bg|pre|5"]'), 'ビギナーの予選は、ビギナーの欄では動かさない（エキスパートと同じ時間軸）')
+        bgp1 = await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p1').start")
+        await adm.click('[data-sh="ex|p2|5"]'); await adm.wait_for_timeout(700)
+        check(await adm.evaluate("document.querySelector('details.kdet[data-div=\"ex\"]').open"), '運営：回ごとに細かく動かすは、押したあとも開いたまま')
+        await adm.click('[data-sh="ex|p2|5"]'); await adm.wait_for_timeout(700)
+        bgp1b = await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p1').start")
+        check(abs(bgp1b - bgp1 - 10) < 0.01, 'エキスパートの予選2を動かすと、ビギナーの予選1も一緒に動く')
+        check('2先' in await adm.inner_text('.knobs') and '3チーム・2セット' in await adm.inner_text('#pane'), '時刻のつまみに試合形式が出る')
         await adm.screenshot(path=str(SHOT / 'a6_timeline.png'), full_page=True)
         check('10分おそい' in await adm.inner_text('#pane'), '運営：動かした時刻がバーに出る')
         # 同じ試合形式をまとめて：終わった回・進んでいる回は動かさず、まだの回だけ長さが変わる
@@ -354,7 +359,7 @@ async def main():
         await adm.click('[data-kn="ex|gap|1"]'); await adm.wait_for_timeout(700)
         a2 = dict((k, a) for k, a, e, d in await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])"))
         check(a2['r1'] == b2['r1'] and a2['r2'] == b2['r2'] + 1 and a2['fin'] == b2['fin'] + 4, '入れ替え：まだの回だけ1分ずつ伸びる')
-        check(await adm.evaluate("document.querySelector('[data-kn=\"bg|start|-5\"]').disabled"), '始まった回のつまみは押せない')
+        check(await adm.evaluate("document.querySelector('[data-kn=\"ex|start|-5\"]').disabled"), '始まった回のつまみは押せない')
         # チャッピー067：1回戦が延びて13:56でも進行中、2回戦はまだ。つまみを押しても1回戦に終わりを書かず、2回戦は対象に残る
         await adm.evaluate("window.__t3a.updConf(n => { n.day = Date.now() - 836 * 60000; n.sch = { act: { 'ex.r1': { s: n.day + 790 * 60000 } } }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         await adm.click('[data-kn="ex|k40|-5"]'); await adm.wait_for_timeout(700)
@@ -362,7 +367,7 @@ async def main():
         check(not sch['act']['ex.r1'].get('e') and 'ex.r2' not in sch['act'], '延びた1回戦：終わりを書かず、2回戦に始まりの記録を作らない')
         check(sch['dur'].get('ex.r2') == 35 and 'ex.r1' not in sch['dur'], '延びた1回戦：2回戦はつまみの対象に残り、進行中の1回戦は変わらない')
         check(sch['act'].get('ex.p1', {}).get('e') and sch['act']['ex.p1'].get('inf'), '押し忘れの予選は、予定の時刻で「みなし」として記録して止まる')
-        await adm.click('details.kdet[data-div="ex"] > summary'); await adm.wait_for_timeout(200)
+        if not await adm.evaluate("document.querySelector('details.kdet[data-div=\"ex\"]').open"): await adm.click('details.kdet[data-div="ex"] > summary'); await adm.wait_for_timeout(200)
         check('進んだとみなしています' in await adm.inner_text('#pane') and await adm.query_selector('[data-now="ex|p5"]'), 'みなしの回は、本当の時刻を記録し直せる')
         # みなしで終えた回の長さを直すと、終わりの時刻も直る
         await adm.click('[data-dur="ex|p5"]'); await adm.fill('#durI', '30'); await adm.click('#cOk'); await adm.wait_for_timeout(700)
@@ -376,14 +381,14 @@ async def main():
         nm = await adm.evaluate("window.__t3a.nowMin()")
         check(abs(r['r2'] - (nm + 5)) < 0.2, '1回戦の終わりを記録すると、2回戦の開始見込みがついてくる（%.1f／%.1f）' % (r['r2'], nm + 5))
         # 時刻を動かして予選第2回が第1回と重なっても、左右に分かれて隠れない
-        await adm.evaluate("window.__t3a.updConf(n => { n.sch = n.sch || {}; n.sch.fix = { 'bg.p2': 10 * 60 + 35 }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch = n.sch || {}; n.sch.act = { 'bg.p2': { s: n.day + 635 * 60000 } }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         ln = await adm.evaluate("[...document.querySelectorAll('#pane .tcol.c-bg .tk[data-k=p1], #pane .tcol.c-bg .tk[data-k=p2]')].map(e => (e.className.match(/ l[12] /) || [''])[0].trim())")
         check(len(ln) == 2 and set(ln) == {'l1', 'l2'}, '重なった予選第1回・第2回は左右に分かれる %s' % ln)
         await adm.click('#pane .tcol.c-bg .tk[data-k=p2]'); await adm.wait_for_timeout(200)
         check('はじめの予定' in await adm.inner_text('#pane .tsel'), '枠をタップすると、くわしい時刻とはじめの予定が下に出る')
         check(not await adm.query_selector('#pane .tclash'), '重なりが2つまでなら、重なりの警告は出ない')
-        await adm.evaluate("window.__t3a.updConf(n => { n.sch.fix['bg.p3'] = 10 * 60 + 35; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
-        await adm.evaluate("window.__t3a.updConf(n => { n.sch.fix['bg.p1'] = 10 * 60 + 35; n.sch.fix['bg.p2'] = 10 * 60 + 35; n.sch.fix['bg.p3'] = 10 * 60 + 35; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch.act['bg.p3'] = { s: n.day + 635 * 60000 }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
+        await adm.evaluate("window.__t3a.updConf(n => { ['bg.p1', 'bg.p2', 'bg.p3'].forEach(k => { n.sch.act[k] = { s: n.day + 635 * 60000 }; }); n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         check('時間が重なっています' in await adm.inner_text('#pane .tclash'), '3つ重なると、時間割の下に文で知らせる')
         picks = await adm.query_selector_all('#pane .tclash .tk-pick'); seen = []
         for pk in picks:

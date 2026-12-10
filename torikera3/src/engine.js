@@ -464,15 +464,33 @@ const ENG = (() => {
     ex: { pre: '予選（第1〜5試合）', k40: '40分の回（本戦1・2回戦、下位トーナメント）' },
     bg: { pre: '予選（第1〜4回）', t30: '本戦・下位トーナメント（3つの回）' }
   };
+  /* 予選と昼休みの終わり（本戦の開始）までは、ビギナーもエキスパートと同じ時間軸で動く（2026-12-10 丸岡さん）。
+     ビギナーのこれらの回は、エキスパートの回の時刻をそのまま使う（レクチャーは予選1の開始から予選2の開始まで）。
+     ビギナーの回に「始めた・終えた」の記録があるときだけ、その時刻を使う（実際の進み方が優先） */
+  const LINK = { bg: { lec: ['p1', 'p2'], p1: 'p2', p2: 'p3', p3: 'p4', p4: 'p5', lunch: 'lunch' } };
+  const linkOf = (div, k) => (LINK[div] || {})[k] || null;
   /* sch：{ gap:{'ex.p2':分}, dur:{'ex.p2':分}, fix:{'ex.p2':分}, act:{'ex.p2':{s:ミリ秒, e:ミリ秒}} }。dayStart：大会当日0時（日本時間）のミリ秒 */
   function times(div, sch, dayStart) {
     sch = sch || {};
     const defs = SLOT[div], out = {}, keys = Object.keys(defs);
     const toMin = (ms) => (ms - dayStart) / 60000;
+    let exT = null;
+    const ex = (k) => { if (!exT) { exT = {}; times('ex', sch, dayStart).forEach((x) => { exT[x.key] = x; }); } return exT[k]; };
+    /* つながった回の、エキスパート側の始まりと終わり */
+    const mirror = (k) => { const L = linkOf(div, k); if (!L) return null; return Array.isArray(L) ? { s: ex(L[0]).start, e: ex(L[1]).start, of: L[0] } : { s: ex(L).start, e: ex(L).end, of: L }; };
     const get = (k) => {
       if (out[k]) return out[k];
       const d = defs[k] || SLOT[k], full = (defs[k] ? div + '.' : '') + k;
       const act = (sch.act || {})[full] || {};
+      const mr = defs[k] ? mirror(k) : null;
+      if (mr) {
+        /* 前の回（ビギナー）が遅れたときだけ、その分うしろへ。あいだの入れ替えはエキスパートと同じ。最初の回（レクチャー）はエキスパートの開始そのまま */
+        const pm = defs[d.after] ? mirror(d.after) : null, p = pm ? get(d.after) : null, gap = pm ? mr.s - pm.e : 0;
+        const dur = mr.e - mr.s, start = act.s ? toMin(act.s) : pm ? Math.max(mr.s, p.end + gap) : mr.s;
+        const end = act.e ? toMin(act.e) : act.s ? start + dur : Math.max(mr.e, start + dur);
+        out[k] = { key: k, full, g: d.g || '', label: d.label, start, end, dur: Math.round(end - start), started: !!act.s, ended: !!act.e, fixed: false, link: 'ex.' + mr.of };
+        return out[k];
+      }
       const dur = (sch.dur || {})[full] != null ? sch.dur[full] : d.dur;
       let start;
       if (act.s) start = toMin(act.s);
@@ -488,6 +506,6 @@ const ENG = (() => {
   }
   function hm(min) { min = Math.round(min); return Math.floor(min / 60) + ':' + String(((min % 60) + 60) % 60).padStart(2, '0'); }
 
-  return { DIVN, FMT, GL, POOL, ALL, POOL_ROUNDS, grpName, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, GRP, times, hm, roundName };
+  return { DIVN, FMT, GL, POOL, ALL, POOL_ROUNDS, grpName, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, GRP, LINK, linkOf, times, hm, roundName };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

@@ -202,6 +202,8 @@ body.lock{overflow:hidden}
 .knob:first-child{border-top:0}
 .knob p{margin:0;line-height:1.35}.knob p>span{display:block;font-weight:900;font-size:1rem;word-break:keep-all;overflow-wrap:anywhere}
 .knob p small{display:block;color:var(--sub);font-size:.85rem;word-break:keep-all;overflow-wrap:anywhere}.knob .kmix{color:var(--bad)}
+.nw{white-space:nowrap}.lk{margin:0 0 .3rem;font-size:.85rem;color:var(--sub);word-break:keep-all;overflow-wrap:anywhere;line-height:1.5}
+.kfmt{display:inline-block;font-style:normal;font-weight:700;font-size:.8rem;color:var(--ink);background:color-mix(in srgb,var(--yel) 55%,transparent);border:1px solid var(--line);padding:0 .3rem;margin-right:.3rem;line-height:1.4;white-space:nowrap}
 .kb{height:3rem;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-size:1.5rem;font-weight:900;border-radius:6px;cursor:pointer}
 .kb:active{transform:translateY(1px)}.kb:disabled{opacity:.3;cursor:default}
 .knob output{text-align:center;white-space:nowrap}.knob output b{font-size:1.45rem;font-weight:900}.knob output small{font-size:.8rem;margin-left:1px}
