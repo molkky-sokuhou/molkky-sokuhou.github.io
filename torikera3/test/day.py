@@ -415,7 +415,7 @@ async def main():
         check(all(abs(R2[k][0] - pre[k][0]) < 0.01 for k in pastk), 'はじめの予定に戻す：始まった回の時刻は動かない')
         check(R2['r2'][2] == 40 and R2['lfin'][2] == 40 and abs(R2['fin'][0] - R2['sf'][1] - 5) < 0.01, 'はじめの予定に戻す：まだの回は要項の長さ（40分）と入れ替え（5分）に戻る')
         check('はじめの予定に戻した' in await adm.inner_text('.undo'), 'はじめの予定に戻したあとも「1つ前に戻す」で取り消せる')
-        # レビュー079の確認：①1回戦が延びて13:56でも進行中、2回戦（長さ30・入れ替え9に変更）は待っている、準々決勝は固定 → 戻すと、2回戦は「みなし」にならず40分・5分で1回戦の見込みのあとに続き、固定も外れて続けて並ぶ
+        # レビュー079の確認：①1回戦が延びて13:56でも進行中、2回戦（長さ30・入れ替え2に変更）は待っている、準々決勝は固定 → 戻すと、2回戦は「みなし」にならず40分・5分で1回戦の見込みのあとに続き、固定も外れて続けて並ぶ
         await adm.evaluate("window.__t3a.updConf(n => { n.day = Date.now() - 836 * 60000; n.sch = { act: { 'ex.r1': { s: n.day + 790 * 60000 } }, dur: { 'ex.r1': 40, 'ex.r2': 30 }, gap: { 'ex.r2': 2 }, fix: { 'ex.qf': 900 } }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         Y = dict((k, (a, e)) for k, a, e, d in await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])")); nm = await adm.evaluate("window.__t3a.nowMin()")
         check(Y['r2'][0] < nm and not (await adm.evaluate("window.__t3a.A.conf.sch.act['ex.r1'].e")), '①の前提：2回戦は予定の開始（%.0f）を過ぎ（いま %.0f）、1回戦は終わりの記録なし' % (Y['r2'][0], nm))
@@ -428,7 +428,7 @@ async def main():
         # ③進行中の1回戦のすぐあとの2回戦を13:51に固定（過ぎている）→ 戻すと固定が外れ、2回戦は1回戦の見込みの5分後、準々決勝はそのあと
         await adm.evaluate("window.__t3a.updConf(n => { n.sch = { act: { 'ex.r1': { s: n.day + 790 * 60000 } }, fix: { 'ex.r2': 831 } }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         Y = dict((k, (a, e)) for k, a, e, d in await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])"))
-        check(abs(Y['r2'][0] - 831) < 0.01, '③の前提：2回戦は13:51に固定')
+        nm = await adm.evaluate("window.__t3a.nowMin()"); check(abs(Y['r2'][0] - 831) < 0.01 and Y['r2'][0] < nm, '③の前提：2回戦は13:51に固定（いまより前）')
         await adm.click('#tReset'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(900)
         sch = await adm.evaluate("window.__t3a.A.conf.sch"); X = dict((k, (a, e, d)) for k, a, e, d in await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])"))
         check('ex.r2' not in sch.get('fix', {}) and 'ex.r2' not in sch['act'] and X['r1'][0] == 790 and abs(X['r2'][0] - (X['r1'][1] + 5)) < 0.01 and X['r2'][2] == 40 and abs(X['qf'][0] - (X['r2'][1] + 5)) < 0.01, '③固定が外れ、2回戦は進行中の1回戦の見込みの5分後から40分、準々決勝はそのあと')
