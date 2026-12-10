@@ -238,7 +238,24 @@ function undoTime() {
 }
 function undoHTML() {
   const top = undoTop();
-  return `<div class="undo"><button type="button" class="btn sub" id="tUndo" ${top ? '' : 'disabled'}>元に戻す</button><span>${top ? '直前：' + esc(top.t) : '戻せる操作はありません'}</span></div>`;
+  return `<div class="undo"><div class="ub"><button type="button" class="btn sub" id="tUndo" ${top ? '' : 'disabled'}>1つ前に戻す</button><button type="button" class="btn sub" id="tReset">はじめの予定に戻す</button></div><span>${top ? '直前：' + esc(top.t) : '戻せる操作はありません'}</span></div>`;
+}
+/* はじめの予定に戻す：大会要項（レギュレーション発表時）の時間配分に戻す。
+   まだ始まっていない回の長さ・入れ替え・固定を消す。始まった回・終わった回の時刻と記録はそのまま（全体がずれるため） */
+function resetPlan() {
+  confirmBox('はじめの予定に戻す', 'まだ始まっていない回の長さ・入れ替え・昼休み・固定を、<b>大会要項の時間配分</b>に戻します。<br>始まった回・終わった回の時刻はそのまま残し、そのあとに続けて並べ直します。<br>戻したあとでも「1つ前に戻す」で取り消せます。', () => updTime((n) => {
+    freezePast(n, 'ex', null); freezePast(n, 'bg', null);
+    const c2 = JSON.parse(JSON.stringify(n)), now = (serverNow() - dayStartOf(c2)) / 60000;
+    n.sch = n.sch || {};
+    DIVS2.forEach((div) => {
+      const st = slotStates(div, c2, now);
+      slotsOf(div, c2).forEach((x) => {
+        if (st[x.key] !== '') return; /* 始まった回（記録・みなし）は変えない */
+        ['gap', 'dur', 'fix'].forEach((f) => { if (n.sch[f]) delete n.sch[f][x.full]; });
+      });
+    });
+    n.timeAt = Date.now();
+  }, 'はじめの予定に戻した'), '戻す');
 }
 async function setupDay() {
   await run('当日の準備を作りました', () => B.tx(async (t) => {
@@ -673,10 +690,10 @@ function pubFinal() {
 function paneTime() {
   const el = $('pane'), c = A.conf; if (!c) { el.innerHTML = ''; return; }
   el.innerHTML = `<h2 class="bar">タイムスケジュール</h2><p class="note">いまの時刻の動かし方が、そのままバーに出ます（点線の枠は、はじめの予定）。参加者の画面にも同じものが出ます。</p>${ganttHTML(c, DIVS2)}
-    <h2 class="bar">時刻を動かす</h2>${undoHTML()}<p class="note">「−」「＋」で、同じ試合形式の回がまとめて変わります。変わるのは<b>まだ始まっていない回だけ</b>で、始まった回・終わった回の時刻はそのまま残ります。変えるとすぐ参加者の画面に新しい時刻と「時間が変わりました」が出ます。</p>
+    <h2 class="bar">時刻を動かす</h2>${undoHTML()}<p class="note">「はじめの予定に戻す」は、大会要項の時間配分に戻します（始まった回はそのまま）。「−」「＋」で、同じ試合形式の回がまとめて変わります。変わるのは<b>まだ始まっていない回だけ</b>で、始まった回・終わった回の時刻はそのまま残ります。変えるとすぐ参加者の画面に新しい時刻と「時間が変わりました」が出ます。</p>
     ${BOX === 'test' ? `<p class="note">練習の大会日：${esc(fmtDTY(dayStartOf(c)))} <button type="button" class="btn sub" id="today">今日を大会日にする</button></p>` : ''}
     ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2>${endLine(div, c)}${div === 'bg' ? '<p class="note">開始・予選・入れ替え・昼休みは、<b>エキスパートと同じ時刻</b>で動きます（上のエキスパートの欄で変えると、ビギナーも一緒に変わります）。ここで変えるのは昼休みのあとです。</p>' : '<p class="note">試合開始・予選・昼休み（と昼までの入れ替え）は、<b>ビギナーも一緒に</b>変わります。</p>'}${knobHTML(div, c)}<details class="kdet" data-div="${div}" ${(A.kopen || {})[div] ? 'open' : ''}><summary>回ごとに細かく動かす</summary><p class="note">トラブルで1つの回だけずらすときや、「今から始める」「終えた」を記録するときに使います。</p><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => { const inf = !s.link && !!(((c.sch || {}).act || {})[s.full] || {}).inf; return `<tr><td>${esc(s.label)}${inf ? '<br><small>予定の時刻で進んだとみなしています（本当の時刻は下のボタンで）</small>' : s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small>${(SFMT[div] || {})[s.key] ? '<br><small>' + nwParts(SFMT[div][s.key]) + '</small>' : ''}</td><td>${s.link && !s.started ? `<p class="lk">エキスパートの<b>${esc(TT_SHORT.ex[s.link.split('.')[1]] || '')}</b>と同じ時刻で動きます</p>` : ''}<div class="row" style="margin:0">${!s.started && !s.link ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button>` : ''}${!s.started || inf ? `<button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && (!s.ended || inf) ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}${s.link ? '' : `<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button>`}${(s.ended && !inf) || (s.link && !s.started) ? '' : `<button type="button" class="tbtn" data-dur="${div}|${s.key}">${s.started && !s.ended ? '終わりの見込み' : '長さ'}</button>`}${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></details>`).join('')}`;
-  $('tUndo').onclick = undoTime;
+  $('tUndo').onclick = undoTime; $('tReset').onclick = resetPlan;
   if ($('today')) $('today').onclick = () => run('今日を大会日にしました', () => B.tx(async (t) => { const c0 = (await t.get(P('dconf', 'main'))) || {}; const n = clean(c0); delete n.id; n.day = dayStartOf(null); n.sch = {}; n.timeAt = Date.now(); t.set(P('dconf', 'main'), n); t.set(P('dstaff', 'tundo'), { st: [] }); }));
   const ed = (attr, fn) => el.querySelectorAll('[' + attr + ']').forEach((b) => { b.onclick = () => { const [div, key, v] = b.getAttribute(attr).split('|'); fn(div, key, v); }; });
   el.querySelectorAll('.kdet').forEach((d) => { d.ontoggle = () => { A.kopen = A.kopen || {}; A.kopen[d.dataset.div] = d.open; }; });
@@ -1037,5 +1054,5 @@ function paneSys() {
   });
 }
 $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeOv(); });
-window.__t3a = { A, get B() { return B; }, ENG, endSlot, startNow, undoTime, undoTop, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv, slotsOf, updConf, knobSet, nowMin: () => (serverNow() - dayStartOf(A.conf)) / 60000 };
+window.__t3a = { A, get B() { return B; }, ENG, endSlot, startNow, undoTime, undoTop, resetPlan, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv, slotsOf, updConf, knobSet, nowMin: () => (serverNow() - dayStartOf(A.conf)) / 60000 };
 boot();

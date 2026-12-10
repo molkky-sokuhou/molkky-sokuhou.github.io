@@ -1,3 +1,5 @@
+/* ダブルタッチで拡大しない（指2本での拡大はそのまま） */
+html,body,button,a,input,select,textarea,label,summary{touch-action:manipulation}
 /* ===== 大会当日（参加者・運営）。色と書体はエントリー・要項と同じ ===== */
 .net{font-size:.85rem;font-weight:700}.net.bad{color:var(--bad)}
 /* 本部より：右から左へ流れ続ける帯。基調（黄色）と違う濃い色 */
@@ -202,7 +204,7 @@ body.lock{overflow:hidden}
 .knob:first-child{border-top:0}
 .knob p{margin:0;line-height:1.35}.knob p>span{display:block;font-weight:900;font-size:1rem;word-break:keep-all;overflow-wrap:anywhere}
 .knob p small{display:block;color:var(--sub);font-size:.85rem;word-break:keep-all;overflow-wrap:anywhere}.knob .kmix{color:var(--bad)}
-.kw{white-space:nowrap}.undo{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.6rem;background:var(--bg);padding:.4rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 40%,transparent)}.undo .btn{flex:none;margin:0}.undo span{font-size:.9rem;color:var(--sub);word-break:keep-all;overflow-wrap:anywhere;line-height:1.4}.lk{margin:0 0 .3rem;font-size:.85rem;color:var(--sub);word-break:keep-all;overflow-wrap:anywhere;line-height:1.5}
+.kw{white-space:nowrap}.undo{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;align-items:stretch;gap:.2rem;background:var(--bg);padding:.4rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 40%,transparent)}.undo .ub{display:flex;gap:.5rem}.undo .btn{flex:1;margin:0;padding-left:.3rem;padding-right:.3rem;white-space:nowrap}.undo span{font-size:.9rem;color:var(--sub);word-break:keep-all;overflow-wrap:anywhere;line-height:1.4}.lk{margin:0 0 .3rem;font-size:.85rem;color:var(--sub);word-break:keep-all;overflow-wrap:anywhere;line-height:1.5}
 .kfmt{display:inline-block;font-style:normal;font-weight:700;font-size:.8rem;color:var(--ink);background:color-mix(in srgb,var(--yel) 55%,transparent);border:1px solid var(--line);padding:0 .3rem;margin-right:.3rem;line-height:1.4;white-space:nowrap}
 .kb{height:3rem;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-size:1.5rem;font-weight:900;border-radius:6px;cursor:pointer}
 .kb:active{transform:translateY(1px)}.kb:disabled{opacity:.3;cursor:default}
