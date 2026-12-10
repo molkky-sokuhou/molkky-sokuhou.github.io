@@ -191,6 +191,29 @@ async def main():
         check(await raw({'s': [{'p': [50, 10]}, {'p': [50, 0]}], 'w': [t0]}) == 'permission-denied', '決着の順番（運営だけの欄）は断る')
         check(await raw({'s': [[50, 10], [50, 0]]}) == 'invalid-argument', '配列の直下の配列は保存できない（本物と同じ）')
         check(await raw({'s': [{'p': [50, 10]}, {'p': [12, 50]}]}) == 'ok', '正しい形なら入る')
+        # レビュー073：ビギナーの予選（エキスパートとつながった回）
+        # 1. 古い「みなし」の記録があっても使わず、回を終えると本当の記録になる（確認がくり返されない）
+        await adm.evaluate("window.__t3a.updConf(n => { n.day = Date.now() - 660 * 60000; n.sch = { act: { 'bg.p1': { s: n.day + 600 * 60000, e: n.day + 610 * 60000, inf: 1 } } }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
+        check(abs(await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p1').start") - 645) < 0.01, 'つながった回の古い「みなし」は使わず、エキスパートの時刻のまま')
+        await adm.evaluate("window.__t3a.endSlot('bg', 'p1')"); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(1000)
+        a1 = await adm.evaluate("JSON.stringify(window.__t3a.A.conf.sch.act['bg.p1'])"); a1 = json.loads(a1); dms = await adm.evaluate("window.__t3a.A.conf.day")
+        check(a1.get('e') and not a1.get('inf') and a1['s'] == dms + 645 * 60000 and await adm.evaluate("document.getElementById('ov').hidden"), 'ビギナーの予選を「回を終える」：記録が残り、確認がくり返されない %s' % a1)
+        # 2. ビギナーが始めた回は、エキスパートが先に終えても見込みが変わらない
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch = {}; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(500)
+        await adm.evaluate("window.__t3a.startNow('bg', 'p2')"); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
+        e0 = await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p2').end")
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch.act['ex.p3'] = { s: Date.now() - 20 * 60000, e: Date.now() - 60000 }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(600)
+        e1 = await adm.evaluate("window.__t3a.slotsOf('bg', window.__t3a.A.conf).find(x => x.key === 'p2').end")
+        check(abs(e1 - e0) < 0.01, '始めたビギナーの回は、エキスパートが先に終えても終わりの見込みが変わらない（%.1f／%.1f）' % (e0, e1))
+        # 3. 運営2人：古い画面から「終えた」を押しても、先に記録された終わりの時刻を上書きしない
+        await adm.click('[data-tab=time]'); await adm.wait_for_timeout(300)
+        if not await adm.evaluate("document.querySelector('details.kdet[data-div=\"bg\"]').open"): await adm.click('details.kdet[data-div="bg"] > summary'); await adm.wait_for_timeout(200)
+        await adm.evaluate("(async () => { const T = window.__t3a, old = T.A.conf; await T.updConf(n => { n.sch.act['bg.p2'].e = n.day + 655 * 60000; }, ''); T.A.conf = old; document.querySelector('.atabs2 [data-tab=time]').click(); })()"); await adm.wait_for_timeout(500)
+        await adm.click('[data-end="bg|p2"]'); await adm.wait_for_timeout(800)
+        cur = await adm.evaluate("(async () => (await window.__t3a.B.get('t3/test/dconf/main')).sch.act['bg.p2'].e - (await window.__t3a.B.get('t3/test/dconf/main')).day)()")
+        check(cur == 655 * 60000, '古い画面からの「終えた」は、先に記録された終わりを上書きしない')
+        await adm.evaluate("window.__t3a.updConf(n => { n.sch = {}; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(500)
+        await adm.click('[data-tab=run]'); await adm.wait_for_timeout(300)
         # 予選の残りを本部が入れる（同点も作る）。受付しなかったチームの試合は「回を終える」で試合なし
         await adm.evaluate("""async (skip) => { const A = window.__t3a.A, B = window.__t3a.B, w = [];
           for (const m of A.ms) { if (m.res || m.none) continue; if (m.teams.includes(skip)) continue;

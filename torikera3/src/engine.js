@@ -481,12 +481,18 @@ const ENG = (() => {
     const get = (k) => {
       if (out[k]) return out[k];
       const d = defs[k] || SLOT[k], full = (defs[k] ? div + '.' : '') + k;
-      const act = (sch.act || {})[full] || {};
       const mr = defs[k] ? mirror(k) : null;
+      /* つながった回の「みなし」の記録（inf）は使わない：エキスパート側の回が止まっていれば、同じ時刻のまま。
+         エキスパート側を動かしたときに、ビギナーだけ古い時刻に取り残されないようにする */
+      const act0 = (sch.act || {})[full] || {}, act = mr && act0.inf ? {} : act0;
       if (mr) {
         /* 前の回（ビギナー）が遅れたときだけ、その分うしろへ。あいだの入れ替えはエキスパートと同じ。最初の回（レクチャー）はエキスパートの開始そのまま */
         const pm = defs[d.after] ? mirror(d.after) : null, p = pm ? get(d.after) : null, gap = pm ? mr.s - pm.e : 0;
-        const dur = mr.e - mr.s, start = act.s ? toMin(act.s) : pm ? Math.max(mr.s, p.end + gap) : mr.s;
+        /* ビギナーが始めた回は、始めたときに決めた長さ（sch.dur。なければエキスパートの予定の長さ）で見込む。
+           エキスパート側が先に終えても・延びても、進んでいるビギナーの回の見込みは変えない */
+        const plan = Array.isArray(linkOf(div, k)) ? ex(linkOf(div, k)[1]).start - ex(linkOf(div, k)[0]).start : ex(mr.of).dur;
+        const dur = act.s ? ((sch.dur || {})[full] != null ? sch.dur[full] : plan) : mr.e - mr.s;
+        const start = act.s ? toMin(act.s) : pm ? Math.max(mr.s, p.end + gap) : mr.s;
         const end = act.e ? toMin(act.e) : act.s ? start + dur : Math.max(mr.e, start + dur);
         out[k] = { key: k, full, g: d.g || '', label: d.label, start, end, dur: Math.round(end - start), started: !!act.s, ended: !!act.e, fixed: false, link: 'ex.' + mr.of };
         return out[k];
