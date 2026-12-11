@@ -17,10 +17,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans
 .bee-run img{display:block;width:auto;height:var(--size);max-width:65px;object-fit:contain}
 @keyframes bee-flight{0%{left:var(--entry,-66px);transform:translateY(0)}55%{transform:translateY(4px)}100%{left:100%;transform:translateY(0)}}
 @media (prefers-reduced-motion:reduce){
-.notice-track{animation:none}
-.notice-track{width:100%;justify-content:center}
-.notice-track span{white-space:normal;min-width:0;padding-inline:4px}
-.notice-track span[aria-hidden]{display:none}
+.notice-track{animation-duration:28s}
 .bee-run i{animation-duration:24s;animation-delay:calc(var(--delay) * 2);animation-name:bee-glide}
 @keyframes bee-glide{from{left:var(--entry,-66px)}to{left:100%}}
 }
