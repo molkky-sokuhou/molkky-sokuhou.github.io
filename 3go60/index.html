@@ -218,7 +218,7 @@ G vs H vs I　☆　2位⑩・3位⑪</p></details>
 FINAL
 ☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details></template>
 <script>
-var VERSION = '12/11-9';
+var VERSION = '12/11-10';
 var TOUR_DAY = '';
 var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
 var cbn = 0;
@@ -326,6 +326,16 @@ const matchFormats = {
  '決勝戦':'3セット先取。上位トーナメント1位は1勝0敗からスタート。投てき順はドローショット。エンドフリー／ターン・時間無制限（天候・時間によっては制限あり）。'
 };
 let selectedFormat='';
+const participantForms=new Map([
+ ['チーム戦予選','https://docs.google.com/forms/d/e/1FAIpQLScBT62XCXvhTfWsmEotstu_I03lpQHHymajvDaPXYQLYYULkg/viewform'],
+ ['チーム戦敗者復活戦','https://docs.google.com/forms/d/e/1FAIpQLSdiubVcBRmiy62JVFW16KW3MR1H6JQLl1t8o8raUMG7a3LyzQ/viewform'],
+ ['シングルス戦予選','https://docs.google.com/forms/d/e/1FAIpQLSex6llRqHMUPbvAmBkyq0rSDwuxnhs6SQSA07rAG9HyWpO6tA/viewform'],
+ ['3GO特別対戦','https://docs.google.com/forms/d/e/1FAIpQLSeaA7yRObMxL2jX8h45phY3ljmJr8v4_p3DkdlPUbu0wfwg6Q/viewform'],
+ ['シングルス戦敗者復活戦','https://docs.google.com/forms/d/e/1FAIpQLSdJVX09yeeiIAJ5nIXvMDqj1zPfcPRyf0IGZiEsbQssp4Ms-w/viewform'],
+]);
+function resultLink(label,url){
+ return '<a class="formLink" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(label)+'の得点を入力する ↗</a>';
+}
 let inputForms=new Map(), formsBusy=false;
 async function loadInputForms(){
  if(formsBusy||testing||location.hash!=='#honbu')return;
@@ -349,7 +359,7 @@ function inputDesk(){
  const base=sport*5;
  function section(label,content){
    const url=inputForms.get(label);
-   const link=url?'<a class="formLink" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(label)+'の得点を入力する ↗</a>':'<small>'+ (testing?'テスト表示':'回答フォームを取得できていません')+'</small>';
+   const link=url?resultLink(label,url):'<small>'+ (testing?'テスト表示':'回答フォームを取得できていません')+'</small>';
    return '<section><h3>'+label+'</h3>'+content+link+'</section>';
  }
  function entry(id){const r=rows(base).find(r=>r[0]===id);return esc(id)+(r?.[1]?'　'+esc(r[1]):'')}
@@ -451,7 +461,10 @@ function render(){
    const pair=qual.filter(r=>r[10]?.includes('上位トーナメント')&&Number(r[0])===13-Number(q[0]));
    if(pair.length===1)opponents='<p><b>1回戦の対戦相手</b><br>'+entrant(pair[0][1])+'</p>';
  }
- h+='<section><h3>試合前の確認</h3><label for="format">試合方式を選ぶ</label><select id="format">'+formats.map(f=>'<option '+(f===format?'selected':'')+'>'+f+'</option>').join('')+'</select>'+opponents+'<p>'+matchFormats[format]+'</p></section>';
+ const formLabel=format==='予選リーグ'?sports[sport]+'予選':format==='敗者復活戦'?sports[sport]+format:format;
+ const formUrl=participantForms.get(formLabel);
+ const entryLink=!testing&&formUrl?resultLink(formLabel,formUrl):'';
+ h+='<section><h3>試合前の確認</h3><label for="format">試合方式を選ぶ</label><select id="format">'+formats.map(f=>'<option '+(f===format?'selected':'')+'>'+f+'</option>').join('')+'</select>'+opponents+'<p>'+matchFormats[format]+'</p>'+entryLink+'</section>';
  h+='<section><h3>予選成績</h3>'+(q?standings(q)+(!Number(q[3])&&!Number(sport?q[4]:0)?'<small>0試合　'+esc(q[sport?8:4])+'pt　合計 '+esc(q[sport?9:5])+'点</small>':''):'集計待ち')+'</section>';
  if(v)h+='<section class="score"><h3>敗者復活の成績</h3>'+standings(v,true)+'</section>';
  if(sport)h+='<section>3GO特別対戦　'+(self==='12'?rows(10).length+'件入力済み':matches.some(m=>mine(m)&&m.stage==='3GO特別対戦')?'入力済み':'未入力')+'</section>';
