@@ -3,6 +3,9 @@
 <style>
 *{box-sizing:border-box}html{--bg:#f6f5ef;--paper:#fff;--ink:#202c29;--sub:#53615a;--line:#cbd2c9;--accent:#09634e;--tint:#e0f0e6;--warn:#9b4100;color-scheme:light}html.dark{--bg:#151c19;--paper:#202a25;--ink:#eff5ef;--sub:#becac3;--line:#49594f;--accent:#8fe0bd;--tint:#2a4035;--warn:#ffb276;color-scheme:dark}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}header,nav{background:var(--paper);z-index:2}header{position:sticky;top:0;border-top:4px solid var(--accent);border-bottom:1px solid var(--line)}.wrap,main,nav div{max-width:720px;margin:auto;padding:10px 14px}.bar{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}h1{font-size:22px;margin:0}button,select{font:inherit;font-size:15px;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:5px 10px;max-width:100%;cursor:pointer}button[aria-pressed=true]{background:var(--accent);color:var(--paper);border-color:var(--accent)}small,footer,.muted{color:var(--sub);font-size:14px}.stale,#warning{color:var(--warn)}main{padding-bottom:110px}h2{font-size:26px;margin:18px 0 12px}h3{font-size:19px;margin:0 0 8px}h2,h3,summary,footer,.empty{word-break:keep-all;overflow-wrap:anywhere}section,details{background:var(--paper);border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:14px}summary{cursor:pointer;font-weight:700;padding:5px 0}select{width:100%}.score{font-size:21px;font-weight:700}.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}.mine{background:var(--tint)}footer{border-top:1px solid var(--line);padding-top:14px;margin-top:22px}nav{position:fixed;bottom:0;width:100%;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}nav div{display:grid;grid-template-columns:repeat(4,1fr);padding:4px}nav button{border:0;padding:4px;font-weight:bold}#toast{position:fixed;bottom:calc(66px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:6px;padding:6px 14px;white-space:nowrap}#toast:empty{display:none}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}details p{white-space:pre-line}p{margin:8px 0}
+#sports{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
+#sports button{white-space:pre;min-width:6.8em;padding:5px 8px;line-height:1.35}
+#sports button::first-line{font-weight:700}
 </style></head><body><header><div class="wrap"><div class="bar"><h1>3GO還暦カップ</h1><button id="theme"></button></div><div class="bar"><div id="sports"></div><button id="reload">最新にする</button></div><small id="stamp">読み込み中…</small></div></header><main><div id="warning" role="status"></div><div id="view"></div><div id="debug"></div><footer>有志が作った<wbr>非公式の速報です。<wbr>正式な案内・結果は<wbr>大会本部の発表を<wbr>見てください。<br>版 <span id="version"></span></footer></main><nav aria-label="表示切り替え"><div id="tabs"></div></nav><div id="toast" role="status"></div>
 <template id="guide">
 <section><h3>3GO 還暦CUP　チーム戦<br>12月12日（土） タイムテーブル</h3>
@@ -197,7 +200,7 @@ G vs H vs I　☆　2位⑩・3位⑪</p></details>
 FINAL
 ☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details></template>
 <script>
-var VERSION = '12/11-2';
+var VERSION = '12/11-3';
 var TOUR_DAY = '';
 var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
 var cbn = 0;
@@ -296,7 +299,7 @@ async function refresh(manual=false){
 function actions(id,labels,selected,fn){let el=$(id);el.replaceChildren(...labels.map((label,i)=>{let b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',i===selected);b.onclick=()=>fn(i);return b}))}
 function render(){
  document.documentElement.classList.toggle('dark',dark);$('theme').textContent=dark?'明るくする':'暗くする';stamp();
- actions('sports',sports,sport,i=>{sport=i;save('sport',i);group='';render();scrollTo(0,0)});
+ actions('sports',[sports[0]+'\n12/12（土）',sports[1]+'\n12/13（日）'],sport,i=>{sport=i;save('sport',i);group='';render();scrollTo(0,0)});
  actions('tabs',pages,page,i=>{page=i;render();scrollTo(0,0)});
  $('warning').textContent=errors.join('　');$('version').textContent=VERSION;
  const base=sport*5,roster=rows(base),qual=rows(base+1),rev=rows(base+3),self=get('id'+sport);
