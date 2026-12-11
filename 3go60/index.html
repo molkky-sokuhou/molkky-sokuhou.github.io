@@ -7,7 +7,25 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans
 #sports button{white-space:pre;min-width:6.8em;padding:5px 8px;line-height:1.35}
 #sports button::first-line{font-weight:700}
 .formLink{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:bold}
-</style></head><body><header><div class="wrap"><div class="bar"><h1>3GO還暦カップ</h1><button id="theme"></button></div><div class="bar"><div id="sports"></div><button id="reload">最新にする</button></div><small id="stamp">読み込み中…</small></div></header><main><div id="warning" role="status"></div><div id="view"></div><div id="debug"></div><footer>有志が作った<wbr>非公式の速報です。<wbr>正式な案内・結果は<wbr>大会本部の発表を<wbr>見てください。<br>版 <span id="version"></span></footer></main><nav aria-label="表示切り替え"><div id="tabs"></div></nav><div id="toast" role="status"></div>
+.honey-notice{display:flex;align-items:center;background:#ffda54;color:#241e11;border-block:2px solid #302716}
+.notice-window{flex:1;min-width:0;overflow:hidden}
+.notice-track{display:flex;width:max-content;animation:notice-scroll 14s linear infinite}
+.notice-track span{flex:none;min-width:50vw;text-align:center;padding-inline:1.5rem;font-weight:700;white-space:nowrap}
+@keyframes notice-scroll{to{transform:translateX(-33.333333%)}}
+.honey-notice button{background:transparent;color:inherit;border:0;border-left:1px solid #796323;border-radius:0;width:44px;min-height:44px}
+.bee-run{position:relative;display:block;height:24px;overflow:hidden;pointer-events:none;background:var(--bg)}
+.bee-run i{display:inline-block;position:absolute;top:0;font:18px/24px system-ui,sans-serif;animation:bee-flight 19s ease-in-out infinite alternate}
+.bee-run b{display:inline-block;vertical-align:middle;background:#ad2437;color:white;border-radius:1em;font:bold 12px/17px system-ui,sans-serif;padding:0 4px}
+@keyframes bee-flight{0%{left:4%;transform:translateY(1px)}45%{transform:translateY(-2px)}100%{left:calc(96% - 52px);transform:translateY(1px)}}
+html.motion-off .notice-track,html.motion-off .bee-run i{animation:none}
+html.motion-off .notice-track{width:100%;justify-content:center}
+html.motion-off .notice-track span{white-space:normal;min-width:0;padding-inline:4px}
+html.motion-off .notice-track span[aria-hidden]{display:none}
+html.motion-off .bee-run i{left:4%}
+body:has(.bee-run) main{padding-bottom:140px}
+#toast{bottom:calc(90px + env(safe-area-inset-bottom))}
+.honey-notice[hidden]{display:none}
+</style></head><body><header><div class="wrap"><div class="bar"><h1>3GO還暦カップ</h1><button id="theme"></button></div><div class="bar"><div id="sports"></div><button id="reload">最新にする</button></div><small id="stamp">読み込み中…</small></div><aside class="honey-notice" id="honeyNotice" aria-label="結果入力のお願い"><div class="notice-window"><div class="notice-track"><span>試合終了後は結果入力をお願いします</span><span aria-hidden="true">試合終了後は結果入力をお願いします</span><span aria-hidden="true">試合終了後は結果入力をお願いします</span></div></div><button id="motion" type="button"></button></aside></header><main><div id="warning" role="status"></div><div id="view"></div><div id="debug"></div><footer>有志が作った<wbr>非公式の速報です。<wbr>正式な案内・結果は<wbr>大会本部の発表を<wbr>見てください。<br>版 <span id="version"></span></footer></main><nav aria-label="表示切り替え"><span class="bee-run" aria-hidden="true"><i>🐝<b>60</b></i></span><div id="tabs"></div></nav><div id="toast" role="status"></div>
 <template id="guide">
 <section><h3>3GO 還暦CUP　チーム戦<br>12月12日（土） タイムテーブル</h3>
 <p>8：00　開場<br>8：30　受付け<br>9：00　大会説明　など<br>9：30～12：00　予選<br>12：00～13：30　お昼休憩＆遠投合戦<br>13：30～15：30　上位トーナメント<br>　　　　　　　　 敗者復活戦<br>15：45～16：30　決勝戦<br>　　　　　　　　 表彰<br>18：30～20：00　棒年会</p></section>
@@ -201,7 +219,7 @@ G vs H vs I　☆　2位⑩・3位⑪</p></details>
 FINAL
 ☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details></template>
 <script>
-var VERSION = '12/11-5';
+var VERSION = '12/11-6';
 var TOUR_DAY = '';
 var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
 var cbn = 0;
@@ -361,6 +379,17 @@ function inputDesk(){
  const progress=rows(base+3).filter(r=>/^第[1-4１-４]/.test(r[13])).map(r=>'<p>'+esc(r[13])+'　'+esc(r[14])+'</p>').join('');
  return h+section(sports[sport]+'敗者復活戦','<small>入力済み'+(sport?'人数':'チーム数')+'</small>'+progress);
 }
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+function setMotion(){
+ const saved=get('motion');
+ const paused=saved?saved==='off':motionPreference.matches;
+ document.documentElement.classList.toggle('motion-off',paused);
+ $('motion').textContent=paused?'▶':'Ⅱ';
+ $('motion').setAttribute('aria-label',paused?'案内帯と蜂の動きを再開':'案内帯と蜂の動きを停止');
+}
+$('motion').onclick=()=>{save('motion',document.documentElement.classList.contains('motion-off')?'on':'off');setMotion()};
+motionPreference.addEventListener('change',setMotion);
+setMotion();
 function render(){
  document.documentElement.classList.toggle('dark',dark);$('theme').textContent=dark?'明るくする':'暗くする';stamp();
  actions('sports',[sports[0]+'\n12/12（土）',sports[1]+'\n12/13（日）'],sport,i=>{selectedFormat='';sport=i;save('sport',i);group='';render();scrollTo(0,0)});
@@ -415,6 +444,7 @@ function render(){
  let draw=rows(11).filter(r=>r[0]&&r[1]&&r[2]);if(draw.length)h+='<section><h3>ドローショット結果</h3>'+draw.map(r=>'<p>'+r.slice(0,3).map(esc).join('　')+'</p>').join('')+'</section>'}
  if(page===3)h+=$(sport?'singlesGuide':'guide').innerHTML;
  const desk=location.hash==='#honbu';
+ $('honeyNotice').hidden=desk;
  document.querySelector('nav').hidden=desk;
  $('view').innerHTML=desk?inputDesk():h;if($('pick'))$('pick').onchange=e=>{selectedFormat='';save('id'+sport,e.target.value);render()};if($('format'))$('format').onchange=e=>{selectedFormat=e.target.value;render();$('format').focus()};if($('group'))$('group').onchange=e=>{group=e.target.value;render()};
  $('debug').innerHTML=location.hash==='#debug'?'<section><h3>読み込みの確認</h3>'+tables.map(([n],i)=>'<div>'+n+'　'+(data[i]?.length??0)+'行</div>').join('')+'</section>':'';
