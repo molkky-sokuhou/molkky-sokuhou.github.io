@@ -7,16 +7,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans
 #sports button{white-space:pre;min-width:6.8em;padding:5px 8px;line-height:1.35}
 #sports button::first-line{font-weight:700}
 .formLink{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:bold}
-.honey-notice{display:flex;align-items:center;background:#ffda54;color:#241e11;border-block:2px solid #302716}
+.honey-notice{display:flex;align-items:center;background:#ffda54;color:#241e11;border-block:5px solid transparent;border-image:repeating-linear-gradient(135deg,#211d13 0 7px,#ffcf26 7px 14px) 5}
 .notice-window{flex:1;min-width:0;overflow:hidden}
 .notice-track{display:flex;width:max-content;animation:notice-scroll 14s linear infinite}
 .notice-track span{flex:none;min-width:50vw;text-align:center;padding-inline:1.5rem;font-weight:700;white-space:nowrap}
 @keyframes notice-scroll{to{transform:translateX(-33.333333%)}}
 .bee-run{position:relative;display:block;height:54px;overflow:hidden;pointer-events:none;background:var(--bg)}
-.bee-run i{position:absolute;left:var(--start);top:var(--height);animation:bee-flight var(--duration) ease-in-out var(--delay) infinite alternate}
-.bee-run img{display:block;width:auto;height:var(--size);max-width:65px;object-fit:contain;animation:bee-turn calc(var(--duration) * 2) steps(1,end) var(--delay) infinite}
-@keyframes bee-flight{0%{left:var(--start);transform:translateY(0)}55%{transform:translateY(4px)}100%{left:var(--end);transform:translateY(0)}}
-@keyframes bee-turn{0%{transform:scaleX(var(--facing))}50%{transform:scaleX(calc(-1 * var(--facing)))}}
+.bee-run i{position:absolute;left:-66px;top:var(--height);animation:bee-flight 12s linear var(--delay) infinite}
+.bee-run img{display:block;width:auto;height:var(--size);max-width:65px;object-fit:contain}
+@keyframes bee-flight{0%{left:-66px;transform:translateY(0)}55%{transform:translateY(4px)}100%{left:100%;transform:translateY(0)}}
 @media (prefers-reduced-motion:reduce){
 .notice-track,.bee-run i,.bee-run img{animation:none}
 .notice-track{width:100%;justify-content:center}
@@ -221,7 +220,7 @@ G vs H vs I　☆　2位⑩・3位⑪</p></details>
 FINAL
 ☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details></template>
 <script>
-var VERSION = '12/11-7';
+var VERSION = '12/11-8';
 var TOUR_DAY = '';
 var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
 var cbn = 0;
@@ -381,12 +380,16 @@ function inputDesk(){
  const progress=rows(base+3).filter(r=>/^第[1-4１-４]/.test(r[13])).map(r=>'<p>'+esc(r[13])+'　'+esc(r[14])+'</p>').join('');
  return h+section(sports[sport]+'敗者復活戦','<small>入力済み'+(sport?'人数':'チーム数')+'</small>'+progress);
 }
-// Each crossing draws independently from ten equally likely outcomes.
+// Each batch of ten crossings uses the requested proportions.
 const swarm=document.querySelector('.bee-run');
 const [birthday,slim,ponytail,rocker,plain]=Array.from(swarm.querySelectorAll('img'),img=>img.src);
 const flights=[plain,plain,plain,plain,birthday,birthday,slim,ponytail,rocker,null];
+// Draw without replacement in batches of ten to avoid long runs of empty flights.
+const remainingFlights=[];
 function drawBee(bee){
- const sprite=flights[Math.floor(Math.random()*flights.length)];
+ if(!remainingFlights.length)remainingFlights.push(...flights);
+ const index=Math.floor(Math.random()*remainingFlights.length);
+ const [sprite]=remainingFlights.splice(index,1);
  bee.style.visibility=sprite?'visible':'hidden';
  if(sprite)bee.firstElementChild.src=sprite;
  bee.style.setProperty('--size',sprite===plain?'25px':'38px');
@@ -395,13 +398,8 @@ const plainBee=swarm.lastElementChild;
 swarm.append(plainBee.cloneNode(true),plainBee.cloneNode(true));
 Array.from(swarm.children).forEach((bee,i)=>{
 
- const right=Math.random()<0.5;
- const leftEdge='-66px';
- const rightEdge='100%';
- const duration=7+Math.random()*9;
- const values={start:right?leftEdge:rightEdge,end:right?rightEdge:leftEdge,
-   facing:right?1:-1,duration:duration+'s',delay:(-Math.random()*duration*2)+'s',
-
+ // Distribute launches across one cycle so arrivals continue at a steady pace.
+ const values={delay:-(i+0.5)*12/swarm.children.length+'s',
    height:(Math.random()*9)+'px',rest:(i*13.8)+'%'};
  Object.entries(values).forEach(([key,value])=>bee.style.setProperty('--'+key,value));
  drawBee(bee);
