@@ -6,6 +6,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans
 #sports{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
 #sports button{white-space:pre;min-width:6.8em;padding:5px 8px;line-height:1.35}
 #sports button::first-line{font-weight:700}
+.formLink{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:bold}
 </style></head><body><header><div class="wrap"><div class="bar"><h1>3GO還暦カップ</h1><button id="theme"></button></div><div class="bar"><div id="sports"></div><button id="reload">最新にする</button></div><small id="stamp">読み込み中…</small></div></header><main><div id="warning" role="status"></div><div id="view"></div><div id="debug"></div><footer>有志が作った<wbr>非公式の速報です。<wbr>正式な案内・結果は<wbr>大会本部の発表を<wbr>見てください。<br>版 <span id="version"></span></footer></main><nav aria-label="表示切り替え"><div id="tabs"></div></nav><div id="toast" role="status"></div>
 <template id="guide">
 <section><h3>3GO 還暦CUP　チーム戦<br>12月12日（土） タイムテーブル</h3>
@@ -200,7 +201,7 @@ G vs H vs I　☆　2位⑩・3位⑪</p></details>
 FINAL
 ☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details></template>
 <script>
-var VERSION = '12/11-4';
+var VERSION = '12/11-5';
 var TOUR_DAY = '';
 var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
 var cbn = 0;
@@ -308,6 +309,58 @@ const matchFormats = {
  '決勝戦':'3セット先取。上位トーナメント1位は1勝0敗からスタート。投てき順はドローショット。エンドフリー／ターン・時間無制限（天候・時間によっては制限あり）。'
 };
 let selectedFormat='';
+let inputForms=new Map(), formsBusy=false;
+async function loadInputForms(){
+ if(formsBusy||testing||location.hash!=='#honbu')return;
+ formsBusy=true;
+ try{
+   const tab={name:'フォーム一覧',range:'A:B'};
+   const grid=await getTabFetch(tab).catch(()=>getTabScript(tab));
+   const links=new Map();
+   if(grid[0]?.[0]==='フォーム名')for(const [label,address] of grid.slice(1)){
+     try{
+       const url=new URL(address);
+       if(url.origin==='https://docs.google.com'&&/^\/forms\/d\/(?:e\/)?[\w-]+\/viewform$/.test(url.pathname))
+         links.set(label,url.href);
+     }catch{}
+   }
+   inputForms=links;
+ }catch{inputForms.clear()}
+ finally{formsBusy=false;render()}
+}
+function inputDesk(){
+ const base=sport*5;
+ function section(label,content){
+   const url=inputForms.get(label);
+   const link=url?'<a class="formLink" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(label)+'の得点を入力する ↗</a>':'<small>'+ (testing?'テスト表示':'回答フォームを取得できていません')+'</small>';
+   return '<section><h3>'+label+'</h3>'+content+link+'</section>';
+ }
+ function entry(id){const r=rows(base).find(r=>r[0]===id);return esc(id)+(r?.[1]?'　'+esc(r[1]):'')}
+ let h='<h2>結果入力の確認</h2><p>未入力には、これから行う試合も含まれます。フォーム送信後は「最新にする」で確認してください。</p>';
+ if(errors.length||busy||!last)return h+'<section>最新のデータを確認中です。「最新にする」で再取得できます。</section>';
+ if(!sport){
+   const pairs=new Set(rows(2).map(r=>[r[2],r[6]].sort().join('|')));
+   let groups='',total=0;
+   for(const group of 'ABCD'){
+     const ids=rows(0).map(r=>r[0]).filter(id=>id?.startsWith(group+'-'));
+     if(new Set(ids).size!==6||ids.length!==6)return h+'<p>受付番号を確認できません。</p>';
+     const pending=[];
+     ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>{
+       if(!pairs.has([a,b].sort().join('|')))pending.push(entry(a)+' 対 '+entry(b));
+     }));
+     total+=pending.length;
+     groups+='<details><summary>'+group+'組　未入力 '+pending.length+'試合</summary>'+pending.map(v=>'<p>'+v+'</p>').join('')+'</details>';
+   }
+   h+=section('チーム戦予選','<p>入力済み '+(60-total)+' / 60試合</p>'+groups);
+ }else{
+   h+=section('シングルス戦予選','<p>回答 '+rows(7).filter(r=>r[0]).length+'件</p><small>通常予選の組み合わせは大会本部で確認してください。</small><br>');
+   const played=new Set(rows(10).map(r=>r[1]));
+   const pending=rows(5).filter(r=>r[0]&&r[0]!=='12'&&!played.has(r[0]));
+   h+=section('3GO特別対戦','<details><summary>未入力 '+pending.length+'人</summary>'+pending.map(r=>'<p>'+entry(r[0])+'</p>').join('')+'</details>');
+ }
+ const progress=rows(base+3).filter(r=>/^第[1-4１-４]/.test(r[13])).map(r=>'<p>'+esc(r[13])+'　'+esc(r[14])+'</p>').join('');
+ return h+section(sports[sport]+'敗者復活戦','<small>入力済み'+(sport?'人数':'チーム数')+'</small>'+progress);
+}
 function render(){
  document.documentElement.classList.toggle('dark',dark);$('theme').textContent=dark?'明るくする':'暗くする';stamp();
  actions('sports',[sports[0]+'\n12/12（土）',sports[1]+'\n12/13（日）'],sport,i=>{selectedFormat='';sport=i;save('sport',i);group='';render();scrollTo(0,0)});
@@ -361,11 +414,13 @@ function render(){
  for(let g of (sport?['']:['','A','B','C','D'])){let rr=qual.filter(r=>r[1]&&(!g||r[1].startsWith(g+'-')));h+=(sport?'':'<h4>'+(g?g+'組':'全体')+'</h4>')+rr.map(r=>standings(r)).join('')}h+='</section><section><h3>敗者復活順位</h3><small>'+metadata(data[base+3]||[],13)+'</small>'+(rev.some(r=>r[1])?rev.filter(r=>r[1]).map(r=>standings(r,true)).join(''):'<p>まだ試合がありません</p>')+'</section>';
  let draw=rows(11).filter(r=>r[0]&&r[1]&&r[2]);if(draw.length)h+='<section><h3>ドローショット結果</h3>'+draw.map(r=>'<p>'+r.slice(0,3).map(esc).join('　')+'</p>').join('')+'</section>'}
  if(page===3)h+=$(sport?'singlesGuide':'guide').innerHTML;
- $('view').innerHTML=h;if($('pick'))$('pick').onchange=e=>{selectedFormat='';save('id'+sport,e.target.value);render()};if($('format'))$('format').onchange=e=>{selectedFormat=e.target.value;render();$('format').focus()};if($('group'))$('group').onchange=e=>{group=e.target.value;render()};
+ const desk=location.hash==='#honbu';
+ document.querySelector('nav').hidden=desk;
+ $('view').innerHTML=desk?inputDesk():h;if($('pick'))$('pick').onchange=e=>{selectedFormat='';save('id'+sport,e.target.value);render()};if($('format'))$('format').onchange=e=>{selectedFormat=e.target.value;render();$('format').focus()};if($('group'))$('group').onchange=e=>{group=e.target.value;render()};
  $('debug').innerHTML=location.hash==='#debug'?'<section><h3>読み込みの確認</h3>'+tables.map(([n],i)=>'<div>'+n+'　'+(data[i]?.length??0)+'行</div>').join('')+'</section>':'';
 }
-$('theme').onclick=()=>{dark=!dark;save('theme',dark?'dark':'light');render()};$('reload').onclick=()=>refresh(true);
-onhashchange=render;render();refresh();setInterval(refresh,60000+Math.random()*6000);setInterval(stamp,10000);
+$('theme').onclick=()=>{dark=!dark;save('theme',dark?'dark':'light');render()};$('reload').onclick=()=>{refresh(true);loadInputForms()};
+onhashchange=()=>{render();loadInputForms()};render();refresh();loadInputForms();setInterval(refresh,60000+Math.random()*6000);setInterval(stamp,10000);
 var verBusy = false;
 function checkVersion(now){
   if (testing || verBusy || location.protocol === 'file:') return; verBusy = true;
