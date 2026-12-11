@@ -17,11 +17,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans
 .bee-run img{display:block;width:auto;height:var(--size);max-width:65px;object-fit:contain}
 @keyframes bee-flight{0%{left:var(--entry,-66px);transform:translateY(0)}55%{transform:translateY(4px)}100%{left:100%;transform:translateY(0)}}
 @media (prefers-reduced-motion:reduce){
-.notice-track,.bee-run i,.bee-run img{animation:none}
-.notice-track{width:100%;justify-content:center}
-.notice-track span{white-space:normal;min-width:0;padding-inline:4px}
-.notice-track span[aria-hidden]{display:none}
-.bee-run i{left:var(--rest)}
+.notice-track{animation-duration:28s}
+.bee-run i{animation-duration:24s;animation-delay:calc(var(--delay) * 2);animation-name:bee-glide}
+@keyframes bee-glide{from{left:var(--entry,-66px)}to{left:100%}}
 }
 body:has(.bee-run) main{padding-bottom:164px}
 #toast{bottom:calc(120px + env(safe-area-inset-bottom))}
@@ -220,7 +218,7 @@ G vs H vs I　☆　2位⑩・3位⑪</p></details>
 FINAL
 ☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details></template>
 <script>
-var VERSION = '12/11-8';
+var VERSION = '12/11-9';
 var TOUR_DAY = '';
 var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
 var cbn = 0;
@@ -405,11 +403,11 @@ Array.from(swarm.children).forEach((bee,i)=>{
 
  // Distribute launches across one cycle so arrivals continue at a steady pace.
  const values={delay:-(i+0.5)*12/swarm.children.length+'s',
-   height:(Math.random()*9)+'px',rest:(12+i*31)+'%'};
+   height:(Math.random()*9)+'px',};
  Object.entries(values).forEach(([key,value])=>bee.style.setProperty('--'+key,value));
  drawBee(bee);
  bee.addEventListener('animationiteration',event=>{
-   if(event.target===bee&&event.animationName==='bee-flight')drawBee(bee);
+   if(event.target===bee)drawBee(bee);
  });
 });
 function render(){
