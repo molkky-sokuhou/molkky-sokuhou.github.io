@@ -15,7 +15,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans
 .bee-run{position:relative;display:block;height:54px;overflow:hidden;pointer-events:none;background:var(--bg)}
 .bee-run i{position:absolute;left:-66px;top:var(--height);animation:bee-flight 12s linear var(--delay) infinite}
 .bee-run img{display:block;width:auto;height:var(--size);max-width:65px;object-fit:contain}
-@keyframes bee-flight{0%{left:-66px;transform:translateY(0)}55%{transform:translateY(4px)}100%{left:100%;transform:translateY(0)}}
+@keyframes bee-flight{0%{left:var(--entry,-66px);transform:translateY(0)}55%{transform:translateY(4px)}100%{left:100%;transform:translateY(0)}}
 @media (prefers-reduced-motion:reduce){
 .notice-track,.bee-run i,.bee-run img{animation:none}
 .notice-track{width:100%;justify-content:center}
@@ -386,21 +386,26 @@ const [birthday,slim,ponytail,rocker,plain]=Array.from(swarm.querySelectorAll('i
 const flights=[plain,plain,plain,plain,birthday,birthday,slim,ponytail,rocker,null];
 // Draw without replacement in batches of ten to avoid long runs of empty flights.
 const remainingFlights=[];
-function drawBee(bee){
+function nextFlight(){
  if(!remainingFlights.length)remainingFlights.push(...flights);
  const index=Math.floor(Math.random()*remainingFlights.length);
  const [sprite]=remainingFlights.splice(index,1);
- bee.style.visibility=sprite?'visible':'hidden';
- if(sprite)bee.firstElementChild.src=sprite;
+ return sprite;
+}
+function drawBee(bee){
+ let sprite=nextFlight();
+ // A rest delays this arrival instead of hiding one of the three bees for an entire lap.
+ bee.style.setProperty('--entry',sprite?'-66px':'-125px');
+ while(!sprite)sprite=nextFlight();
+ bee.firstElementChild.src=sprite;
  bee.style.setProperty('--size',sprite===plain?'25px':'38px');
 }
-const plainBee=swarm.lastElementChild;
-swarm.append(plainBee.cloneNode(true),plainBee.cloneNode(true));
+swarm.replaceChildren(...Array.from(swarm.children).slice(0,3));
 Array.from(swarm.children).forEach((bee,i)=>{
 
  // Distribute launches across one cycle so arrivals continue at a steady pace.
  const values={delay:-(i+0.5)*12/swarm.children.length+'s',
-   height:(Math.random()*9)+'px',rest:(i*13.8)+'%'};
+   height:(Math.random()*9)+'px',rest:(12+i*31)+'%'};
  Object.entries(values).forEach(([key,value])=>bee.style.setProperty('--'+key,value));
  drawBee(bee);
  bee.addEventListener('animationiteration',event=>{
