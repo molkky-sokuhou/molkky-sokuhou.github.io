@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>3GO還暦カップ｜非公式速報</title>
+<style>
+*{box-sizing:border-box}html{--bg:#f6f5ef;--paper:#fff;--ink:#202c29;--sub:#53615a;--line:#cbd2c9;--accent:#09634e;--tint:#e0f0e6;--warn:#9b4100;color-scheme:light}html.dark{--bg:#151c19;--paper:#202a25;--ink:#eff5ef;--sub:#becac3;--line:#49594f;--accent:#8fe0bd;--tint:#2a4035;--warn:#ffb276;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}header,nav{background:var(--paper);z-index:2}header{position:sticky;top:0;border-top:4px solid var(--accent);border-bottom:1px solid var(--line)}.wrap,main,nav div{max-width:720px;margin:auto;padding:10px 14px}.bar{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}h1{font-size:22px;margin:0}button,select{font:inherit;font-size:15px;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:5px 10px;max-width:100%;cursor:pointer}button[aria-pressed=true]{background:var(--accent);color:var(--paper);border-color:var(--accent)}small,footer,.muted{color:var(--sub);font-size:14px}.stale,#warning{color:var(--warn)}main{padding-bottom:110px}h2{font-size:26px;margin:18px 0 12px}h3{font-size:19px;margin:0 0 8px}h2,h3,summary,footer,.empty{word-break:keep-all;overflow-wrap:anywhere}section,details{background:var(--paper);border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:14px}summary{cursor:pointer;font-weight:700;padding:5px 0}select{width:100%}.score{font-size:21px;font-weight:700}.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}.mine{background:var(--tint)}footer{border-top:1px solid var(--line);padding-top:14px;margin-top:22px}nav{position:fixed;bottom:0;width:100%;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}nav div{display:grid;grid-template-columns:repeat(4,1fr);padding:4px}nav button{border:0;padding:4px;font-weight:bold}#toast{position:fixed;bottom:calc(66px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:6px;padding:6px 14px;white-space:nowrap}#toast:empty{display:none}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}details p{white-space:pre-line}p{margin:8px 0}
+</style></head><body><header><div class="wrap"><div class="bar"><h1>3GO還暦カップ</h1><button id="theme"></button></div><div class="bar"><div id="sports"></div><button id="reload">最新にする</button></div><small id="stamp">読み込み中…</small></div></header><main><div id="warning" role="status"></div><div id="view"></div><div id="debug"></div><footer>有志が作った<wbr>非公式の速報です。<wbr>正式な案内・結果は<wbr>大会本部の発表を<wbr>見てください。<br>版 <span id="version"></span></footer></main><nav aria-label="表示切り替え"><div id="tabs"></div></nav><div id="toast" role="status"></div>
+<template id="guide">
+<section><h3>3GO 還暦CUP　チーム戦<br>12月12日（土） タイムテーブル</h3>
+<p>8：00　開場<br>8：30　受付け<br>9：00　大会説明　など<br>9：30～12：00　予選<br>12：00～13：30　お昼休憩＆遠投合戦<br>13：30～15：30　上位トーナメント<br>　　　　　　　　 敗者復活戦<br>15：45～16：30　決勝戦<br>　　　　　　　　 表彰<br>18：30～20：00　棒年会</p></section>
+<h3>3GO 還暦カップ チーム戦　試合方式</h3>
+<details><summary>① 予選リーグ　9：30～12：00</summary><p>24チームを4グループ（各6チーム）に分け、総当たり戦を行います
+グループ分けは受付けでくじ引きをしてもらいます
+・各チーム5試合
+・表裏・12ターン制
+・投てき順はドローショットで決定</p><h4>【ポイント配分】</h4><p>勝ち＝2ポイント
+50点上がり＝＋0.5ポイント
+5ターン上がり＝＋0.5ポイント
+引き分け＝0.5ポイント
+負け＝0ポイント</p><p>50点上がり・5ターン上がりの0.5ポイントが、勝ちポイントに加算されます
+例①）表／勝ち＆50点上がり＝2.5ポイント
+　　　裏／引き分け＝0.5ポイント
+　　　合計　3ポイント
+例②）表／勝ち＆50点上がり＆5ターン上がり＝3ポイント
+　　　裏／負け＝0ポイント
+　　　合計　3ポイント</p><p>予選終了後、24チームの総ポイントで順位を決定します
+合計ポイント・合計得点ともに同じ場合は、ドローショットにより順位を決定します
+▶上位12チーム：上位トーナメント
+▶下位12チーム：敗者復活戦</p></details>
+<details><summary>③ 敗者復活戦　13：30～15：30</summary><p>敗者復活戦は、予選下位12チームと上位トーナメントの敗退チームが参加
+・表裏／10ターン／投てき順はドローショット
+・勝敗に関係なく、全チームが次の試合へ進みます
+・4試合目終了時点で、敗者復活戦に参加した全チームの平均得点を比較します
+・最も平均得点の高い1チームが決勝進出します
+平均得点＝敗者復活戦の合計得点 ÷ 実際に出場したセット数</p>
+<h4>1試合目（予選下位12チーム）</h4><small>コート　対戦</small><p>
+下位1位 vs 下位9位 vs 下位12位
+下位2位 vs 下位8位 vs 下位11位
+下位3位 vs 下位7位 vs 下位10位
+下位4位 vs 下位5位 vs 下位6位
+</p>
+<h4>2試合目（上位1回戦の敗者①～⑥が合流）</h4><small>コート　対戦</small><p>
+下位1位 vs 上位敗者① vs 下位10位
+下位9位 vs 上位敗者② vs 下位4位
+下位12位 vs 上位敗者⑤ vs 下位2位
+下位8位 vs 上位敗者③ vs 下位5位
+下位7位 vs 上位敗者④ vs 下位6位
+下位3位 vs 上位敗者⑥ vs 下位11位
+</p>
+<h4>3試合目（上位2回戦の敗者⑦～⑨が合流）</h4><small>コート　対戦</small><p>
+下位1位 vs 上位敗者② vs 下位11位
+下位9位 vs 上位敗者⑦ vs 下位3位
+下位12位 vs 上位敗者⑧ vs 下位5位
+下位8位 vs 上位敗者⑨ vs 上位敗者⑤
+下位7位 vs 上位敗者① vs 上位敗者③
+下位2位 vs 上位敗者④ vs 下位4位
+下位10位 vs 上位敗者⑥ vs 下位6位
+</p>
+<h4>4試合目（上位3回戦の敗者⑩～⑪が合流）</h4><small>コート　対戦</small><p>
+下位1位 vs 上位敗者⑪ vs 下位3位
+下位9位 vs 上位敗者⑨ vs 下位6位
+下位12位 vs 上位敗者⑥ vs 下位4位
+下位8位 vs 上位敗者④ vs 上位敗者②
+下位7位 vs 上位敗者⑦ vs 下位5位
+下位2位 vs 上位敗者⑧ vs 上位敗者①
+下位10位 vs 上位敗者③ vs 上位敗者⑤
+下位11位 vs 上位敗者⑩
+</p>
+<p>※数の関係上2チーム戦と3チーム戦があることをご了承ください</p></details>
+<details><summary>④ 敗者復活戦からの決勝進出</summary><p>4試合目終了時点で、敗者復活戦に参加した全チームの平均得点を比較します
+※同点の場合は予選順位の高いチーム
+平均得点＝敗者復活戦の合計得点／実際の出場セット数 → ★勝者（上位決勝戦へ）</p></details>
+<details><summary>⑤ 決勝戦　15：45～16：30</summary><p>3セット先取
+上位トーナメント1位のチームには、1セットのアドバンテージを与え、1勝0敗からスタート
+上位トーナメント1位は2勝、敗者復活戦1位は3勝することで優勝となります
+投てき順：ドローショット
+エンドフリー／ターン・時間無制限（天候・時間によっては制限を設ける場合があります）
+FINAL
+☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details>
+<details><summary>【チーム戦大会全体の流れ】</summary><p>予選 24チーム</p><p>上位12チーム
+1回戦 6試合　勝者 A～F　敗者 ①～⑥
+2回戦 3試合　勝者 G・H・I　敗者 ⑦～⑨
+3回戦 3チーム戦　☆　敗者 ⑩・⑪</p><p>下位12チーム
+敗者復活戦
+1試合目　4試合
+2試合目　6試合
+3試合目　7試合
+4試合目　8試合
+平均得点1位 ★</p><p>決勝 ☆ VS ★</p></details>
+</template><script>
+var VERSION = '12/11-1';
+var TOUR_DAY = '';
+var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
+var cbn = 0;
+function gvizUrl(tab, handler){
+  return 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?headers=0&sheet=' + encodeURIComponent(tab.name) + '&range=' + tab.range +
+    '&tqx=' + encodeURIComponent('out:json' + (handler ? ';responseHandler:' + handler : '')) + '&_=' + Date.now();
+}
+function colNo(s){ var x = 0; for (var i = 0; i < s.length; i++) x = x * 26 + s.charCodeAt(i) - 64; return x - 1; }
+function tableToGrid(res, tab){
+  if (!res || res.status === 'error' || !res.table) throw new Error('read error');
+  /* Google leaves out empty columns, so put every value back under its real column letter */
+  var cols = res.table.cols || [], start = colNo((String(tab && tab.range || 'A').match(/^[A-Z]+/) || ['A'])[0]);
+  var pos = cols.map(function(c, i){ return c && /^[A-Z]{1,3}$/.test(c.id || '') ? colNo(c.id) - start : i; });
+  function place(vals){ var out = []; vals.forEach(function(x, i){ var p = pos[i] != null ? pos[i] : i; while (out.length < p) out.push(''); out[p] = x; }); return out; }
+  var rows = (res.table.rows || []).map(function(row){ return place((row.c || []).map(function(c){ if (!c) return ''; var x = c.f != null ? c.f : c.v; return x == null ? '' : String(x); })); });
+  /* Google sometimes turns the first row into column labels even with headers=0: put it back */
+  if (res.table.parsedNumHeaders > 0 || cols.some(function(c){ return c && c.label; })) rows.unshift(place(cols.map(function(c){ return c && c.label ? String(c.label) : ''; })));
+  return rows;
+}
+function getTabFetch(tab){
+  return fetch(gvizUrl(tab), { cache: 'no-store', signal: AbortSignal.timeout(10000) }).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+    .then(function(t){ return tableToGrid(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)), tab); });
+}
+function getTabScript(tab){
+  return new Promise(function(ok, ng){
+    var name = '__gv' + (++cbn), sc = document.createElement('script');
+    var tm = setTimeout(function(){ cleanup(); ng(new Error('timeout')); }, 15000);
+    function cleanup(){ clearTimeout(tm); try { delete window[name]; } catch(e){ window[name] = undefined; } sc.remove(); }
+    window[name] = function(res){ cleanup(); try { ok(tableToGrid(res, tab)); } catch(e){ ng(e); } };
+    sc.onerror = function(){ cleanup(); ng(new Error('script')); };
+    sc.src = gvizUrl(tab, name); document.head.appendChild(sc);
+  });
+}
+const sports=['チーム戦','シングルス戦'], pages=['自分','試合結果','順位','大会の案内'];
+const tables=[
+ ['チーム戦受付','A:E',1,'参加者名'],['チーム戦予選集計','A:I',6,'進出区分'],['フォームの回答 1','A:J',1,'第何試合'],['チーム戦敗者復活集計','A:O',14,'入力済チーム数'],['チーム戦敗者復活回答','A:K',1,'ステージ'],
+ ['シングルス戦受付','A:E',1,'参加者名'],['シングルス戦予選集計','A:O',2,'選手名'],['シングルス戦予選回答','A:I',1,'選手①'],['シングルス戦敗者復活集計','A:Q',14,'入力済人数'],['シングルス戦敗者復活回答','A:K',1,'試合'],['3GO特別対戦回答','A:D',3,'3GO'],['ドローショット結果','A:C',2,'優先順']
+];
+const params=new URLSearchParams(location.search), testing=params.get('test')==='1';
+const key='3go60.'+(testing?'test.':''), $=id=>document.getElementById(id);
+function get(k){try{return localStorage.getItem(key+k)||''}catch{return ''}}
+function save(k,v){try{localStorage.setItem(key+k,v)}catch{}}
+let sport=Number(get('sport')==='1'),page=0,group='',data=[],last=0,rosterAt=0,busy=false,timer,errors=[];
+let dark=get('theme')?get('theme')==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+const rows=i=>(data[i]||[]).slice(1), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',2400)}
+function stamp(){let mins=Math.floor((Date.now()-last)/60000);$('stamp').className=last&&mins>=3?'stale':'';$('stamp').textContent=last?(mins>=3?mins+'分前の内容':new Date(last).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+' 時点の内容'):busy?'読み込み中…':'更新時刻未取得'}
+function mock(i){
+ const singles=i>=5, k=i%5, n=singles?20:24, stage=Number(params.get('stage'))||1;
+ const id=j=>singles?String(j+1):'ABCD'[Math.floor(j/6)]+'-'+(j%6+1);
+ const count=stage===1?0:singles?40:stage===2?30:60;
+ let list=[], header=[];header[tables[i][2]]=tables[i][3];
+ if(i===0)header[0]="くじ引き番号";
+ if(i===11){if(stage===3)list.push(['チーム戦',id(0),1])}
+ else if(i===10){if(stage>1)list.push(['2026/12/11 12:00','1',45,50])}
+ else if(k===0||k===1||k===3){
+ for(let j=0;j<n;j++){let games=stage===1?0:stage===2?2:5;
+ if(k===0)list.push([id(j),'','','',(singles?'選手 ':'チーム ')+(j+1)]);
+ if(k===1)list.push(singles?[games?j+1:1,id(j),'',games,0,games*2,2*games,0,2*games,78*games,'集計中']:[games?j+1:1,id(j),'',games,2*games,78*games,stage===3?(j<12?'上位トーナメント':'敗者復活戦'):'集計中']);
+ if(k===3&&stage===3&&j>=n/2)list.push([j-n/2+1,id(j),'',j+1,80,75,82,83,8,320,40,'集計完了']);
+ }
+ if(k===1&&!singles){list[0][8]=count+' / 60';list[3][8]='集計中'}
+ }else{
+ let total=k===2?count:stage===3?4:0;
+ for(let j=0;j<total;j++){let a=j%n,b=singles?(a+1)%n:a-a%6+(a%6+1+Math.floor(j/n))%6,t='2026/12/11 '+String(9+Math.floor(j/60)).padStart(2,'0')+':'+String(j%60).padStart(2,'0');
+ list.push(k===4?[t,'第1',id(n-1),40,45,id(n-2),42,43]:[t,...(singles?[]:['第1試合']),id(a),40,45,2,id(b),42,43,2])}}
+ const positions=Array.from({length:17},(_,x)=>x).filter(x=>header[x]||list.some(r=>r[x]!==undefined&&r[x]!==''));
+ return {table:{cols:positions.map(x=>({id:String.fromCharCode(65+x),label:header[x]||''})),rows:list.map(r=>({c:positions.map(x=>({v:r[x]??''}))}))}}
+}
+async function refresh(manual=false){
+ if(busy)return;busy=true;$('reload').disabled=true;stamp();
+ const before=JSON.stringify(data), roster=Date.now()-rosterAt>=600000;
+ let failed=[];
+ await Promise.all(tables.map(async ([name,range,col,sign],i)=>{
+ if(!roster && [0,5,11].includes(i))return;
+ try{const tab={name,range};let g=testing?tableToGrid(mock(i),tab):await getTabFetch(tab).catch(()=>getTabScript(tab));
+ if(!String(g[0]?.[col]||'').includes(sign)||i===0&&!g[0][0]?.includes('くじ引き番号')||i===5&&g[1]?.[0]&&!/^\d+$/.test(g[1][0]))throw Error('shape');
+ // Isolate mixed-type cells when the column's majority type hides a value.
+ if(!testing){
+   const cell=async(address)=>{const part={name,range:address};
+     const grid=await getTabFetch(part).catch(()=>getTabScript(part));
+     return grid.flat().find(v=>v!=='')||''};
+   if(i===0||i===5)await Promise.all(g.slice(1).map(async(r,j)=>{
+     if(r[0]&&!r[4])r[4]=await cell('E'+(j+2));
+   }));
+   if(i===6)await Promise.all([3,4].map(async j=>{
+     if(g[j]?.[13]&&!g[j][14])g[j][14]=await cell('O'+(j+1));
+   }));
+ }
+ data[i]=g.map(r=>r.map(v=>/^#(N\/A|REF!|VALUE!|DIV\/0!)/.test(v)?'':v));
+ }catch(e){failed.push(name+'：'+(e.message==='shape'?'表の形が変わったため正しく読めません。正式な情報は大会本部へ':'読み込めませんでした'))}
+ }));
+ if(!failed.length){last=Date.now();if(roster)rosterAt=last}errors=failed;busy=false;$('reload').disabled=false;render();
+ if(manual)toast(failed.length?'読み込めませんでした':before===JSON.stringify(data)?'変更なし':'更新しました');
+}
+function actions(id,labels,selected,fn){let el=$(id);el.replaceChildren(...labels.map((label,i)=>{let b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',i===selected);b.onclick=()=>fn(i);return b}))}
+function render(){
+ document.documentElement.classList.toggle('dark',dark);$('theme').textContent=dark?'明るくする':'暗くする';stamp();
+ actions('sports',sports,sport,i=>{sport=i;save('sport',i);group='';render();scrollTo(0,0)});
+ actions('tabs',pages,page,i=>{page=i;render();scrollTo(0,0)});
+ $('warning').textContent=errors.join('　');$('version').textContent=VERSION;
+ const base=sport*5,roster=rows(base),qual=rows(base+1),rev=rows(base+3),self=get('id'+sport);
+ const names=new Map(roster.filter(r=>r[0]).map(r=>[r[0],r[4]||r[1]]));
+ function name(id){return esc(names.get(id)||qual.find(r=>r[1]===id)?.[2]||id)}
+ const matches=[];
+ function match(r,stage,sides){if(r[0]&&sides.some(p=>p[0]))matches.push({time:r[0],stage,sides:sides.filter(p=>p[0])})}
+ for(let r of rows(base+2)){let a=sport?1:2;match(r,sport?'予選':r[1],[r.slice(a,a+4),r.slice(a+4,a+8)])}
+ for(let r of rows(base+4))match(r,'敗者復活 '+r[1],[r.slice(2,5),r.slice(5,8),r.slice(8,11)]);
+ if(sport)for(let r of rows(10))match(r,'3GO特別対戦',[[r[1],r[2]],['12',r[3]]]);
+ const mine=m=>m.sides.some(p=>p[0]===self);
+ matches.reverse().sort((a,b)=>Number(mine(b))-Number(mine(a))||(Date.parse(b.time)-Date.parse(a.time)||0));
+ function cards(ms){return ms.map(m=>'<section><small>'+esc(m.stage)+' ・ '+esc(m.time)+'</small>'+m.sides.map(([id,front,back,pt])=>'<div class="row '+(self===id?'mine':'')+'"><b>'+name(id)+'</b><span>'+(back===undefined?esc(front)+'点':'表 '+esc(front)+'　裏 '+esc(back))+(pt?'　'+esc(pt)+'pt':'')+'</span></div>').join('')+'</section>').join('')||'<p class="empty">まだ試合がありません</p>'}
+ function standings(r,recovery=false){let games=recovery?+r[8]:Number(r[3]||0)+(sport?Number(r[4]||0):0);
+ let result=r[recovery?11:sport?10:6];return '<div class="row '+(self===r[1]?'mine':'')+'"><div><b>'+esc(r[2]||names.get(r[1])||r[1])+'</b> <small>'+esc(r[1])+'</small><br>'+(games?esc(r[0]?r[0]+'位　':'')+(recovery?esc(r[8])+'セット　平均 '+esc(r[10])+'点':games+'試合　'+esc(r[sport?8:4])+'pt')+'　合計 '+esc(r[recovery||sport?9:5])+'点':'まだ試合がありません')+(result?' <small>'+esc(result)+'</small>':'')+'</div></div>'}
+ function metadata(grid,start){return grid.map(r=>r.slice(start).filter(Boolean).map(esc).join('　')).filter(Boolean).join('<br>')}
+ let h='<h2>'+pages[page]+'</h2>';
+ if(page===0){h+='<section><label for="pick">'+(sport?'自分の選手名':'自分のチーム')+'</label><select id="pick"><option value="">選んでください</option>'+[...names].map(([id])=>'<option value="'+esc(id)+'" '+(id===self?'selected':'')+'>'+esc(id)+'　'+name(id)+'</option>').join('')+'</select></section>';
+ if(self){let q=qual.find(r=>r[1]===self),v=rev.find(r=>r[1]===self);
+ h+='<section><h3>予選成績</h3>'+(q?standings(q)+(!Number(q[3])&&!Number(sport?q[4]:0)?'<small>0試合　'+esc(q[sport?8:4])+'pt　合計 '+esc(q[sport?9:5])+'点</small>':''):'集計待ち')+'</section>';
+ if(v)h+='<section class="score"><h3>敗者復活の成績</h3>'+standings(v,true)+'</section>';
+ if(sport)h+='<section>3GO特別対戦　'+(self==='12'?rows(10).length+'件入力済み':matches.some(m=>mine(m)&&m.stage==='3GO特別対戦')?'入力済み':'未入力')+'</section>';
+ h+='<h3>自分の試合結果</h3>'+cards(matches.filter(mine))}}
+ if(page===1){if(!sport)h+='<label>組で絞る <select id="group">'+['','A','B','C','D'].map(g=>'<option value="'+g+'" '+(group===g?'selected':'')+'>'+(g?g+'組':'すべての組')+'</option>').join('')+'</select></label>';
+ h+=cards(matches.filter(m=>!group||m.sides.some(p=>p[0].startsWith(group+'-'))))}
+ if(page===2){let stats=sport?metadata(data[base+1]||[],13):esc(qual[0]?.[8])+'　'+esc(qual[3]?.[8]);
+ h+='<section><h3>予選順位 <small>'+stats+'</small></h3>';
+ for(let g of (sport?['']:['','A','B','C','D'])){let rr=qual.filter(r=>r[1]&&(!g||r[1].startsWith(g+'-')));h+=(sport?'':'<h4>'+(g?g+'組':'全体')+'</h4>')+rr.map(r=>standings(r)).join('')}h+='</section><section><h3>敗者復活順位</h3><small>'+metadata(data[base+3]||[],13)+'</small>'+(rev.some(r=>r[1])?rev.filter(r=>r[1]).map(r=>standings(r,true)).join(''):'<p>まだ試合がありません</p>')+'</section>';
+ let draw=rows(11).filter(r=>r[0]&&r[1]&&r[2]);if(draw.length)h+='<section><h3>ドローショット結果</h3>'+draw.map(r=>'<p>'+r.slice(0,3).map(esc).join('　')+'</p>').join('')+'</section>'}
+ if(page===3)h+=sport?'<section>準備中</section>':$('guide').innerHTML;
+ $('view').innerHTML=h;if($('pick'))$('pick').onchange=e=>{save('id'+sport,e.target.value);render()};if($('group'))$('group').onchange=e=>{group=e.target.value;render()};
+ $('debug').innerHTML=location.hash==='#debug'?'<section><h3>読み込みの確認</h3>'+tables.map(([n],i)=>'<div>'+n+'　'+(data[i]?.length??0)+'行</div>').join('')+'</section>':'';
+}
+$('theme').onclick=()=>{dark=!dark;save('theme',dark?'dark':'light');render()};$('reload').onclick=()=>refresh(true);
+onhashchange=render;render();refresh();setInterval(refresh,60000+Math.random()*6000);setInterval(stamp,10000);
+var verBusy = false;
+function checkVersion(now){
+  if (testing || verBusy || location.protocol === 'file:') return; verBusy = true;
+  fetch('./?v=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
+    verBusy = false;
+    var m = t.match(/var VERSION = '([^']+)'/);
+    var tried = ''; try { tried = sessionStorage.getItem('3go60:ver') || ''; } catch(e){}
+    if (m && m[1] !== VERSION && m[1] !== tried){ try { sessionStorage.setItem('3go60:ver', m[1]); } catch(e){} toast('新しい版（' + m[1] + '）に切り替えます'); setTimeout(function(){ location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + location.hash); }, 1200); }
+  }, function(){ verBusy = false; });
+}
+setTimeout(checkVersion, 4000);
+setInterval(function(){ if (document.visibilityState === 'visible') checkVersion(); }, 300000);
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') checkVersion(); });
+</script></body></html>
