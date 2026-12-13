@@ -222,7 +222,7 @@ G vs H vs I　☆　2位⑩・3位⑪</p></details>
 FINAL
 ☆ 上位トーナメント1位 VS ★ 敗者復活戦1位</p></details></template>
 <script>
-var VERSION = '12/13-1';
+var VERSION = '12/13-2';
 var TOUR_DAY = '';
 var SHEET_ID = atob('dzdXeVVqcFBybHYwSDRhSlRKa2t2ZGd1cHU2MnU5OHM5dG5OczZmUVFTTjE=').split('').reverse().join('');
 var cbn = 0;
@@ -424,35 +424,6 @@ Array.from(swarm.children).forEach((bee,i)=>{
    if(event.target===bee)drawBee(bee);
  });
 });
-// Paper draw numbers are independent of the score form's registration numbers.
-const paperRounds=[
- [[2,17],[3,16],[4,15],[5,14],[6,13],[7,12],[8,11],[9,10]],
- [[1,17],[3,15],[4,14],[5,13],[6,12],[7,11],[8,10],[9,16]],
- [[1,16],[2,15],[4,13],[5,12],[6,11],[7,10],[8,9],[14,17]],
- [[1,15],[2,14],[3,13],[5,11],[6,10],[7,9],[8,17],[12,16]],
- [[1,14],[2,13],[3,12],[4,11],[6,9],[7,8],[10,17],[15,16]],
- [[1,13],[2,12],[3,11],[4,10],[5,9],[7,17],[8,16],[14,15]],
- [[1,12],[2,11],[3,10],[4,9],[5,8],[6,17],[13,16],[14,15]],
- [[1,11],[2,10],[3,9],[4,17],[5,7],[6,16],[12,15],[13,14]],
- [[1,10],[2,17],[3,8],[4,16],[5,6],[7,15],[11,14],[12,13]],
- [[1,9],[2,8],[3,17],[4,7],[5,16],[6,15],[11,13],[12,14]]
-];
-const patternLabels='①②③④⑤⑥⑦⑧⑨⑩';
-function personalPaperSchedule(){
- const id=Number(get('paperSingles'));
- const options=Array.from({length:17},(_,i)=>i+1).map(n=>'<option value="'+n+'" '+(n===id?'selected':'')+'>'+n+'番</option>');
- const schedule=id>=1&&id<=17?paperRounds.map((pairs,i)=>{
-   const pair=pairs.find(p=>p.includes(id));
-   const opponent=pair?pair.find(n=>n!==id)+'番と対戦':'休み';
-   return '<div class="row"><span>パターン'+patternLabels[i]+'</span><b>'+opponent+'</b></div>';
- }).join(''):'';
- return '<section><h3>通常予選の対戦表</h3><label for="paperNumber">紙の対戦表の番号</label><select id="paperNumber"><option value="">選んでください</option>'+options.join('')+'</select>'+schedule+'<p><small>結果入力には本部指定のくじ番号を使ってください。</small></p></section>';
-}
-function fullPaperSchedule(){
- return '<section><h3>通常予選の当日組み合わせ</h3>'+paperRounds.map((pairs,i)=>
-   '<details><summary>パターン'+patternLabels[i]+'（休み：'+(i+1)+'番）</summary><p>'+pairs.map(([a,b])=>a+'番 対 '+b+'番').join('<br>')+'</p></details>'
- ).join('')+'</section>';
-}
 function render(){
  document.documentElement.classList.toggle('dark',dark);$('theme').textContent=dark?'明るくする':'暗くする';stamp();
  actions('sports',[sports[0]+'\n12/12（土）',sports[1]+'\n12/13（日）'],sport,i=>{selectedFormat='';sport=i;save('sport',i);group='';render();scrollTo(0,0)});
@@ -473,7 +444,7 @@ function render(){
  let result=r[recovery?11:sport?10:6];return '<div class="row '+(self===r[1]?'mine':'')+'"><div><b>'+name(r[1])+'</b> <small>'+(names.get(r[1])?esc(r[1]):'')+'</small><br>'+(games?esc(r[0]?r[0]+'位　':'')+(recovery?esc(r[8])+'セット　平均 '+esc(r[10])+'点':games+'試合　'+esc(r[sport?8:4])+'pt')+'　合計 '+esc(r[recovery||sport?9:5])+'点':'まだ試合がありません')+(result?' <small>'+esc(result)+'</small>':'')+'</div></div>'}
  function metadata(grid,start){return grid.map(r=>r.slice(start).filter(Boolean).map(esc).join('　')).filter(Boolean).join('<br>')}
  let h='<h2>'+pages[page]+'</h2>';
- if(page===0){if(sport)h+=personalPaperSchedule();h+='<section><label for="pick">'+(sport?'成績・結果入力用の受付番号':'自分のチーム')+'</label><select id="pick"><option value="">選んでください</option>'+[...names].map(([id])=>'<option value="'+esc(id)+'" '+(id===self?'selected':'')+'>'+esc(id)+(names.get(id)?'　'+name(id):'')+'</option>').join('')+'</select></section>';
+ if(page===0){h+='<section><label for="pick">'+(sport?'自分の選手名':'自分のチーム')+'</label><select id="pick"><option value="">選んでください</option>'+[...names].map(([id])=>'<option value="'+esc(id)+'" '+(id===self?'selected':'')+'>'+esc(id)+(names.get(id)?'　'+name(id):'')+'</option>').join('')+'</select></section>';
  if(self){let q=qual.find(r=>r[1]===self),v=rev.find(r=>r[1]===self);
  const formats=sport?['予選リーグ','3GO特別対戦','上位1・2回戦','上位3回戦','敗者復活戦','決勝戦']:['予選リーグ','上位トーナメント','敗者復活戦','決勝戦'];
  const result=q?.[sport?10:6]||'';
@@ -508,12 +479,11 @@ function render(){
  h+='<section><h3>予選順位 <small>'+stats+'</small></h3>';
  for(let g of (sport?['']:['','A','B','C','D'])){let rr=qual.filter(r=>r[1]&&(!g||r[1].startsWith(g+'-')));h+=(sport?'':'<h4>'+(g?g+'組':'全体')+'</h4>')+rr.map(r=>standings(r)).join('')}h+='</section><section><h3>敗者復活順位</h3><small>'+metadata(data[base+3]||[],13)+'</small>'+(rev.some(r=>r[1])?rev.filter(r=>r[1]).map(r=>standings(r,true)).join(''):'<p>まだ試合がありません</p>')+'</section>';
  let draw=rows(11).filter(r=>r[0]&&r[1]&&r[2]);if(draw.length)h+='<section><h3>ドローショット結果</h3>'+draw.map(r=>'<p>'+r.slice(0,3).map(esc).join('　')+'</p>').join('')+'</section>'}
- if(page===3&&sport)h+=fullPaperSchedule();
  if(page===3)h+=$(sport?'singlesGuide':'guide').innerHTML;
  const desk=location.hash==='#honbu';
  $('honeyNotice').hidden=desk;
  document.querySelector('nav').hidden=desk;
- $('view').innerHTML=desk?inputDesk():h;if($('paperNumber'))$('paperNumber').onchange=e=>{save('paperSingles',e.target.value);render()};if($('pick'))$('pick').onchange=e=>{selectedFormat='';save('id'+sport,e.target.value);render()};if($('format'))$('format').onchange=e=>{selectedFormat=e.target.value;render();$('format').focus()};if($('group'))$('group').onchange=e=>{group=e.target.value;render()};
+ $('view').innerHTML=desk?inputDesk():h;if($('pick'))$('pick').onchange=e=>{selectedFormat='';save('id'+sport,e.target.value);render()};if($('format'))$('format').onchange=e=>{selectedFormat=e.target.value;render();$('format').focus()};if($('group'))$('group').onchange=e=>{group=e.target.value;render()};
  $('debug').innerHTML=location.hash==='#debug'?'<section><h3>読み込みの確認</h3>'+tables.map(([n],i)=>'<div>'+n+'　'+(data[i]?.length??0)+'行</div>').join('')+'</section>':'';
 }
 $('theme').onclick=()=>{dark=!dark;save('theme',dark?'dark':'light');render()};$('reload').onclick=()=>{refresh(true);loadInputForms()};
