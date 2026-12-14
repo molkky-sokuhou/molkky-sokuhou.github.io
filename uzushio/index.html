@@ -1716,8 +1716,23 @@ var UZX = (function () {
     var verOf = function (m) { return JSON.stringify([m.sets || null, +m.rv || 0, m.p1 || '', m.p2 || '']); };
     var sameBase = function (m, p) { if (p.prev === undefined) return true; return verOf(m) === String(p.prev); };
     // 渦ノ極の日程調整：直接の出場者が、日程案ごとに ○（出られる）か ×（出られない）を答える。同じ人がもう一度答えたら入れ替え
+    // 渦ノ極の出場の確認：出場者が名前を選んで「出場」か「欠席」を答える（日程案がないとき。答えは運営だけが読む）。同じ人がもう一度答えたら入れ替え
+    function confirmAnswer(p) {
+      var t = now.getTime(), op = jst(st['エントリー開始']), cl = jst(st['エントリー締切']);
+      if (started() || (cl != null && t >= cl)) throw err('出場の確認は締め切りました。出られなくなったときは運営に知らせてください');
+      if (op != null && t < op) throw err('まだ受付前です');
+      var name = String(p.name || '').trim();
+      var e = S.entries.filter(function (x) { return !x.cancel && norm(x.name) === norm(name); })[0];
+      if (!e) throw err('渦ノ極の出場者の一覧にない名前です。渦潮に出たときのモルックネームで選んでください');
+      var msg = String(p.msg || '').trim();
+      if (p._public && msg === '（非公開）') { e.cfmd = true; save(); return { ok: true, entry: pubE(e, false) }; }   // 参加者の端末では中身を読まない
+      if (msg !== '出場' && msg !== '欠席') throw err('「出場する」か「出られない」を選んでください');
+      e.cfm = msg; e.cfmd = true; e.cfmAt = iso(now); save();
+      return { ok: true, entry: pubE(e, false) };
+    }
     function pollAnswer(p) {
       if (p.hp) throw err('送れませんでした');
+      if (!list2(st['日程案']).length) return confirmAnswer(p);
       var t = now.getTime(), op = jst(st['エントリー開始']), cl = jst(st['エントリー締切']), days = list2(st['日程案']);
       if (started() || (cl != null && t >= cl)) throw err('日程の受付は終わりました');
       if (op != null && t < op) throw err('まだ受付前です');
@@ -1879,8 +1894,8 @@ var UZX = (function () {
     throw err('この操作はできません：' + action);
   }
   function pubE(e, admin) {
-    var o = { id: e.id, name: e.name, pref: e.pref, sel: e.sel, checkin: !!e.checkin, cancel: !!e.cancel, withdraw: !!e.withdraw, src: e.src, ts: e.ts, tb: e.tb, answered: !!e.answered };
-    if (admin) { o.msg = e.msg || ''; o.rights = e.rights || 0; o.oc = e.oc || ''; o.avail = e.avail || null; }
+    var o = { id: e.id, name: e.name, pref: e.pref, sel: e.sel, checkin: !!e.checkin, cancel: !!e.cancel, withdraw: !!e.withdraw, src: e.src, ts: e.ts, tb: e.tb, answered: !!e.answered, cfmd: !!e.cfmd };
+    if (admin) { o.msg = e.msg || ''; o.rights = e.rights || 0; o.oc = e.oc || ''; o.avail = e.avail || null; o.cfm = e.cfm || ''; o.cfmAt = e.cfmAt || ''; }
     return o;
   }
   function state(S, kind, admin) {
@@ -1923,7 +1938,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.14-1', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-2', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3998,8 +4013,37 @@ window.UZFB_OWN = true;
       + (st['試合開始'] ? '<p style="margin:2px 0 0">試合開始：<b>' + esc(st['試合開始']) + '</b></p>' : '') + '</div>';
     h += '<div class="card"><p style="margin:0">渦ノ極に申込はありません。出場者は、渦潮の成績と渦ノ道の通過者で決まります。</p><p class="small muted" style="margin:6px 0 0">決まっている出場者は「出場者」で見られます（いま ' + n + '人）。渦ノ道の通過者は、渦ノ道が終わってから加わります。</p></div>';
     if (!day) h += '<a class="btn ghost wide" href="' + nt + '">日程調整のページを開く</a>';
+    // 出場の確認（出場者が名前を選んで「出場する／出られない」を送る。答えは運営だけが見る）
+    var ph = entryPhase(), open = (ph.k === 'open' || ph.k === 'prio') && !S.drawn, es = S.entries.filter(function (e) { return !e.cancel; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
+    var done = es.filter(function (e) { return e.cfmd; }).length;
+    h += '<div class="card"><h3 style="margin-top:0">出場の確認 <span class="muted small">' + done + '/' + es.length + '人が回答</span></h3>';
+    if (open && es.length) {
+      h += '<p class="small muted" style="margin:0 0 10px">渦ノ極に決まっている人は、出られるかどうかを送ってください。出られない人の分は、渦ノ道の補欠から繰り上げます。' + (ph.close ? '締切 ' + fmtDT(ph.close, 1) + '。' : '') + 'それまでは送り直せます。</p>'
+        + '<div class="f" style="font-weight:700">名前<select id="cN" style="width:100%;margin-top:6px"><option value="">選んでください</option>' + es.map(function (e) { return '<option' + (e.name === xc.name ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>'
+        + '<div class="seg" style="margin:12px 0"><button type="button" data-cv="出場" aria-pressed="' + (xc.v === '出場') + '">出場する</button><button type="button" data-cv="欠席" aria-pressed="' + (xc.v === '欠席') + '">出られない</button></div>'
+        + '<input type="text" id="cH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><p class="errmsg" id="cE"></p><button class="btn wide" id="cS">' + ic('send') + '送る</button>';
+    } else h += '<p class="small muted" style="margin:0">' + (!es.length ? '出場者が決まったら、ここで出場の確認をします。' : ph.k === 'before' ? '受付 ' + fmtDT(ph.open, 1) + '〜' : '締め切りました。出られなくなったときは、運営に知らせてください。') + '</p>';
+    h += '</div>';
+    after(function () {
+      var s = $('cS'); if (!s) return;
+      $('cN').onchange = function () { xc.name = this.value; };
+      Array.prototype.forEach.call(document.querySelectorAll('[data-cv]'), function (b) { b.onclick = function () { xc.v = b.dataset.cv; Array.prototype.forEach.call(document.querySelectorAll('[data-cv]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
+      s.onclick = function () {
+        var e = $('cE'); e.textContent = '';
+        if (!xc.name) { e.textContent = '名前を選んでください'; return; }
+        if (!xc.v) { e.textContent = '「出場する」か「出られない」を選んでください'; return; }
+        var me = es.filter(function (x) { return x.name === xc.name; })[0] || {}, nm = xc.name, v = xc.v;
+        s.disabled = true; s.textContent = '送信しています…'; busy++;
+        call('entry', { name: nm, pref: S.prefs.indexOf(me.pref) >= 0 ? me.pref : '四国外', msg: v, oc: '-', hp: $('cH').value }).then(function () {
+          busy--; if (me.id) ls(KEY + 'me', me.id); xc = { name: '', v: '' };
+          openSheet('<div class="sent ok"><div class="bigt">✓ 送りました</div><p style="margin:6px 0 0;font-size:20px;font-weight:900">' + esc(nm) + '</p><p style="margin:4px 0 0;font-weight:700">' + (v === '出場' ? '出場する' : '出られない') + '</p></div><p class="small muted">' + (v === '出場' ? '当日は受付でPINを受け取ってください。' : '運営に伝わります。補欠から繰り上げます。') + '締切までは送り直せます。</p><div class="btns"><button class="btn" data-close>閉じる</button></div>');
+          load();
+        }, function (er) { busy--; var b = $('cS'); if (b) { b.disabled = false; b.innerHTML = ic('send') + '送る'; } var ee = $('cE'); if (ee) ee.textContent = er.net ? '届きませんでした。電波の良い場所で、もう一度押してください' : er.message; });
+      };
+    });
     return h;
   }
+  var xc = { name: '', v: '' };
   function xPoll() {
     if (!S.poll) return xInfo();
     var P = S.poll, ph = entryPhase(), open = ph.k === 'open' || ph.k === 'prio', h = '';
@@ -4045,6 +4089,77 @@ window.UZFB_OWN = true;
       else toast('保存しました（' + (FB.kind === 'michi' ? '渦ノ極' : '渦ノ道') + 'にもそろえました）');
     });
   }
+  // 渦ノ道が終わったら（通過者が同点なしで決まったら）、通過者を渦ノ極へ自動で入れる（受付済み・PINは渦ノ道と同じ）。
+  // 読み取りを増やさないよう、通過者の顔ぶれが変わったときだけ渦ノ極を読みに行く。あとで結果を直して通過者が変わったら、外す人を出す
+  var kw = { sig: '', html: '', seq: 0, active: 0, again: false, out: '', back: '' };
+  function kwReady() { return FB.kind === 'michi' && S && S.phase === '終了' && !S.ties.length && S.pass.length && FB.partner; }
+  // 渦ノ道（いまの通過者）と渦ノ極（読み直した中身）を比べる
+  function kwDiff(k) {
+    var passE = S.pass.map(function (x) { return eById(x); });
+    var have = {}, gone = {}, inPass = {};
+    k.entries.forEach(function (e) { if (!e.cancel) have[UZX.norm(e.name)] = e; });
+    k.entries.forEach(function (e) { if (e.cancel && !have[UZX.norm(e.name)]) gone[UZX.norm(e.name)] = e; });
+    passE.forEach(function (e) { inPass[UZX.norm(e.name)] = 1; });
+    return {
+      passE: passE,
+      missing: passE.filter(function (e) { return !have[UZX.norm(e.name)] && !gone[UZX.norm(e.name)]; }),
+      cut: passE.filter(function (e) { return gone[UZX.norm(e.name)]; }).map(function (e) { return gone[UZX.norm(e.name)]; }),   // 渦ノ極で取消にした人（欠席など）は自動では入れ直さない
+      stale: k.entries.filter(function (e) { return !e.cancel && e.src === '渦ノ道' && !inPass[UZX.norm(e.name)]; }),
+      started: !!(k.drawn || (k.matches || []).length)
+    };
+  }
+  function kwSync(force) {
+    var box = $('kwSync'); if (!box || !kwReady()) return;
+    var sig = S.pass.join(',');
+    if (!force && kw.sig === sig && kw.html) { box.innerHTML = kw.html; kwBind(); return; }
+    if (kw.active && kw.sig === sig) { if (force) kw.again = true; return; }   // 同じ顔ぶれで確かめている途中：重ねず、終わってから1回だけ確かめ直す
+    var run = ++kw.seq; kw.active = run; kw.sig = sig; kw.html = '';   // 実行の番号は使い回さない
+    var live = function () { return run === kw.seq && kwReady() && S.pass.join(',') === sig; };   // 途中で通過者が変わったら、その結果は使わない
+    var end = function () { if (kw.active !== run) return; kw.active = 0; if (kw.again) { kw.again = false; kwSync(true); } };
+    var show = function (html) { if (!live()) return; kw.html = html; var b2 = $('kwSync'); if (b2) { b2.innerHTML = html; kwBind(); } };
+    var view = function (d, head) {
+      kw.out = d.stale.map(function (e) { return e.id; }).sort().join(','); kw.back = d.cut.map(function (e) { return e.id; }).sort().join(',');
+      return head + (d.cut.length ? '<p class="small muted" style="margin:6px 0 0">渦ノ極で取消になっている人：' + esc(d.cut.map(function (e) { return e.name; }).join('・')) + '（欠席などで取消にした人は自動では入れ直しません）</p>' + (d.started ? '' : '<button class="btn ghost sm" id="kwBack" data-ids="' + esc(d.cut.map(function (e) { return e.id; }).join(',')) + '">渦ノ極に戻す</button>') : '')
+        + (d.stale.length ? '<p class="small" style="color:var(--bad);font-weight:700;margin:8px 0 4px">渦ノ極に、いまの通過者ではない人が入っています：' + esc(d.stale.map(function (e) { return e.name; }).join('・')) + '（結果を直したため）</p>' + (d.started ? '<p class="small muted">渦ノ極の組分けのあとなので、渦ノ極の運営画面で直してください。</p>' : '<button class="btn sm danger" id="kwOut">渦ノ極から外す</button>') : '')
+        + '<div class="btns"><button class="btn ghost sm" id="kwRe">確かめ直す</button></div>';
+    };
+    var ng = function (msg) { show('<p style="margin:0;color:var(--bad);font-weight:700">' + esc(msg) + '</p><div class="btns"><button class="btn ghost sm" id="kwRe">もう一度</button></div>'); };
+    FB.peek(FB.partner).then(function (k) {
+      if (!live()) return;
+      var d = kwDiff(k), inN = d.passE.length - d.cut.length - d.missing.length;
+      if (!d.missing.length) return show(view(d, '<p style="margin:0;font-weight:700;color:var(--ok)">✓ 通過者' + inN + '人は渦ノ極に入っています</p>'));
+      if (d.started) return show(view(d, '<p style="margin:0;font-weight:700;color:var(--bad)">渦ノ極は組分けが済んでいるので、自動では入れませんでした：' + esc(d.missing.map(function (e) { return e.name; }).join('・')) + '</p>'));
+      var pins = {}, noPin = []; d.missing.forEach(function (e) { var pn = FB.pinOf(e.id); if (pn) pins[UZX.norm(e.name)] = pn; else noPin.push(e.name); });
+      return FB.callOn(FB.partner, 'importEntries', { rows: d.missing.map(function (e) { return { name: e.name, pref: e.pref, src: '渦ノ道', rights: 0, checkin: true }; }), _pins: pins }).then(function (r) {
+        if (!r.ok) return ng('渦ノ極へ入れられませんでした：' + r.error);
+        if (!live()) { end(); if (kwReady()) kwSync(true); return; }   // 送ったあとに通過者が変わった：いまの通過者で確かめ直す（入りすぎた人は「外す」に出る）
+        var n = r.data && r.data.added != null ? r.data.added : d.missing.length;
+        toast(n + '人を渦ノ極へ入れました');
+        show(view(d, '<p style="margin:0;font-weight:700;color:var(--ok)">✓ 通過者' + n + '人を渦ノ極へ入れました（受付済み）' + (inN ? '。ほかの' + inN + '人は入っていました' : '') + '</p>'
+          + '<p class="small muted" style="margin:4px 0 0">' + (noPin.length ? 'PINは渦ノ道と同じ。ただし ' + esc(noPin.join('・')) + ' は渦ノ道のPINを引き継げたか確かめられませんでした（渦ノ極のPIN一覧で確かめてください）' : 'PINは渦ノ道と同じです') + '</p>'));
+      });
+    }).catch(function (e) { ng('渦ノ極を確かめられませんでした：' + e.message); }).then(end, end);
+  }
+  // 外す・戻すは、押した時点で読み直して、いまも当てはまる人だけに行う
+  function kwFix(pick, value, done, shown) {
+    busy++; var over = false;
+    var fin = function (msg) { if (over) return; over = true; busy--; try { toast(msg); } finally { kwSync(true); } };
+    FB.peek(FB.partner).then(function (k) {
+      if (!kwReady()) return fin('渦ノ道の通過者がまだ決まっていません');
+      var d = kwDiff(k); if (d.started) return fin('渦ノ極は組分けが済んでいます。渦ノ極の運営画面で直してください');
+      var ids = pick(d).map(function (e) { return e.id; }), i = 0, passSig = S.pass.join(',');
+      if (!ids.length) return fin('もう直っていました');
+      if (ids.slice().sort().join(',') !== shown) return fin('表示のあとに顔ぶれが変わりました。出し直したので、確かめてからもう一度押してください');
+      var nx = function () { if (i >= ids.length) return fin(done); if (!kwReady() || S.pass.join(',') !== passSig) return fin('途中で通過者が変わったので、残りはやめました。確かめてからもう一度押してください'); return FB.callOn(FB.partner, 'entryFlag', { id: ids[i++], field: 'cancel', value: value }).then(function (r) { if (!r.ok) return fin(r.error); return nx(); }); };
+      return nx();
+    }).catch(function (e) { fin('うまくいきませんでした：' + e.message); });
+  }
+  function kwBind() {
+    var re = $('kwRe'); if (re) re.onclick = function () { kwSync(true); };
+    var o = kw.out, bkIds = kw.back;
+    armed($('kwOut'), function () { kwFix(function (d) { return d.stale; }, true, '渦ノ極から外しました', o); });
+    var bk = $('kwBack'); if (bk) bk.onclick = function () { bk.disabled = true; kwFix(function (d) { return d.cut; }, false, '渦ノ極に戻しました', bkIds); };
+  }
   // 渦ノ道の運営画面から、渦ノ極に直接出る人の当日受付もする（同じ会場で1回で済ませる）
   function kiwamiCheckinSheet() {
     var draw = function () {
@@ -4060,7 +4175,7 @@ window.UZFB_OWN = true;
   function xList() {
     var es = S.entries.filter(function (e) { return !e.cancel && e.sel !== '落選'; }).sort(function (a, b) { return (a.sel === '出場' ? 0 : 1) - (b.sel === '出場' ? 0 : 1) || a.name.localeCompare(b.name, 'ja'); }), mine = myId();
     return '<h2>' + (FB.kind === 'michi' ? '申込者' : '出場者') + ' <span class="muted small">' + es.length + '名</span></h2><div class="list">'
-      + (es.map(function (e) { return '<div class="row' + (e.id === mine ? ' me' : '') + '"><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span>' + (FB.kind === 'michi' ? selTag(e) : srcTag(e)) + '</div>'; }).join('') || '<div class="row muted">まだいません</div>') + '</div>';
+      + (es.map(function (e) { return '<div class="row' + (e.id === mine ? ' me' : '') + '"><span class="nm">' + esc(e.name) + '<small>' + esc(e.pref) + '</small></span>' + (FB.kind === 'michi' ? selTag(e) : srcTag(e) + (e.cfmd && !S.drawn ? '<span class="tag">回答済み</span>' : '')) + '</div>'; }).join('') || '<div class="row muted">まだいません</div>') + '</div>';
   }
   // ---- 順位（予選の組・通過・決勝T）
   function xRank() {
@@ -4135,7 +4250,9 @@ window.UZFB_OWN = true;
       h += '<div class="card"><div class="stepper"><span>3位決定戦</span><span class="seg" style="margin:0;flex:none"><button type="button" data-t3="する" aria-pressed="' + !!st['3位決定戦'] + '">する</button><button type="button" data-t3="" aria-pressed="' + !st['3位決定戦'] + '">しない</button></span></div></div>';
     } else {
       if (FB.kind === 'michi' && S.ties.length) h += '<div class="hero"><div class="k">いま</div><div class="v">同点の順番待ち</div><p style="color:var(--bad);font-weight:700">通過・補欠の境目で同点があります（' + esc(S.ties.join('・')) + '）。下でモルックアウトの順番を入れると、通過者が決まります。</p></div>';
-      else if (FB.kind === 'michi') h += (!pre.length ? '<div class="btns"><button class="btn ghost sm" id="xUnDraw">組分けを消す（2回押し）</button></div>' : '') + '<div class="hero ok"><div class="k">おわり</div><div class="v">渦ノ極へ ' + S.pass.length + '名</div><p style="margin:4px 0 0">' + S.pass.map(function (x) { return esc(eById(x).name); }).join('・') + '</p>' + (S.subs.length ? '<p class="small" style="margin:6px 0 0">補欠：' + S.subs.slice(0, 4).map(function (x, i) { return (i + 1) + '. ' + esc(eById(x).name); }).join('　') + '</p>' : '') + (S.ties.length ? '<p style="color:var(--bad);font-weight:700">通過の境目で同点があります（' + esc(S.ties.join('・')) + '組）。モルックアウトの順番を入れてください。</p>' : '') + '</div>';
+      else if (FB.kind === 'michi') { h += (!pre.length ? '<div class="btns"><button class="btn ghost sm" id="xUnDraw">組分けを消す（2回押し）</button></div>' : '') + '<div class="hero ok"><div class="k">おわり</div><div class="v">渦ノ極へ ' + S.pass.length + '名</div><p style="margin:4px 0 0">' + S.pass.map(function (x) { return esc(eById(x).name); }).join('・') + '</p>' + (S.subs.length ? '<p class="small" style="margin:6px 0 0">補欠：' + S.subs.slice(0, 4).map(function (x, i) { return (i + 1) + '. ' + esc(eById(x).name); }).join('　') + '</p>' : '') + (S.ties.length ? '<p style="color:var(--bad);font-weight:700">通過の境目で同点があります（' + esc(S.ties.join('・')) + '組）。モルックアウトの順番を入れてください。</p>' : '') + '</div>';
+        if (S.phase === '終了' && !S.ties.length && S.pass.length && FB.partner) h += '<div id="kwSync" class="card"><p class="small muted" style="margin:0">渦ノ極の出場者を確かめています…</p></div>';
+      }
       else { var l3 = lefts(function (m) { return m.stage !== '予選'; }); h += '<div class="hero ok"><div class="k">渦王</div><div class="v">' + esc(eById(S.champion).name) + '</div></div>' + (l3.length ? '<p class="small muted">のこりの試合</p>' + wait(l3) : ''); }
       if ((FB.kind === 'michi' && !S.ties.length) || (FB.kind === 'kiwami' && S.champion && !lefts(function (m) { return m.stage !== '予選'; }).length)) h += '<div class="card"><p class="small muted" style="margin:0 0 8px">結果を渦潮の年間記録に載せます。「選手の記録」に、一人ひとりの' + KN + 'の成績が出ます。もう一度押すと入れ替わります。</p><button class="btn" id="xToSeason">渦潮の記録に載せる</button></div>';
     }
@@ -4151,6 +4268,7 @@ window.UZFB_OWN = true;
       + stepRow('入れ替え', st['入れ替え（分）'] || '3', '分', '入れ替え（分）') + '<p class="small muted" style="margin:8px 0 0">' + xEstimate() + '</p></div>';
     after(function (p) {
       var on = function (i, f) { var b = $(i); if (b) b.onclick = f; };
+      if ($('kwSync')) kwSync(false);
       on('xDraw', function () { act('draw', {}, '組分けをしました'); });
       on('xToSeason', xToSeasonSheet);
       armed($('xUnDraw'), function () { act('clearDraw', {}, '組分けを消しました'); });
@@ -4225,19 +4343,25 @@ window.UZFB_OWN = true;
   function isFull(name) { var n = UZX.norm(name); return list2(S.settings['フル参加']).some(function (x) { return UZX.norm(x) === n; }); }
   var xf = 'all';
   function xRecv() {
-    var c = S.counts, M = FB.kind === 'michi', day = S.drawn;
-    var es = S.entries.filter(function (e) { return xf === 'all' ? !e.cancel : xf === 'sel' ? !e.cancel && e.sel === '出場' : xf === 'apply' ? !e.cancel && e.sel === '申込' : xf === 'no' ? !e.cancel && e.sel === '落選' : xf === 'not' ? !e.cancel && (!M || e.sel === '出場') && !e.checkin : e.cancel; })
+    var c = S.counts, M = FB.kind === 'michi', day = S.drawn, cfOn = !M && !day && !S.poll;
+    if (!cfOn && (xf === 'ng' || xf === 'none')) xf = 'all';
+    var es = S.entries.filter(function (e) { return xf === 'all' ? !e.cancel : xf === 'sel' ? !e.cancel && e.sel === '出場' : xf === 'apply' ? !e.cancel && e.sel === '申込' : xf === 'no' ? !e.cancel && e.sel === '落選' : xf === 'not' ? !e.cancel && (!M || e.sel === '出場') && !e.checkin : xf === 'ng' ? !e.cancel && e.cfm === '欠席' : xf === 'none' ? !e.cancel && !e.cfm : e.cancel; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
     var h = '<div class="stats">' + (M ? '<div class="stat"><b>' + c.apply + '</b><span>申込</span></div><div class="stat"><b>' + c.sel + '<small style="font-size:13px">/' + c.cap + '</small></b><span>出場</span></div>' : '<div class="stat"><b>' + c.sel + '</b><span>出場者</span></div><div class="stat"><b>' + S.entries.filter(function (e) { return !e.cancel && e.src !== '直接'; }).length + '</b><span>渦ノ道から</span></div>') + '<div class="stat"><b>' + c.checkin + '</b><span>受付済み</span></div></div>';
-    h += '<div class="chips">' + (M ? [['all', 'すべて'], ['apply', '選考中'], ['sel', '出場'], ['no', '落選'], ['not', 'まだ来ていない'], ['cancel', '取消']] : [['all', 'すべて'], ['not', 'まだ来ていない'], ['cancel', '取消']]).map(function (f) { return '<button type="button" data-xf="' + f[0] + '" aria-pressed="' + (xf === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div><div class="list">';
+    h += '<div class="chips">' + (M ? [['all', 'すべて'], ['apply', '選考中'], ['sel', '出場'], ['no', '落選'], ['not', 'まだ来ていない'], ['cancel', '取消']] : (!cfOn ? [['all', 'すべて'], ['not', 'まだ来ていない'], ['cancel', '取消']] : [['all', 'すべて'], ['ng', '出られない'], ['none', '確認まだ'], ['not', 'まだ来ていない'], ['cancel', '取消']])).map(function (f) { return '<button type="button" data-xf="' + f[0] + '" aria-pressed="' + (xf === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div><div class="list">';
     h += (es.map(function (e) {
       var sel = M && !day && !e.cancel ? '<button class="btn sm ' + (e.sel === '出場' ? '' : 'ghost') + '" data-sel="' + e.id + '" data-v="' + (e.sel === '出場' ? '申込' : '出場') + '">' + (e.sel === '出場' ? '✓ 出場' : '出場') + '</button>' : '';
       var ck = !e.cancel && (!M || e.sel === '出場') ? (day ? (e.checkin ? '<span class="tag ok">受付' + (FB.pinOf(e.id) ? ' ' + FB.pinOf(e.id) : '') + '</span>' : '') : null) : null; ck = ck !== null ? ck : !day && !e.cancel && (!M || e.sel === '出場') ? '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-ck="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ ' + (FB.pinOf(e.id) || '受付') : '受付') + '</button>' : '';
-      return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M && isFull(e.name) ? '<span class="tag gold">フル参加</span>' : '') + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e)) + sel + ck + '</div>';
+      return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M && isFull(e.name) ? '<span class="tag gold">フル参加</span>' : '') + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e) + (!cfOn || e.cancel ? '' : e.cfm === '出場' ? '<span class="tag ok">出場</span>' : e.cfm === '欠席' ? '<span class="tag bad">出られない</span>' : '')) + sel + ck + '</div>';
     }).join('') || '<div class="row muted">いません</div>') + '</div>';
     if (M) {
       var fullWait = !day ? S.entries.filter(function (e) { return !e.cancel && e.sel !== '出場' && isFull(e.name); }) : [];
       h += '<p class="small muted">名前を押すと、お気持ちを読めます。<span class="tag gold">フル参加</span>の人は優先して出場できます。</p>' + (fullWait.length ? '<div class="btns"><button class="btn sm" id="xFull">フル参加の' + fullWait.length + '人を出場にする</button></div>' : '');
+    }
+    if (cfOn) {
+      var act0 = S.entries.filter(function (e) { return !e.cancel; }), cy = act0.filter(function (e) { return e.cfm === '出場'; }).length, cn = act0.filter(function (e) { return e.cfm === '欠席'; }).length;
+      h += '<p class="small muted">出場の確認：出場 ' + cy + '人・出られない ' + cn + '人・まだ ' + (act0.length - cy - cn) + '人（出場者が参加者の画面で送ります。名前を押すと、いつ答えたか見られます）</p>'
+        + (cn ? '<p class="small" style="color:var(--bad);font-weight:700">「出られない」の人は、本人に確かめてから、名前を押して取消にしてください。渦ノ道の補欠から繰り上げられます（名前を選ぶだけで送れるため）。</p>' : '');
     }
     if (!M && S.poll && S.poll.tally) {
       var best = Math.max.apply(null, S.poll.tally.map(function (t) { return t.ok; }));
@@ -4292,7 +4416,7 @@ window.UZFB_OWN = true;
   }
   function xEdit(id) {
     var e = eById(id), M = FB.kind === 'michi';
-    openSheet('<h3>' + esc(e.name) + '</h3><p class="small">' + (M ? selTag(e) : srcTag(e) + ' 出場権 ' + (e.rights || 0) + '回') + '<br>申込 ' + esc(String(e.ts || '').replace('T', ' ').slice(0, 16)) + '</p>'
+    openSheet('<h3>' + esc(e.name) + '</h3><p class="small">' + (M ? selTag(e) : srcTag(e) + ' 出場権 ' + (e.rights || 0) + '回' + (S.poll ? '' : '<br>出場の確認：' + (e.cfm === '出場' ? '出場する' : e.cfm === '欠席' ? '<b style="color:var(--bad)">出られない</b>' : 'まだ') + (e.cfmAt ? '（' + esc(String(e.cfmAt).replace('T', ' ').slice(5, 16)) + '）' : ''))) + '<br>申込 ' + esc(String(e.ts || '').replace('T', ' ').slice(0, 16)) + '</p>'
       + (M ? '<div class="card" style="white-space:pre-wrap">' + (e.msg ? esc(e.msg) : '<span class="muted">（お気持ちなし）</span>') + '</div>' : '')
       + '<label class="f">名前<input type="text" id="eN" maxlength="20" value="' + esc(e.name) + '"></label>'
       + (!M ? '<label class="f">出場権の数 <small>組分けで、多い人どうしを分けます</small><input type="number" id="eR" value="' + esc(e.rights || 0) + '"></label>' : '')
@@ -4311,10 +4435,26 @@ window.UZFB_OWN = true;
   }
   function xAddSheet() {
     var M = FB.kind === 'michi';
-    openSheet('<h3>追加</h3><label class="f">名前<input type="text" id="aN" maxlength="20"></label><div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-ap="' + p + '" aria-pressed="false">' + p + '</button>'; }).join('') + '</div></div>'
+    openSheet('<h3>追加</h3><div class="f" style="font-weight:700">一覧から選ぶ <small style="font-weight:400;color:var(--sub)">' + (M ? '渦ノ道の「出場できる人」' : '今シーズンの渦潮・渦ノ道に出た人') + '（もう入っている人は出ません）</small><input type="search" id="aQ" placeholder="名前でさがす"><div class="list" id="aL" style="max-height:220px;overflow:auto;margin:6px 0 0"><div class="row muted small">読み込んでいます…</div></div></div><label class="f">名前 <small>一覧にない人は手で入れる</small><input type="text" id="aN" maxlength="20"></label><div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-ap="' + p + '" aria-pressed="false">' + p + '</button>'; }).join('') + '</div></div>'
       + (!M ? '<label class="f">出場権の数<input type="number" id="aR" value="1"></label>' : '<p class="small muted">運営が追加した人は「出場」で入ります。</p>')
       + '<label class="ck"><input type="checkbox" id="aC">受付も済ませる</label><p class="errmsg" id="aE"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="aS">追加</button></div>');
-    var pref = '';
+    var pref = '', cands = [];
+    var setPref = function (v) { pref = v; Array.prototype.forEach.call(document.querySelectorAll('[data-ap]'), function (x) { x.setAttribute('aria-pressed', x.dataset.ap === v); }); };
+    var drawC = function () {
+      var L = $('aL'); if (!L) return; var q = UZX.norm($('aQ').value || '');
+      var xs = cands.filter(function (c) { return !q || UZX.norm(c.name).indexOf(q) >= 0; });
+      L.innerHTML = xs.map(function (c) { return '<div class="row tap" data-cand="' + cands.indexOf(c) + '"><span class="nm">' + esc(c.name) + '<small>' + esc(c.pref || '') + (c.why ? '・' + esc(c.why) : '') + '</small></span></div>'; }).join('') || '<div class="row muted small">' + (cands.length ? '見つかりません' : 'いません') + '</div>';
+      Array.prototype.forEach.call(L.querySelectorAll('[data-cand]'), function (r) { r.onclick = function () { var c = cands[+r.dataset.cand]; $('aN').value = c.name; setPref(S.prefs.indexOf(c.pref) >= 0 ? c.pref : ''); Array.prototype.forEach.call(L.querySelectorAll('[data-cand]'), function (x) { x.classList.toggle('me', x === r); }); }; });
+    };
+    var have = {}; S.entries.forEach(function (e) { if (!e.cancel) have[UZX.norm(e.name)] = 1; });
+    var addC = function (name, pf, why) { var k = UZX.norm(name || ''); if (!k || have[k]) return; var ex = cands.filter(function (c) { return UZX.norm(c.name) === k; })[0]; if (ex) { if (!ex.pref && pf) ex.pref = pf; return; } cands.push({ name: String(name).trim(), pref: pf || '', why: why || '' }); };
+    (M ? Promise.resolve(list2(S.settings['出場できる人']).forEach(function (n) { addC(n, '', ''); }))
+      : Promise.all([FB.peek(S.settings['渦潮の置き場所'] || 'live').catch(function () { return null; }), FB.peek(S.settings['渦ノ道の置き場所'] || 'michi').catch(function () { return null; })]).then(function (a) {
+        if (a[1]) (a[1].entries || []).forEach(function (e) { if (!e.cancel) addC(e.name, e.pref, '渦ノ道'); });
+        if (a[0]) (a[0].season || []).forEach(function (r) { addC(r.name, r.pref, '渦潮'); });
+        if (!a[0] && !a[1]) throw new Error('記録を読めませんでした');
+      })).then(function () { cands.sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); }); drawC(); }, function (e) { var L = $('aL'); if (L) L.innerHTML = '<div class="row small" style="color:var(--bad)">' + esc(e.message) + '（名前は手で入れられます）</div>'; });
+    $('aQ').oninput = drawC;
     Array.prototype.forEach.call(document.querySelectorAll('[data-ap]'), function (b) { b.onclick = function () { pref = b.dataset.ap; Array.prototype.forEach.call(document.querySelectorAll('[data-ap]'), function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
     $('aS').onclick = function () { act('addEntry', { name: $('aN').value, pref: pref, rights: $('aR') ? $('aR').value : 0, src: M ? '渦ノ道' : '運営', checkin: $('aC').checked }, '追加しました').then(closeSheet, function (e) { $('aE').textContent = e.message; }); };
   }
