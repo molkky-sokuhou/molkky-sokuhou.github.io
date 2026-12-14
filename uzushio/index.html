@@ -15,7 +15,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI",Meiryo,system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;line-break:strict;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic UI",Meiryo,system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;line-break:strict;padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--sea);outline-offset:2px}
 a{color:var(--sea)}
@@ -156,8 +156,8 @@ input,select,textarea{font-size:16px!important}
 .sent .bigt{font-size:24px;font-weight:900}
 .sent.ok .bigt{color:var(--ok)}.sent.wait .bigt{color:var(--wait)}.sent.ng .bigt{color:var(--bad)}
 /* 右下の小さな表示・お知らせ */
-.net{position:fixed;right:10px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:25;font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--sub)}
-.net.bad{color:var(--bad);border-color:var(--bad);font-weight:700}
+.net{position:fixed;left:0;right:0;bottom:calc(61px + env(safe-area-inset-bottom));z-index:25;font-size:12px;line-height:20px;background:var(--card);border-top:1px solid var(--line);padding:0 12px;color:var(--sub);text-align:right}   /* 一覧の上に浮かせず、下のタブの上の細い帯に */
+.net.bad{color:var(--bad);font-weight:700;background:var(--badbg)}
 .toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;background:var(--pri);color:var(--on);padding:10px 16px;border-radius:12px;font-weight:700;max-width:92vw}
 .news{background:var(--goldbg);border-radius:12px;padding:10px 12px;margin:0 0 12px;white-space:pre-wrap}
 footer{max-width:40rem;margin:0 auto;padding:8px 12px 24px;font-size:13px;color:var(--sub);text-align:center}
@@ -187,6 +187,8 @@ html.try .top{border-bottom:3px solid #c2410c}
 html.try .hero{position:relative}
 html.try .hero::after{content:'練習';position:absolute;top:10px;right:12px;font-size:12px;font-weight:700;color:#c2410c;border:1px solid #c2410c;border-radius:999px;padding:0 8px;background:var(--card)}
 html.try .sent .bigt::after{content:'（練習）';font-size:16px}
+html.try .sheet h3:first-child::before{content:'練習';display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#c2410c;border-radius:999px;padding:0 8px;margin-right:6px;vertical-align:middle}
+[data-theme=dark] html.try .hero::after,html.try[data-theme=dark] .hero::after{color:#ff9a66;border-color:#ff9a66}
 html.try .tabbar{border-top:3px solid #c2410c}
 [data-theme=dark] .trybar .trybar-in .btn:not(.ghost){color:#9a3412}
 </style>
@@ -1955,7 +1957,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.14-7', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-8', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3149,6 +3151,7 @@ window.UZFB_OWN = true;
   /* ---------- シート（下から出る画面） ---------- */
   function openSheet(html) {
     if (FB.try && tryCheck()) return;   // 終わったおためしでは窓を開かない
+    if (FB.try) html = html.replace(/(id="iSave">[\s\S]*?)(送信する|送る)/, '$1練習の結果を$2');
     $('sheet').innerHTML = html; jaWrap($('sheet')); $('ov').hidden = false; sheetOpen = true; Array.prototype.forEach.call($('sheet').querySelectorAll('[data-close]'), function (b) { b.onclick = closeSheet; }); }
   var missed = false; // 描き直せずに見送った知らせがある
   function redraw() { if (missed && !busy && !sheetOpen) { missed = false; load(); } else render(); }
@@ -3206,6 +3209,7 @@ window.UZFB_OWN = true;
     }
     else if (FB.try && tryBlocked) { m.innerHTML = tryBlockedView(); bindAll(m); }
     else if (FB.try && tryFail && !FB.tryHas()) { m.innerHTML = tryFailView(); bindAll(m); }
+    else if (FB.try && !isDay() && tab === 'entry') { m.innerHTML = '<div class="hero wait"><div class="k">当日</div><div class="v">受付が終わりました</div><p style="margin:4px 0 0">' + jw('組分けを待っています。組分けが終わると、この画面に自分の試合とコートが出ます。') + '</p></div>'; bindAll(m); }
     else { m.innerHTML = news + (V[tab] ? V[tab]() : '') + (!ADMIN && !FB.try && !isDay() && (tab === 'entry' || tab === 'list') ? tryCard() : ''); if (V[tab] && V[tab].bind) V[tab].bind(m); bindAll(m); }
     if (FB.try) tryBar();
     else { tryBackToast(); if (!ADMIN && FB.loaded() && isDay() && !tryWiped) { tryWiped = true; var tp = FB.tryPass(FB.kind); if (tp && tp.box === FB.box) FB.tryWipe(FB.kind); } }   // 本番の当日：この大会のおためしのデータは消す
@@ -3762,7 +3766,7 @@ window.UZFB_OWN = true;
       if (e.message.indexOf('本部') >= 0) { var rejected = jget(RK); rejected.push(Object.assign({}, p, {msg: e.message})); jset(RK, rejected); }
       qDrop(m.id);
       Array.prototype.forEach.call($('sheet').querySelectorAll('input,button'), function (x) { x.disabled = false; });
-      info.remove(); $('iSave').innerHTML = ic('send') + '送信する'; $('iErr').textContent = e.message;
+      info.remove(); $('iSave').innerHTML = ic('send') + (FB.try ? '練習の結果を送信する' : '送信する'); $('iErr').textContent = e.message;
     });
   }
 
@@ -4708,7 +4712,7 @@ window.UZFB_OWN = true;
   })();
   function pinField() {
     var v = FB.try ? FB.tryPin(myId()) : '';
-    return '<label class="f" style="margin-top:10px">PIN <small>' + (FB.try ? '練習のPIN（入れてあります。本番は受付で受け取った4桁）' : '受付で受け取った4桁（自分か相手のどちらか）') + '</small><input type="tel" inputmode="numeric" pattern="[0-9]*" id="iPin" maxlength="4" autocomplete="off" value="' + esc(v) + '" style="letter-spacing:.3em;font-variant-numeric:tabular-nums"></label>';
+    return '<label class="f" style="margin-top:10px">' + (FB.try ? '練習用PIN（入力済み）<br><small>本番では、受付で受け取る4桁を使います</small>' : 'PIN <small>受付で受け取った4桁（自分か相手のどちらか）</small>') + '<input type="tel" inputmode="numeric" pattern="[0-9]*" id="iPin" maxlength="4" autocomplete="off" value="' + esc(v) + '" style="letter-spacing:.3em;font-variant-numeric:tabular-nums"></label>';
   }
   /* ---------- 当日の画面をためす（?try=） ---------- */
   var tryBlocked = false, tryWiped = false, tryOpen = false, tryBusy = false;
@@ -4757,12 +4761,12 @@ window.UZFB_OWN = true;
       : '<div class="trybar-in"><span class="t"><b>おためし中</b><span class="small">本番には入りません</span></span><button type="button" class="btn sm" id="tryBk2">本番に戻る</button><button type="button" class="btn ghost sm" id="tryMore" aria-expanded="' + tryOpen + '">' + (tryOpen ? '閉じる' : 'くわしく') + '</button></div>';
     if (!tryBlocked && tryOpen) {
       h += '<div class="trybar-more"><p class="small" style="margin:0 0 8px">' + jw('当日の画面を、架空の名前の練習の大会で試せます。本番の大会とは別で、ここで入れた結果はこのスマホの中だけです。当日は「本番に戻る」を押してください（運営が組分けすると、本番の画面に試合が出ます）。') + '</p>'
-        + (e ? '<p class="small" style="margin:0 0 8px"><b>' + esc(e.name) + '</b> の練習のPIN：<b style="font-size:18px;letter-spacing:.1em">' + esc(pin || '----') + '</b>（本番のPINは当日の受付で受け取ります）</p>' : '')
-        + '<p class="small" style="margin:0 0 4px;font-weight:700">はじめからやり直す</p><div class="btns" style="margin:0 0 8px"><button type="button" class="btn ghost sm" data-ts="mid">試合の途中から</button><button type="button" class="btn ghost sm" data-ts="draw">組分けの直後から</button><button type="button" class="btn ghost sm" data-ts="before">組分けの前から</button></div>'
-        + '<p class="small" style="margin:0 0 4px;font-weight:700">電波が弱いときもためす</p><div class="seg" style="margin:0">' + [['on', 'つながる'], ['slow', '返事なし'], ['off', '電波なし']].map(function (x) { return '<button type="button" data-tn="' + x[0] + '" aria-pressed="' + (FB.net === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>'
+        + (e ? '<p class="small" style="margin:0 0 8px">あなたは <b>' + esc(e.name) + '</b> です<br>練習用PIN　<b style="font-size:18px;letter-spacing:.1em">' + esc(pin || '----') + '</b><br>本番のPINは、当日の受付で受け取ります</p>' : '')
+        + '<p class="small" style="margin:0 0 4px;font-weight:700">練習をやり直す</p><div class="btns" style="margin:0 0 8px"><button type="button" class="btn ghost sm" data-ts="mid">試合の途中から</button><button type="button" class="btn ghost sm" data-ts="draw">組分けの直後から</button><button type="button" class="btn ghost sm" data-ts="before">組分けの前から</button></div>'
+        + '<p class="small" style="margin:0 0 4px;font-weight:700">電波が弱いときもためす</p><div class="seg" style="margin:0">' + [['on', 'つながる'], ['slow', '返事が来ない'], ['off', '電波がない']].map(function (x) { return '<button type="button" data-tn="' + x[0] + '" aria-pressed="' + (FB.net === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>'
         + (FB.net !== 'on' ? '<p class="small" style="margin:6px 0 0;color:var(--bad);font-weight:700">練習の中だけ、電波が弱い状態にしています</p>' : '') + '</div>';
     }
-    if (!tryBlocked && pre && S) h += '<div class="trybar-more"><p class="small" style="margin:0 0 8px">' + jw('いまは当日の受付が終わったところです。当日は、運営が組分けをすると、この画面が試合の画面に変わります。') + '</p><button type="button" class="btn wide" id="tryDraw"' + (tryBusy ? ' disabled' : '') + '>運営が組分けをした状態にする</button></div>';
+    if (!tryBlocked && pre && S) h += '<div class="trybar-more"><p class="small" style="margin:0 0 8px">' + jw('いまは当日の受付が終わり、組分けを待っているところです。当日は運営が組分けをすると、この画面が試合の画面に変わります。下のボタンで、その変わり方をためせます。') + '</p><button type="button" class="btn wide" id="tryDraw"' + (tryBusy ? ' disabled' : '') + '>組分け後の画面をためす</button></div>';
     if (tryBusy) h += '<div class="trybar-more small">練習の大会を作っています…</div>';
     bar.innerHTML = h;
     var on = function (i, f) { var b = $(i); if (b) b.onclick = f; };
