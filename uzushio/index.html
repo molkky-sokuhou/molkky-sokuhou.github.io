@@ -172,6 +172,23 @@ footer .lnk{background:none;border:0;text-decoration:underline;cursor:pointer;pa
 .url{font-size:12px;color:var(--sub);overflow-wrap:anywhere;word-break:break-all}
 .cd{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .adm-sec{}
+/* おためし（?try=）：本番と見分けがつくように、上の帯・色・「練習」の印 */
+.trybar{background:#c2410c;color:#fff;margin:calc(-6px - env(safe-area-inset-top)) -12px 6px;padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
+.trybar-in{max-width:40rem;margin:0 auto;display:flex;align-items:center;gap:8px}
+.trybar-in .t{flex:1;display:flex;flex-direction:column;line-height:1.3}
+.trybar-in b{font-size:16px}
+.trybar-in .btn{flex:none;padding:0 12px}
+.trybar .btn{border-color:#fff;background:#fff;color:#9a3412;min-height:40px}
+.trybar .btn.ghost{background:transparent;color:#fff}
+.trybar-more{max-width:40rem;margin:8px auto 0;background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px}
+.trybar .trybar-more .btn{border-color:var(--line);background:var(--card);color:var(--ink)}
+.trybar .trybar-more #tryDraw{background:#c2410c;border-color:#c2410c;color:#fff}
+html.try .top{border-bottom:3px solid #c2410c}
+html.try .hero{position:relative}
+html.try .hero::after{content:'練習';position:absolute;top:10px;right:12px;font-size:12px;font-weight:700;color:#c2410c;border:1px solid #c2410c;border-radius:999px;padding:0 8px;background:var(--card)}
+html.try .sent .bigt::after{content:'（練習）';font-size:16px}
+html.try .tabbar{border-top:3px solid #c2410c}
+[data-theme=dark] .trybar .trybar-in .btn:not(.ghost){color:#9a3412}
 </style>
 </head>
 <body>
@@ -1938,7 +1955,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.14-6', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-7', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -1952,10 +1969,16 @@ window.UZFB_OWN = true;
     appId: '1:113912404086:web:cfe16fe291905d8b60a757'
   };
   var DBID = '(default)';
-  var FAKE = Q.get('fake') === '1';
-  // 置き場所：本番の渦潮は live（URLに box なし）、渦ノ道は michi、渦ノ極は kiwami。テストは test・michi-test・kiwami-test。練習（fake）の既定は test
+  // 参加者の「当日の画面をためす」（?try=uzu|michi|kiwami）：本番の保存先には一切つながず、この端末の中だけの模擬サーバーで練習の大会を動かす。
+  // 運営の練習（?fake=1）とも保存のキーを分ける（uztry|）。運営の画面は開けない。box・fake・page の指定より優先する（本番へ暗黙につながない）
+  var TRYK = Q.get('try'), TRY = /^(uzu|michi|kiwami)$/.test(TRYK || '');
+  if (Q.get('try') != null && !TRY) TRYK = 'uzu', TRY = true;   // 変な指定でも本番にはつながない
+  var QB = Q.get('box') || '';
+  if (!TRY && /(^try-|-try$|^try$)/.test(QB)) { TRY = true; TRYK = /^michi/.test(QB) ? 'michi' : /^kiwami/.test(QB) ? 'kiwami' : 'uzu'; }   // おためし用の置き場所の名前は、ふつうの画面では使わせない
+  var FAKE = TRY || Q.get('fake') === '1';
+  // 置き場所：本番の渦潮は live（URLに box なし）、渦ノ道は michi、渦ノ極は kiwami。テストは test・michi-test・kiwami-test。練習（fake）の既定は test。おためしは try-uzu・michi-try・kiwami-try
   var DEF_BOX = FAKE ? 'test' : 'live';
-  var BOX = /^[a-z0-9-]{1,20}$/.test(Q.get('box') || '') ? Q.get('box') : DEF_BOX;
+  var BOX = TRY ? (TRYK === 'uzu' ? 'try-uzu' : TRYK + '-try') : /^[a-z0-9-]{1,20}$/.test(Q.get('box') || '') ? Q.get('box') : DEF_BOX;
   var IS_TEST = FAKE || /test/.test(BOX);
   var PASS = 'fb-staff';
   // 置き場所の名前で大会の種類を決める：michi… は渦ノ道、kiwami… は渦ノ極、それ以外は渦潮
@@ -1968,7 +1991,8 @@ window.UZFB_OWN = true;
   var E = engine(KIND);   // core.js の「運営パスコード」。端末の中だけで使う（ログインはGoogle）
   var PREFS = ['徳島', '香川', '愛媛', '高知', '四国外'];
   var U = window.UZFB = {};
-  U.view = Q.get('page') === 'admin' ? 'admin' : 'public';
+  U.view = !TRY && Q.get('page') === 'admin' ? 'admin' : 'public';
+  U.try = TRY;
   U.tab = Q.get('tab') || '';
   U.kind = KIND; U.box = BOX; U.isTest = IS_TEST; U.fake = FAKE; U.version = VER; U.ownChrome = !!window.UZFB_OWN;
   U.hideKeys = ['入力パスコード', 'OBIの大会URL', '連携キー'];
@@ -2194,12 +2218,12 @@ window.UZFB_OWN = true;
   function fakeDriver() {
     // 文書ごとに別のキーに保存する（別のタブが同時に別の文書を書いても消し合わない）
     // 練習のデータは置き場所をまたいで1つの場所に置く（文書の名前に置き場所が入っている。渦ノ極から渦ノ道・渦潮を読めるように）
-    var K = 'uzfake_test|', ws = [];
+    var K = TRY ? 'uztry|' : 'uzfake_test|', ws = [], UK = TRY ? 'uztry_user' : 'uzfake_user';
     var dbGet = function () { var d = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(K) === 0) { try { d[k.slice(K.length)] = JSON.parse(localStorage.getItem(k)); } catch (e) {} } } return d; };
     var dbPutDocs = function (d, paths) { paths.forEach(function (p) { localStorage.setItem(K + p, JSON.stringify(d[p])); }); setTimeout(fire, 0); };
     var fire = function () { var d = dbGet(); ws.forEach(function (w) { w(d); }); };
     window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(K) === 0) fire(); });
-    var me = function () { try { return JSON.parse(sessionStorage.getItem('uzfake_user') || 'null'); } catch (e) { return null; } };
+    var me = function () { try { return JSON.parse(sessionStorage.getItem(UK) || 'null'); } catch (e) { return null; } };
     var isStaff = function () { var u = me(); var members = dbGet()['uzadmin/members'] || {};
       return !!u && u.verified === true && u.provider === 'google.com' && (u.email === OWNER || (members.emails || []).indexOf(u.email) >= 0); };
     var deny = function () { var e = new Error('permission-denied'); e.code = 'permission-denied'; return e; };
@@ -2291,8 +2315,8 @@ window.UZFB_OWN = true;
       },
       auth: {
         user: me,
-        signIn: function () { sessionStorage.setItem('uzfake_user', JSON.stringify({ email: OWNER, verified: true, provider: 'google.com', uid: 'fake-owner', displayName: '練習の運営' })); return Promise.resolve(); },
-        signOut: function () { sessionStorage.removeItem('uzfake_user'); return Promise.resolve(); },
+        signIn: function () { sessionStorage.setItem(UK, JSON.stringify({ email: OWNER, verified: true, provider: 'google.com', uid: 'fake-owner', displayName: '練習の運営' })); return Promise.resolve(); },
+        signOut: function () { sessionStorage.removeItem(UK); return Promise.resolve(); },
         onChange: function (cb) { setTimeout(function () { cb(me()); }, 0); }
       },
       rulesOk: function () { return Promise.resolve(isStaff() ? 'ok' : 'denied'); },
@@ -2478,10 +2502,10 @@ window.UZFB_OWN = true;
   }
   var listArrived = function () {};
   // 開いた直後に速く出すため、参加者の画面は最後に受け取った公開データをこの端末に覚えておく（個人の情報は入っていない）
-  var CK = 'uz2c_' + BOX + (FAKE ? '_fake' : ''), saveT = 0;
+  var CK = TRY ? 'uztry_cache_' + BOX : 'uz2c_' + BOX + (FAKE ? '_fake' : ''), saveT = 0;
   function saveCache() {
     if (staffOn) return; clearTimeout(saveT);
-    saveT = setTimeout(function () { try { if (C.gotBase && C.gotReq && C.gotRes) localStorage.setItem(CK, JSON.stringify({ raw: C.raw, req: C.req, res: C.res, oc: C.oc, at: Date.now() })); } catch (e) {} }, 400);
+    saveT = setTimeout(function () { try { if (TRY && !U.tryLive()) return; if (C.gotBase && C.gotReq && C.gotRes) localStorage.setItem(CK, JSON.stringify({ raw: C.raw, req: C.req, res: C.res, oc: C.oc, at: Date.now() })); } catch (e) {} }, 400);
   }
   function loadCache() {
     try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); if (!c || !c.raw) return false; C.raw = c.raw; C.req = c.req || []; C.res = c.res || []; C.oc = c.oc || null; U.cachedAt = c.at; return true; } catch (e) { return false; }
@@ -2508,6 +2532,8 @@ window.UZFB_OWN = true;
 
   /* ---------- 操作 ---------- */
   U.call = function (action, payload) {
+    // おためし：期限が切れた・別のタブで始め直した練習には、何も書かない（読むだけは通す）
+    if (TRY && action !== 'state' && !U.tryLive()) return Promise.resolve({ ok: false, error: 'おためしは終わりました。本番の画面に戻ってください' });
     payload = clone(payload || {});
     delete payload.admin;
     if (action === 'state') return Promise.resolve({ ok: true, data: stateOf(current()) });
@@ -2530,7 +2556,7 @@ window.UZFB_OWN = true;
   // 運営：最新の申込・結果を読み直し、トランザクションの中で core.js の操作をして、全部の中身と公開用をまとめて書く
   // 組み合わせを作る・消す操作は、最新の申込・結果をサーバーから読み直してから（届いたばかりの結果を古い世代にしない）。
   // それ以外（受付・設定・結果の入力など）は、手元でリアルタイムに受け取っている申込・結果をそのまま使う（読み込みが減って速い）
-  var FRESH = ['drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'clearResult', 'reset', 'reassignCourts', '__init', 'draw', 'clearDraw', 'makeKO', 'undoKO'];
+  var FRESH = ['__try', 'drawGroups', 'clearGroups', 'startSwiss', 'undoRound', 'makeTiers', 'makePlayoff', 'clearResult', 'reset', 'reassignCourts', '__init', 'draw', 'clearDraw', 'makeKO', 'undoKO'];
   if (KIND !== 'uzu') FRESH.push('adminResult');  // 渦ノ道・渦ノ極：結果の訂正は、選手から届いたばかりの結果も読み直してから
   function cachedLists() {
     var reqp = []; for (var k in C.reqp) reqp.push({ id: k, data: C.reqp[k] });
@@ -2560,6 +2586,100 @@ window.UZFB_OWN = true;
     return { box: box, kind: k, eng: engine(k), cur: box === BOX, test: FAKE || /test/.test(box),
       P: { main: r, raw: r + '/pub/raw', oc: r + '/pub/oc', req: r + '/req', reqp: r + '/reqp', res: r + '/res' } };
   }
+  /* ---------- おためし（?try=）の練習の大会 ----------
+     架空の名前だけで作る（本物の名前で架空の勝敗を出さない）。mode：before＝組分けの前（受付まで）／draw＝組分けの直後／mid＝試合の途中（自分＝練習A の試合は残す）／drawOnly＝いまの名簿で組分けだけ
+     1回の書き込み（トランザクション）の中で全部を行うので、途中で閉じても半端な大会は残らない */
+  var TRY_N = { uzu: 24, michi: 8, kiwami: 18 };
+  function tryNames(n) { var a = []; for (var i = 0; i < n; i++) a.push('練習' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.charAt(i % 26) + (i >= 26 ? Math.floor(i / 26) : '')); return a; }
+  function trySeed(store, Eb, kind, mode) {
+    var A = function (a, p) { p = p || {}; p.admin = PASS; return Eb.api(store, a, p, new Date(), Math.random, 'all'); };
+    var prefs = ['徳島', '香川', '愛媛', '高知'];
+    if (mode !== 'drawOnly') {
+      var now = Date.now(), d0 = jstDay(now), jn = new Date(now + 9 * 3600e3), hm = jn.getUTCHours() + ':' + ('0' + Math.floor(jn.getUTCMinutes() / 10) * 10).slice(-2);
+      var st = { '回': (kind === 'uzu' ? '渦潮' : kind === 'michi' ? '渦ノ道' : '渦ノ極') + '（おためし）', '開催日': d0, '会場': '練習の会場', 'お知らせ': '', 'エントリー開始': '2000-01-01 00:00', 'エントリー締切': '2100-01-01 00:00', '試合開始': hm };   // 時間の目安が「予定より遅い」と出ないよう、始まりはいまの時刻に
+      if (kind === 'uzu') { st['定員'] = '24'; st['四国外枠'] = '24'; st['優先受付開始'] = '2000-01-01 00:00'; st['四国外枠開放日'] = '2000-01-01 00:00'; st['OBI連携'] = ''; }
+      if (kind === 'michi') { st['出場できる人'] = tryNames(TRY_N.michi).join('\n'); st['定員'] = '24'; }
+      A('setSettings', { values: st });
+      tryNames(TRY_N[kind]).forEach(function (n, i) {
+        if (kind === 'uzu') A('addEntry', { name: n, pref: prefs[i % 4], oc: 'おためし', walkin: true });
+        else A('addEntry', { name: n, pref: prefs[i % 4], src: kind === 'kiwami' ? (i < 12 ? '直接' : '渦ノ道') : '渦ノ道', rights: kind === 'kiwami' && i < 12 ? 1 : 0, checkin: true });
+      });
+      if (kind === 'uzu') store.get('entries').forEach(function (e) { try { A('entryFlag', { id: e.id, field: 'verified', value: true }); } catch (x) {} try { A('entryFlag', { id: e.id, field: 'checkin', value: true }); } catch (x) {} });
+    }
+    var cnt = function () { return store.get('entries').filter(function (e) { return e.checkin === true || e.checkin === '○'; }).length; };
+    if (mode === 'before') return { ok: true, me: tryMe(store), n: cnt() };
+    A(kind === 'uzu' ? 'drawGroups' : 'draw', {});
+    if (mode === 'mid') {
+      var me = tryMe(store), n = 0;
+      store.get('matches').filter(function (m) { return m.stage === '予選' && m.p1 && m.p2 && m.p1 !== me && m.p2 !== me && m.p1 !== 'BYE' && m.p2 !== 'BYE'; }).forEach(function (m, i) {
+        if (i % 2) return;   // 半分だけ入れておく
+        var a = (i * 7 + 3) % 10 < 6, x = 10 + (i * 13) % 35, y = 5 + (i * 17) % 40;
+        var sets = kind === 'michi' ? (a ? [[13, x % 13, 0], [13, y % 13, 0]] : [[x % 13, 13, 0], [13, y % 13, 0]]) : kind === 'kiwami' ? (a ? [[50, x, 0], [y, 50, 0]] : [[x, 50, 0], [y, 50, 0]]) : (a ? [[50, x], [50, y]] : [[x, 50], [50, y]]);
+        try { A('adminResult', { matchId: m.id, sets: JSON.stringify(sets), p1: m.p1, p2: m.p2, by: '運営' }); n++; } catch (x2) {}
+      });
+    }
+    var me2 = tryMe(store), ms = store.get('matches');
+    return { ok: true, me: me2, n: cnt(), matches: ms.length, mine: ms.filter(function (m) { return (m.p1 === me2 || m.p2 === me2) && !m.winner; }).length, done: ms.filter(function (m) { return m.winner; }).length };
+  }
+  function tryMe(store) { var e = store.get('entries').filter(function (x) { return x.name === '練習A'; })[0]; return e ? e.id : ''; }
+  // 練習の大会を作り直す（前の練習の文書を消してから）。運営として入るのはこの間だけ
+  var OKK = 'uztry_ok|' + BOX, LOCK = 'uztry_lock|' + BOX;
+  U.trySeed = function (mode, clearDev, setMe) {
+    if (!TRY) return Promise.reject(new Error('おためしの画面ではありません'));
+    var mine = Math.random().toString(36).slice(2);
+    try {
+      // 別のタブが作っている途中なら待ってもらう（15秒で切れる印）
+      var lk = JSON.parse(localStorage.getItem(LOCK) || 'null');
+      if (lk && Date.now() - lk.at < 15000) return Promise.reject(new Error('別のタブで練習の大会を作っています。少し待ってから開き直してください'));
+      localStorage.setItem(LOCK, JSON.stringify({ at: Date.now(), id: mine }));
+      if (!U.tryLive()) { localStorage.removeItem(LOCK); return Promise.reject(new Error('おためしは終わりました')); }
+      localStorage.removeItem(OKK);   // どのやり方でも、できあがるまでは「完成」にしない
+      if (mode !== 'drawOnly') {
+        clearTimeout(saveT); localStorage.removeItem(CK);
+        for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf('uztry|uz/' + BOX) === 0) localStorage.removeItem(k); }
+        if (clearDev) clearDev();   // 前の練習の未送信・自分の名前（印を取ったあとで消す）
+      }
+      sessionStorage.setItem('uztry_user', JSON.stringify({ email: OWNER, verified: true, provider: 'google.com', uid: 'try-owner', displayName: 'おためし' }));
+    } catch (e) { return Promise.reject(new Error('この端末に保存できないため、おためしを使えません（プライベートブラウズなど）')); }
+    var off = function () { try { sessionStorage.removeItem('uztry_user'); var l2 = JSON.parse(localStorage.getItem(LOCK) || 'null'); if (l2 && l2.id === mine) localStorage.removeItem(LOCK); } catch (e) {} };
+    C.main = null;
+    return staffCall('__try', { mode: mode }).then(function (r) {
+      var d = r.data || {};
+      // できあがりを確かめてから「完成」の印（途中で失敗した大会は使わない）。印を外すのは最後（その間は別のタブが消さない）
+      try {
+        if (!U.tryLive()) throw new Error('おためしは終わりました');   // 別のタブで始め直した・期限切れ：その練習は消さない
+        if (!d.me || (mode !== 'before' && (!d.matches || !d.mine)) || (mode === 'mid' && !d.done) || d.n !== TRY_N[KIND]) { U.tryWipe(TRYK, true); throw new Error('練習の大会がうまく作れませんでした。もう一度お試しください'); }
+        if (setMe && !setMe(d.me)) { U.tryWipe(TRYK, true); throw new Error('この端末に保存できませんでした（空きが足りないなど）'); }
+        try { localStorage.setItem(OKK, '1'); } catch (e) { U.tryWipe(TRYK, true); throw new Error('この端末に保存できませんでした（空きが足りないなど）'); }
+      } finally { off(); }
+      return d;
+    }, function (e) { off(); throw e; });
+  };
+  // おためしの「通行証」：本番の画面の「ためしてみる」からだけ入れる。期限（開催日の朝まで、長くても12時間）を過ぎたら練習の試合は出さない
+  U.tryPass = function (kind) { try { var ps = JSON.parse(localStorage.getItem('uztry_pass') || '{}'); return ps[kind] || null; } catch (e) { return null; } };
+  U.tryValid = function () { var p = U.tryPass(TRYK); return !!(p && typeof p.exp === 'number' && Date.now() < p.exp); };
+  U.tryGen = 0;   // この画面が使っている練習の世代（通行証を作った時刻）
+  U.tryLive = function () { var p = U.tryPass(TRYK); return U.tryValid() && !!p && (!U.tryGen || p.at === U.tryGen); };
+  U.tryGo = function (kind, back, dayMs) {
+    var now = Date.now(), exp = now + 12 * 3600e3, mid = Date.parse(jstDay(now + 864e5) + 'T00:00:00+09:00');
+    var today = Date.parse(jstDay(now) + 'T00:00:00+09:00');
+    if (dayMs != null && !isNaN(dayMs) && dayMs >= today) exp = dayMs > now ? Math.min(exp, dayMs) : Math.min(exp, now + 2 * 3600e3);   // 開催日の0時まで／開催日（当日）に始めたら2時間
+    else exp = Math.min(exp, mid);   // 開催日が分からない・過ぎているときは、次の0時まで
+    try { var lk = JSON.parse(localStorage.getItem('uztry_lock|' + (kind === 'uzu' ? 'try-uzu' : kind + '-try')) || 'null'); if (lk && Date.now() - lk.at < 15000) return false; } catch (e) {}   // 別のタブが作っている途中
+    U.tryWipe(kind);   // 前の練習は消して、新しく作り直す
+    try { var ps = JSON.parse(localStorage.getItem('uztry_pass') || '{}'); ps[kind] = { exp: exp, back: back, at: now, box: BOX }; localStorage.setItem('uztry_pass', JSON.stringify(ps)); } catch (e) { return false; }
+    location.href = location.pathname + '?try=' + kind; return true;
+  };
+  U.tryKind = TRYK;
+  U.tryPin = function (id) { try { var d = JSON.parse(localStorage.getItem('uztry|uz/' + BOX) || 'null'); return d && d.pins ? d.pins[id] || '' : ''; } catch (e) { return ''; } };
+  U.tryHas = function () { try { return !!localStorage.getItem(OKK) && !!localStorage.getItem('uztry|uz/' + BOX); } catch (e) { return false; } };
+  // おためしのデータを消す（kind を渡すとその大会だけ）
+  U.tryWipe = function (kind, keepPass) {
+    var bx = kind ? (kind === 'uzu' ? 'try-uzu' : kind + '-try') : '';
+    var mine = function (k) { return bx ? k.indexOf('uztry|uz/' + bx) === 0 || k === 'uztry_ok|' + bx || k.indexOf('uztry_dev_' + kind + '_') === 0 || k === 'uztry_cache_' + bx : k.indexOf('uztry|') === 0 || /^uztry_(ok|dev|cache)/.test(k); };
+    try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && mine(k)) localStorage.removeItem(k); }
+      if (keepPass) return; var ps = JSON.parse(localStorage.getItem('uztry_pass') || '{}'); if (!kind) ps = {}; else delete ps[kind]; localStorage.setItem('uztry_pass', JSON.stringify(ps)); } catch (e) {}
+  };
   function staffCall(action, payload, X) {
     X = X || boxCtx(BOX);
     var cur = X.cur, Pb = X.P, Eb = X.eng;
@@ -2576,7 +2696,8 @@ window.UZFB_OWN = true;
         var b = build(base, reqs, reqps, ress, true, Eb), store = b.store, gen = b.info.gen, seen = b.info.seen;
         b.info.newReq.forEach(function (id) { seen[id] = 1; });
         var before = store.get('matches'), data = { ok: true };
-        if (action !== '__init' && action !== '__sync') {
+        if (action === '__try') { if (!TRY) throw new Error('おためしの画面ではありません'); data = trySeed(store, Eb, X.kind, payload.mode); }
+        else if (action !== '__init' && action !== '__sync') {
           payload.admin = PASS;
           data = Eb.api(store, action, payload, new Date(), Math.random, 'all');
         }
@@ -2904,7 +3025,7 @@ window.UZFB_OWN = true;
     fakeBar();
   }
   function fakeBar() {
-    if (FAKE) {
+    if (FAKE && !TRY) {
       var d = document.createElement('div'); d.className = 'demo fbfake';
       d.innerHTML = '<span>練習です。データはこのブラウザの中だけ（同じブラウザの別のタブ＝別の端末として試せます）</span><span class="demosw" role="group" aria-label="電波"><span style="font-weight:700;font-size:13px;align-self:center">電波：</span><button type="button" data-n="on" aria-pressed="true">あり</button><button type="button" data-n="slow" aria-pressed="false">返事なし</button><button type="button" data-n="off" aria-pressed="false">なし</button></span>';
       document.body.insertBefore(d, document.body.firstChild);
@@ -2946,8 +3067,8 @@ window.UZFB_OWN = true;
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ls = function (k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return ''; } };
   // 練習では同じブラウザのタブを別の端末として使うので、端末ごとの保存（自分・未送信の結果）はタブごとに分ける
-  var tabId = ''; if (FB.fake) { try { tabId = sessionStorage.getItem('uz2_tab') || Math.random().toString(36).slice(2, 7); sessionStorage.setItem('uz2_tab', tabId); } catch (e) {} }
-  var KEY = 'uz2_' + FB.box + (FB.fake ? '_fake' + tabId : '') + '_';
+  var tabId = ''; if (FB.fake && !FB.try) { try { tabId = sessionStorage.getItem('uz2_tab') || Math.random().toString(36).slice(2, 7); sessionStorage.setItem('uz2_tab', tabId); } catch (e) {} }
+  var KEY = FB.try ? 'uztry_dev_' + FB.tryKind + '_' : 'uz2_' + FB.box + (FB.fake ? '_fake' + tabId : '') + '_';   // おためしは本番とも運営の練習とも別の名前
 
   /* ---------- アイコン（線だけの簡単なもの） ---------- */
   var IC = {
@@ -3026,7 +3147,9 @@ window.UZFB_OWN = true;
   }
 
   /* ---------- シート（下から出る画面） ---------- */
-  function openSheet(html) { $('sheet').innerHTML = html; jaWrap($('sheet')); $('ov').hidden = false; sheetOpen = true; Array.prototype.forEach.call($('sheet').querySelectorAll('[data-close]'), function (b) { b.onclick = closeSheet; }); }
+  function openSheet(html) {
+    if (FB.try && tryCheck()) return;   // 終わったおためしでは窓を開かない
+    $('sheet').innerHTML = html; jaWrap($('sheet')); $('ov').hidden = false; sheetOpen = true; Array.prototype.forEach.call($('sheet').querySelectorAll('[data-close]'), function (b) { b.onclick = closeSheet; }); }
   var missed = false; // 描き直せずに見送った知らせがある
   function redraw() { if (missed && !busy && !sheetOpen) { missed = false; load(); } else render(); }
   function closeSheet() { $('ov').hidden = true; sheetOpen = false; $('sheet').innerHTML = ''; redraw(); }
@@ -3060,10 +3183,10 @@ window.UZFB_OWN = true;
   function render() {
     if (!S) return;
     var st = S.settings;
-    $('evLine').innerHTML = '<b>' + esc(st['回'] || '') + '</b><br>' + esc(st['開催日'] ? fmtDT(jst(st['開催日'])) : '') + (FB.fake ? ' ・ 練習' : FB.box !== 'live' ? ' ・ ' + esc(FB.box) : '');
+    $('evLine').innerHTML = '<b>' + (FB.try ? '【練習】' : '') + esc(st['回'] || '') + '</b><br>' + esc(st['開催日'] ? fmtDT(jst(st['開催日'])) : '') + (FB.try ? ' ・ おためし' : FB.fake ? ' ・ 練習' : FB.box !== 'live' ? ' ・ ' + esc(FB.box) : '');
     $('admBadge').hidden = !ADMIN; $('brand').textContent = FB.kind === 'michi' ? '渦ノ道' : FB.kind === 'kiwami' ? '渦ノ極' : '渦潮';
     $('admBadge').onclick = switchSheet;
-    var T = tabsFor();
+    var T = FB.try && (tryBlocked || (tryFail && !FB.tryHas())) ? [] : tabsFor();
     if (!T.some(function (t) { return t[0] === tab; })) tab = T.length ? T[0][0] : '';
     var qn = queue().length;
     $('tabs').innerHTML = T.map(function (t) { return '<button role="tab" type="button" data-t="' + t[0] + '" aria-selected="' + (t[0] === tab) + '">' + ic(t[2]) + '<span>' + t[1] + '</span>' + (t[0] === 'me' && qn ? '<i class="dot"></i>' : '') + '</button>'; }).join('');
@@ -3081,7 +3204,11 @@ window.UZFB_OWN = true;
         + (FB.watchErr || FB.failed ? '<p class="small" style="margin:4px 0 8px">' + (FB.watchErr ? '（' + esc(FB.watchErr) + '）' : '') + '電波の良い場所で、もう一度お試しください。</p><button class="btn" id="reB">もう一度受信する</button>' : '<p class="small muted" style="margin:4px 0 0">はじめて開いたときは少しかかります。次からはすぐ出ます。</p>') + '</div>';
       var rb = $('reB'); if (rb) rb.onclick = function () { if (FB.failed) location.reload(); else FB.retry(); };
     }
-    else { m.innerHTML = news + (V[tab] ? V[tab]() : ''); if (V[tab] && V[tab].bind) V[tab].bind(m); bindAll(m); }
+    else if (FB.try && tryBlocked) { m.innerHTML = tryBlockedView(); bindAll(m); }
+    else if (FB.try && tryFail && !FB.tryHas()) { m.innerHTML = tryFailView(); bindAll(m); }
+    else { m.innerHTML = news + (V[tab] ? V[tab]() : '') + (!ADMIN && !FB.try && !isDay() && (tab === 'entry' || tab === 'list') ? tryCard() : ''); if (V[tab] && V[tab].bind) V[tab].bind(m); bindAll(m); }
+    if (FB.try) tryBar();
+    else { tryBackToast(); if (!ADMIN && FB.loaded() && isDay() && !tryWiped) { tryWiped = true; var tp = FB.tryPass(FB.kind); if (tp && tp.box === FB.box) FB.tryWipe(FB.kind); } }   // 本番の当日：この大会のおためしのデータは消す
     jaWrap(m);
     foot(); netShow();
     if (FB.kind === 'kiwami' && ADMIN && admin && FB.loaded() && !S.drawn) kuAuto();
@@ -3516,6 +3643,7 @@ window.UZFB_OWN = true;
   }
   function lateOk(p) { var id = p.matchId, q = queued(id); if (!q || q.g !== p.g || q.at !== p.at) return; qDrop(id); toast('届いていなかった結果が届きました（' + vsName(id) + '）'); render(); }
   function flushQueue(manual) {
+    if (FB.try && (tryBlocked || tryCheck())) return Promise.resolve();   // 終わったおためしの結果は送らない
     var a = queue().filter(function (q) { return !sending[q.matchId]; });
     if (flushing || !a.length) { if (manual && !a.length) toast('送る結果はありません'); return Promise.resolve(); }
     flushing = true; netShow();
@@ -3572,7 +3700,7 @@ window.UZFB_OWN = true;
     }
     h += '</div>';
     if (!pre && !kan) h += '<label class="ck" id="toBox" hidden><input type="checkbox" id="iTo"' + (m.winner && Math.max.apply(null, setWins(m)) < 2 ? ' checked' : '') + '>時間切れで終わった</label><div id="moBox" hidden><p style="font-weight:700;margin:6px 0">セット数が同じです。モルックアウトで勝ったのは？</p><div class="seg"><button type="button" data-mo="' + m.p1 + '" aria-pressed="' + (m.mo === '○' && m.winner === m.p1) + '">' + esc(nameOf(m.p1)) + '</button><button type="button" data-mo="' + m.p2 + '" aria-pressed="' + (m.mo === '○' && m.winner === m.p2) + '">' + esc(nameOf(m.p2)) + '</button></div></div>';
-    h += (admin ? '' : '<label class="f" style="margin-top:10px">PIN <small>受付で受け取った4桁（自分か相手のどちらか）</small><input type="tel" inputmode="numeric" pattern="[0-9]*" id="iPin" maxlength="4" autocomplete="off" style="letter-spacing:.3em;font-variant-numeric:tabular-nums"></label>');
+    h += (admin ? '' : pinField());
     h += '<p class="errmsg" id="iErr"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="iSave">' + ic('send') + (m.winner ? '修正する' : '送信する') + '</button></div>';
     if (admin && m.winner) h += '<div class="btns"><button class="btn danger sm" id="iClear">この結果を消す（2回押し）</button></div>';
     openSheet(h);
@@ -4224,7 +4352,7 @@ window.UZFB_OWN = true;
       h += '<span class="lb">' + (F.mode === 'both' ? (i ? '裏' : '表') : (i + 1) + 'セット') + '</span>' + [0, 1].map(function (s) { return '<span class="sc2"><input type="number" inputmode="numeric" min="0" max="' + t + '" data-set="' + i + '" data-side="' + s + '" value="' + esc(v[s]) + '"><button type="button" data-top="' + i + '_' + s + '">' + t + '</button></span>'; }).join('')
         + '<span></span><span class="small"><label class="ck" style="margin:0;font-weight:400"><input type="checkbox" data-f="' + i + '_1"' + (+v[2] === 1 ? ' checked' : '') + '>失格</label></span><span class="small"><label class="ck" style="margin:0;font-weight:400"><input type="checkbox" data-f="' + i + '_2"' + (+v[2] === 2 ? ' checked' : '') + '>失格</label></span>';
     }
-    h += '</div>' + (admin ? '' : '<label class="f" style="margin-top:10px">PIN <small>受付で受け取った4桁（自分か相手のどちらか）</small><input type="tel" inputmode="numeric" pattern="[0-9]*" id="iPin" maxlength="4" autocomplete="off" style="letter-spacing:.3em;font-variant-numeric:tabular-nums"></label>')
+    h += '</div>' + (admin ? '' : pinField())
       + '<p class="errmsg" id="iErr"></p><div class="btns"><button class="btn ghost" data-close>やめる</button><button class="btn" id="iSave">' + ic('send') + (m.sets ? '修正する' : '送信する') + '</button></div>'
       + (admin && m.sets ? '<div class="btns"><button class="btn danger sm" id="iClear">この結果を消す（2回押し）</button></div>' : '');
     openSheet(h);
@@ -4578,8 +4706,93 @@ window.UZFB_OWN = true;
     window.addEventListener('pageshow', settle);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) settle(); });
   })();
+  function pinField() {
+    var v = FB.try ? FB.tryPin(myId()) : '';
+    return '<label class="f" style="margin-top:10px">PIN <small>' + (FB.try ? '練習のPIN（入れてあります。本番は受付で受け取った4桁）' : '受付で受け取った4桁（自分か相手のどちらか）') + '</small><input type="tel" inputmode="numeric" pattern="[0-9]*" id="iPin" maxlength="4" autocomplete="off" value="' + esc(v) + '" style="letter-spacing:.3em;font-variant-numeric:tabular-nums"></label>';
+  }
+  /* ---------- 当日の画面をためす（?try=） ---------- */
+  var tryBlocked = false, tryWiped = false, tryOpen = false, tryBusy = false;
+  // 本番の画面（当日前）の入口
+  function tryCard() {
+    after(function () {
+      var b = $('tryGo'); if (!b) return;
+      b.onclick = function () {
+        var back = location.pathname + (FB.box === 'live' ? '' : '?box=' + encodeURIComponent(FB.box));
+        if (!FB.tryGo(FB.kind, back, jst(S.settings['開催日']))) toast('別の画面でおためしを準備中か、この端末に保存できません。少し待ってからもう一度押してください');
+      };
+    });
+    return '<div class="card" style="margin-top:16px"><h3 style="margin-top:0">当日の画面をためす</h3><p class="small muted" style="margin:0 0 10px">' + jw('当日の「自分の試合とコート」「結果の入力」「順位」を、練習の大会で先に試せます。ここで入れた結果はこのスマホの中だけで、本番には入りません。') + '</p><button class="btn ghost wide" id="tryGo" type="button">ためしてみる</button></div>';
+  }
+  function tryBack() { var p = FB.tryPass(FB.tryKind), b = p && typeof p.back === 'string' && p.back.charAt(0) === '/' && p.back.indexOf('try=') < 0 && p.back.indexOf('//') < 0 ? p.back : location.pathname + (FB.tryKind === 'uzu' ? '' : '?box=' + FB.tryKind); return b; }
+  function tryLeave() { try { sessionStorage.setItem('uztry_back', '1'); } catch (e) {} location.href = tryBack(); }
+  function tryBlockedView() {
+    after(function () { var b = $('tryBk'); if (b) b.onclick = tryLeave; });
+    return '<div class="hero off"><div class="k">おためし</div><div class="v">おためしは終わりました</div><p style="margin:6px 0 10px">' + jw('練習の大会は、本番の画面の「ためしてみる」から始めたときだけ使えます。開催日の0時で終わります（開催日に始めたときは2時間、開催日が過ぎているか決まっていないときはその日の終わり。長くても12時間）。もう一度ためすときは、本番の画面から開いてください。') + '</p><button class="btn wide" id="tryBk" type="button">本番の画面へ</button></div>';
+  }
+  var tryAt = 0, tryFail = '';
+  function trySetMe(id) { ls(KEY + 'me', id); return ls(KEY + 'me') === id; }
+  // 練習の大会を作れなかったとき：古い練習は使わせず、作り直しだけ出す
+  function tryFailView() {
+    after(function () { var b = $('tryRe'); if (b) b.onclick = function () { trySeed('mid', '練習の大会を作りました'); }; var c = $('tryBk3'); if (c) c.onclick = tryLeave; });
+    return '<div class="hero off"><div class="k">おためし</div><div class="v">練習の大会を作れませんでした</div><p class="small" style="margin:6px 0 10px">' + esc(tryFail) + '</p><div class="btns"><button class="btn" id="tryRe" type="button">もう一度作る</button><button class="btn ghost" id="tryBk3" type="button">本番の画面へ</button></div></div>';
+  }
+  function tryEnd() { tryBlocked = true; tryOpen = false; if (sheetOpen) { $('ov').hidden = true; sheetOpen = false; $('sheet').innerHTML = ''; } FB.tryWipe(FB.tryKind, true); render(); }   // 戻り先は残す
+  function tryCheck() {
+    if (!FB.try || tryBlocked) return !!(FB.try && tryBlocked);
+    var p = FB.tryPass(FB.tryKind); if (p && tryAt && p.at !== tryAt && FB.tryValid()) { location.reload(); return true; }   // 別のタブで始め直した：新しい練習を読み直す（新しい練習は消さない）
+    if (!FB.tryValid()) { tryEnd(); return true; }
+    return false;
+  }
+  function tryClearDev() { try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(KEY) === 0) localStorage.removeItem(k); } } catch (e) {} }
+  function trySeed(mode, msg) {
+    if (tryBusy) return; tryBusy = true; busy++; tryBar();
+    if (tryCheck()) { busy--; tryBusy = false; return; }
+    FB.trySeed(mode, mode !== 'drawOnly' ? tryClearDev : null, trySetMe).then(function () { busy--; tryBusy = false; tryFail = ''; tab = ''; toast(msg); return load(); }, function (e) { busy--; tryBusy = false; if (!FB.tryHas()) tryFail = e.message; render(); toast('作れませんでした：' + e.message); });
+  }
+  function tryBar() {
+    var hd = document.querySelector('header.top'); if (!hd) return;
+    var bar = $('tryBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'tryBar'; bar.className = 'trybar'; hd.insertBefore(bar, hd.firstChild); }
+    var id = myId(), e = id && S && S.entries.filter(function (x) { return x.id === id; })[0], pin = e ? FB.tryPin(e.id) : '', pre = S && !isDay();
+    var h = tryBlocked ? '<div class="trybar-in"><span class="t"><b>おためしは終わりました</b></span><button type="button" class="btn sm" id="tryBk2">本番に戻る</button></div>'
+      : '<div class="trybar-in"><span class="t"><b>おためし中</b><span class="small">本番には入りません</span></span><button type="button" class="btn sm" id="tryBk2">本番に戻る</button><button type="button" class="btn ghost sm" id="tryMore" aria-expanded="' + tryOpen + '">' + (tryOpen ? '閉じる' : 'くわしく') + '</button></div>';
+    if (!tryBlocked && tryOpen) {
+      h += '<div class="trybar-more"><p class="small" style="margin:0 0 8px">' + jw('当日の画面を、架空の名前の練習の大会で試せます。本番の大会とは別で、ここで入れた結果はこのスマホの中だけです。当日は「本番に戻る」を押してください（運営が組分けすると、本番の画面に試合が出ます）。') + '</p>'
+        + (e ? '<p class="small" style="margin:0 0 8px"><b>' + esc(e.name) + '</b> の練習のPIN：<b style="font-size:18px;letter-spacing:.1em">' + esc(pin || '----') + '</b>（本番のPINは当日の受付で受け取ります）</p>' : '')
+        + '<p class="small" style="margin:0 0 4px;font-weight:700">はじめからやり直す</p><div class="btns" style="margin:0 0 8px"><button type="button" class="btn ghost sm" data-ts="mid">試合の途中から</button><button type="button" class="btn ghost sm" data-ts="draw">組分けの直後から</button><button type="button" class="btn ghost sm" data-ts="before">組分けの前から</button></div>'
+        + '<p class="small" style="margin:0 0 4px;font-weight:700">電波が弱いときもためす</p><div class="seg" style="margin:0">' + [['on', 'つながる'], ['slow', '返事なし'], ['off', '電波なし']].map(function (x) { return '<button type="button" data-tn="' + x[0] + '" aria-pressed="' + (FB.net === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>'
+        + (FB.net !== 'on' ? '<p class="small" style="margin:6px 0 0;color:var(--bad);font-weight:700">練習の中だけ、電波が弱い状態にしています</p>' : '') + '</div>';
+    }
+    if (!tryBlocked && pre && S) h += '<div class="trybar-more"><p class="small" style="margin:0 0 8px">' + jw('いまは当日の受付が終わったところです。当日は、運営が組分けをすると、この画面が試合の画面に変わります。') + '</p><button type="button" class="btn wide" id="tryDraw"' + (tryBusy ? ' disabled' : '') + '>運営が組分けをした状態にする</button></div>';
+    if (tryBusy) h += '<div class="trybar-more small">練習の大会を作っています…</div>';
+    bar.innerHTML = h;
+    var on = function (i, f) { var b = $(i); if (b) b.onclick = f; };
+    on('tryBk2', tryLeave);
+    on('tryMore', function () { tryOpen = !tryOpen; tryBar(); });
+    on('tryDraw', function () { trySeed('drawOnly', '組分けをしました。試合の画面に変わります'); });
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-ts]'), function (b) { b.onclick = function () { tryOpen = false; trySeed(b.dataset.ts, b.dataset.ts === 'before' ? '組分けの前の状態にしました' : '練習の大会を作り直しました'); }; });
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-tn]'), function (b) { b.onclick = function () { FB.net = b.dataset.tn; tryBar(); }; });
+  }
+  function tryBoot() {
+    if (!FB.try) return Promise.resolve();
+    document.documentElement.classList.add('try'); document.title = '【おためし】' + document.title;
+    if (!FB.tryValid()) { tryBlocked = true; FB.tryWipe(FB.tryKind, true); return Promise.resolve(); }
+    tryAt = (FB.tryPass(FB.tryKind) || {}).at || 0; FB.tryGen = tryAt;
+    setInterval(tryCheck, 30e3);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) tryCheck(); });
+    window.addEventListener('pageshow', tryCheck);
+    window.addEventListener('storage', function (ev) { if (ev.key === 'uztry_pass' || ev.key === null) tryCheck(); });
+    if (FB.tryHas()) return Promise.resolve();
+    busy++; tryBusy = true;
+    return FB.trySeed('mid', tryClearDev, trySetMe).then(function () { busy--; tryBusy = false; tab = 'me'; }, function (e) { busy--; tryBusy = false; tryFail = e.message; });
+  }
+  // おためしから本番に戻ったときの一言
+  var tryBackMsg = false; if (!FB.try && !ADMIN) { try { if (sessionStorage.getItem('uztry_back')) { sessionStorage.removeItem('uztry_back'); tryBackMsg = true; } } catch (e) {} }
+  function tryBackToast() {   // 本番のデータが届いてから一言（届く前は分からないので言わない）
+    if (!tryBackMsg || !S || !FB.loaded()) return; tryBackMsg = false;
+    toast(isDay() ? '本番の大会です。名前を選んで、自分の試合を確かめてください' : '本番の画面に戻りました。運営が組分けすると、ここに試合が出ます');
+  }
   /* ---------- 起動 ---------- */
-  FB.init().then(function () { var t = new URLSearchParams(location.search).get('tab'); if (t) tab = t === 'match' ? 'match' : t; return load(); }).then(function () { if (queue().length) flushQueue(); });
+  FB.init().then(function () { var t = new URLSearchParams(location.search).get('tab'); if (t) tab = t === 'match' ? 'match' : t; return tryBoot(); }).then(function () { return load(); }).then(function () { if (queue().length) flushQueue(); });
 })();
 
 
