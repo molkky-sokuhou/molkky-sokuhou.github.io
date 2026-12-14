@@ -33,11 +33,11 @@ async def order_all(pg, sel, attr):
     keys = await pg.eval_on_selector_all(sel, '(L, a) => L.map(x => x.getAttribute(a))', attr)
     for k in keys:
         for _ in range(8):
-            b = await pg.query_selector('%s[%s="%s"] [data-t]:not([disabled])' % (sel.split('[')[0] if sel.startswith('.') else '', attr, k))
-            if not b: break
+            b = pg.locator('%s[%s="%s"] [data-t]:not([disabled])' % (sel.split('[')[0] if sel.startswith('.') else '', attr, k)).first
+            if not await b.count(): break
             await b.click(); await pg.wait_for_timeout(120)
-        sv = await pg.query_selector('[%s="%s"] [data-tsave]' % (attr, k))
-        if sv: await sv.click(); await pg.wait_for_timeout(600)
+        sv = pg.locator('[%s="%s"] [data-tsave]' % (attr, k))
+        if await sv.count(): await sv.click(); await pg.wait_for_timeout(600)
 
 async def click_ok(pg):
     await pg.click('#cOk'); await pg.wait_for_timeout(700)
@@ -298,7 +298,12 @@ async def main():
         await adm.click('[data-tab=run]'); await adm.wait_for_timeout(500)
         st = await adm.inner_text('#statusBox')
         check('結果を公開する' in st, '表彰の前のじゃんけんを入れると「結果を公開する」')
-        await adm.click('[data-act=pubFinal]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
+        await adm.click('[data-act=pubFinal][data-div=ex]'); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(800)
+        published = await adm.evaluate('window.__t3a.A.final')
+        check(published and not published.get('bg') and len(set(r['id'] for r in published['ex']['rank'])) == 4, 'エキスパートの4チームだけを公開')
+        await adm.click('[data-act=pubFinal][data-div=bg]'); await click_ok(adm); await adm.wait_for_timeout(800)
+        both = await adm.evaluate('window.__t3a.A.final')
+        check(both['ex'] == published['ex'] and len(set(r['id'] for r in both['bg']['rank'])) == 4, 'ビギナー公開でも先の順位を保持')
         await pl.click('[data-tab=me]'); await pl.wait_for_timeout(900)
         t = await pl.inner_text('#paneMe')
         check('1位' in t and '部の結果' in t, '参加者：結果が出る')
@@ -473,12 +478,12 @@ async def main():
         await adm.evaluate("window.__t3a.updConf(n => { n.sch.act['bg.p3'] = { s: n.day + 635 * 60000 }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         await adm.evaluate("window.__t3a.updConf(n => { ['bg.p1', 'bg.p2', 'bg.p3'].forEach(k => { n.sch.act[k] = { s: n.day + 635 * 60000 }; }); n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
         check('時間が重なっています' in await adm.inner_text('#pane .tclash'), '3つ重なると、時間割の下に文で知らせる')
-        picks = await adm.query_selector_all('#pane .tclash .tk-pick'); seen = []
+        picks = await adm.locator('#pane .tclash .tk-pick').all(); seen = []
         for pk in picks:
             await pk.click(); await adm.wait_for_timeout(100); seen.append(await adm.inner_text('#pane .tsel'))
         check(len(picks) >= 3 and all(any(k in x for x in seen) for k in ['予選1', '予選2', '予選3']), '同じ時刻・同じ長さで3つ重なっても、3回とも選んでくわしい時刻を見られる %s' % seen[:3])
         await adm.evaluate("document.documentElement.dataset.theme = 'dark'")
-        el = await adm.query_selector('.knobs'); await el.screenshot(path=str(SHOT / 'a8_knobs_dark.png'))
+        el = adm.locator('.knobs').first; await el.screenshot(path=str(SHOT / 'a8_knobs_dark.png'))
         await adm.evaluate("document.documentElement.dataset.theme = 'light'")
         w = await adm.evaluate("document.documentElement.scrollWidth"); check(w <= 392, '運営の時間タブで横にはみ出さない（%d）' % w)
         await pl.click('#ttOpen'); await pl.wait_for_timeout(500)

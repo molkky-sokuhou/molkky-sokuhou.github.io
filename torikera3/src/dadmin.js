@@ -128,6 +128,9 @@ function renderStatus() {
   let html = `<p class="big">${ph}</p>`;
   DIVS2.forEach((div) => {
     const s = stageOf(div);
+    if (A.final && A.final.pub && A.final[div] && (awardNeeds(div).length || sj(A.final[div]) !== sj(finalOf(div)) || sj(A.final.kings) !== sj(miniKings(A.conf)))) {
+      html += `<p class="warn">${SHORT[div]}の公開済み結果と現在の内容が違います。参加者には前の結果が表示されています。確認して再公開してください。</p>`;
+    }
     html += `<div class="nx"><p><b class="dv ${div}">${SHORT[div]}</b></p><ol class="stg">${STAGES.map((x, i) => `<li class="${i === s ? 'on' : i < s ? 'done' : ''}">${x}</li>`).join('')}</ol>${nextHTML(div, s)}</div>`;
   });
   if (A.boardErr) html = '<p class="warn">参加者の「試合」タブのまとめを書けていません（電波）。1分ごとにやり直します。</p>' + html;
@@ -190,7 +193,7 @@ function nextHTML(div, s) {
   if (fin && (fin.teams || []).length >= 2 && !fin.res) h += `<p>決勝は審判が結果を入れます。</p><button type="button" class="btn sub" data-edit="${esc(fin.id)}">決勝の結果を入れる（審判）</button>`;
   if (s === 6) {
     const need = awardNeeds(div);
-    h += need.length ? `<p><b>表彰の前に：</b>${need.join('、')}</p>${go('rank', '「順位・決着」で入れる')}` : `<p><b>次にやること：結果を公開する</b>（参加者の画面に各部の順位とミニゲームの王が出ます）。</p>${btn('pubFinal', div, '結果を公開する')}`;
+    h += need.length ? `<p><b>表彰の前に：</b>${need.join('、')}</p>${go('rank', '「順位・決着」で入れる')}` : `<p><b>次にやること：結果を公開する</b>（参加者の画面にこの部門の順位とミニゲームの王が出ます）。</p>${btn('pubFinal', div, SHORT[div] + 'の結果を公開する')}`;
   }
   if (next && !next.started) h += btn('startNow', div, esc(next.label) + 'を今から始める', next.key, 'sub');
   return h;
@@ -203,7 +206,7 @@ const ACT = {
   startNow: (div, key) => startNow(div, key),
   confirm: (div) => confirmPre(div, false),
   fixBr: (div) => confirmPre(div, true),
-  pubFinal: () => pubFinal()
+  pubFinal: (div) => pubFinal(div)
 };
 async function updConf(fn, label) {
   return run(label, () => B.tx(async (t) => { const c = (await t.get(P('dconf', 'main'))) || {}; const n = clean(c); delete n.id; fn(n); t.set(P('dconf', 'main'), n); }));
@@ -627,7 +630,10 @@ function paneRank() {
   };
   const saveTie = async (key, val, label) => { if (await run('保存しました', () => B.tx(async (t) => { const x = (await t.get(P('dconf', 'ties'))) || {}; const y = clean(x); delete y.id; y[key] = val; t.set(P('dconf', 'ties'), y); }))) { delete A.tsel[key]; log(label, { key, order: val }); } };
   el.querySelectorAll('.tie').forEach((box) => wireOrd(box, box.dataset.key, (order, all) => { if (order.length < all.length - 1) { toast('上から順に、全部のチームを押してください', true); return; } saveTie(box.dataset.key, order.concat(all.filter((x) => !order.includes(x))), '決着'); }));
-  el.querySelectorAll('[data-jk]').forEach((box) => wireOrd(box, box.dataset.jk, (order) => { if (!order.length) return; saveTie(box.dataset.jk, order, 'じゃんけん'); }));
+  el.querySelectorAll('[data-jk]').forEach((box) => {
+    const div = box.dataset.jk === 'j:ex3' ? 'ex' : 'bg';
+    wireOrd(box, box.dataset.jk, (order, all) => saveAward(div, order, all));
+  });
   el.querySelectorAll('details.force').forEach((box) => {
     const key = box.dataset.fk, [, div, g] = key.split(':');
     box.addEventListener('toggle', () => { if (box.open) A.fopen = key; else if (A.fopen === key) A.fopen = null; });
@@ -657,36 +663,111 @@ function sfLosers(div) {
   const sf = top.filter((m) => m.rnd === fin.rnd - 1);
   return sf.flatMap((m) => { const oc = ENG.outcome(m, rankOf); return oc.done && oc.order ? oc.order.slice(1) : []; });
 }
+const awardKey = (div) => div === 'ex' ? 'j:ex3' : 'j:bg4';
+const sameIds = (a, b) => Array.isArray(a) && sj(a.slice().sort()) === sj(b.slice().sort());
+const miniKings = (c) => ((c && c.mini) || []).filter((g) => g.king).map((g) => ({ name: g.name, king: g.king }));
+function validAward(div, L) {
+  const key = awardKey(div), order = A.ties[key];
+  if (!Array.isArray(order) || !order.length || !L.length) return false;
+  // 旧版のエキスパートは保存された2人から対象者を確認できる。
+  if (div === 'ex') return sameIds(order, L);
+  return L.includes(order[0]) && sameIds(A.ties[key + ':players'], L);
+}
 function awardInputs(div) {
-  const L = sfLosers(div), key = div === 'ex' ? 'j:ex3' : 'j:bg4';
-  if (!L.length || (div === 'bg' && L.length < 2)) return '';
-  const cur = A.ties[key];
-  return `<div class="nx" data-jk="${key}"><p><b>${div === 'ex' ? '3位・4位（準決勝で負けた2チームのじゃんけん）' : '4位（準決勝で負けた6チームのじゃんけん。先に3回勝ったチーム）'}</b>${cur ? '　いま：' + cur.map((i, k) => (div === 'ex' ? (k + 3) + '位 ' : '4位 ') + esc(tn(i))).slice(0, div === 'ex' ? 2 : 1).join('、') : ''}</p><p class="note">${div === 'ex' ? '3位のチームから順に押す' : '4位のチームを押す'}</p><div class="tord">${L.map((i) => `<button type="button" data-t="${esc(i)}">${esc(tn(i))}</button>`).join('')}</div><button type="button" class="btn sub" data-tsave>保存</button> <button type="button" class="lnk" data-tclr>押し直す</button></div>`;
+  const L = sfLosers(div), key = awardKey(div);
+  const top = divMs(div, 'top'), fin = top.find((m) => m.final);
+  if (L.length < 2 || top.some((m) => m.rnd === fin.rnd - 1 && !ENG.winnerOf(m, rankOf))) return '';
+  const ids = sj(L.slice().sort());
+  if (A.tsel[key + ':ids'] !== ids) { A.tsel[key] = []; A.tsel[key + ':ids'] = ids; }
+  const cur = validAward(div, L) ? A.ties[key] : null;
+  const prompt = div === 'ex' ? '3位を押すと、残りのチームが4位になります。' : '4位を押してください。';
+  const choice = A.tsel[key][0];
+  const preview = choice ? (div === 'ex' ? '3位 ' + esc(tn(choice)) + '、4位 ' + esc(tn(L.find(i => i !== choice))) : '4位 ' + esc(tn(choice))) : prompt;
+  return `<div class="nx" data-jk="${key}"><p><b>${div === 'ex' ? '3位・4位' : '4位'}（準決勝で負けた${L.length}チームのじゃんけん${div === 'bg' ? '。先に3回勝ったチーム' : ''}）</b>
+    ${cur ? 'いま：' + cur.slice(0, div === 'ex' ? 2 : 1).map((i,k) => (div === 'ex' ? k + 3 : 4) + '位 ' + esc(tn(i))).join('、') : A.ties[key] ? '対象者を確認して、もう一度入力してください。' : ''}</p>
+    <p class="note">${preview}</p><div class="tord">${L.map((i) => `<button type="button" data-t="${esc(i)}" ${choice ? 'disabled' : ''}>${esc(tn(i))}</button>`).join('')}</div>
+    <button type="button" class="btn sub" data-tsave ${choice ? '' : 'disabled'}>保存</button> <button type="button" class="lnk" data-tclr>押し直す</button></div>`;
+}
+// 確認時の試合と保存時の試合を照合する。トランザクションの再試行でも同じ基準で比較。
+function awardSnapshot(div, publishing) {
+  const key = awardKey(div), matches = divMs(div).filter(m => m.st === 'top' || (publishing && m.st === 'low'));
+  const signature = (main, teams, ties, ms, final) => sj({
+    version: main.mver, teams, ms, order: ties[key], players: ties[key + ':players'],
+    kings: publishing ? miniKings(main) : null, final: publishing ? final : null
+  });
+  const before = signature(A.conf, A.teams, A.ties, matches, A.final);
+  return async (t) => {
+    const [main, teams, ties, final, ...ms] = await Promise.all([
+      t.get(P('dconf','main')), t.get(P('dconf','teams')), t.get(P('dconf','ties')),
+      publishing ? t.get(P('dconf','final')) : null, ...matches.map(m => t.get(P('dm',m.id)))
+    ]);
+    if (!main || signature(main, teams, ties || {}, ms.map(decM), final) !== before)
+      throw new Error('試合や表彰の内容が変わりました。最新の内容を確認して、もう一度操作してください。');
+    return { ties, final };
+  };
+}
+async function saveAward(div, order, all) {
+  const key = awardKey(div), first = order[0];
+  if (!all.includes(first) || !sameIds(all, sfLosers(div))) return toast('準決勝の結果を確認してください', true);
+  const val = div === 'ex' ? [first, ...all.filter(i => i !== first)] : [first];
+  const verify = awardSnapshot(div, false);
+  if (await run('保存しました', () => B.tx(async t => {
+    const { ties } = await verify(t);
+    const data = { ...ties, [key]: val, [key + ':players']: all.slice().sort() };
+    delete data.id;
+    t.set(P('dconf','ties'), data);
+  }))) { A.tsel[key] = []; log('じゃんけん', { key, order: val }); paint(true); }
 }
 function awardNeeds(div) {
-  const need = [], L = sfLosers(div);
-  if (div === 'ex' && L.length === 2 && !A.ties['j:ex3']) need.push('3位・4位のじゃんけん');
-  if (div === 'bg' && L.length >= 2 && !A.ties['j:bg4']) need.push('4位のじゃんけん');
-  const fin = divMs(div, 'top').find((m) => m.final); if (fin && fin.res && ENG.outcome(fin, rankOf).tieLow && !(fin.res.w)) need.push('決勝の2位・3位のモルックアウト（決勝の「直す」で入れる）');
+  const need = [], L = sfLosers(div), br = divMs(div).filter(m => m.st !== 'pre');
+  if (L.length >= 2 && !validAward(div, L)) need.push(div === 'ex' ? '3位・4位のじゃんけん' : '4位のじゃんけん');
+  const fin = divMs(div, 'top').find(m => m.final);
+  if (!fin || !fin.res || !isDone(fin)) need.push('決勝の結果');
+  else if (ENG.outcome(fin, rankOf).tieLow) need.push('決勝の2位・3位のモルックアウト（決勝の「直す」で入れる）');
+  if (ENG.conflicts(br, rankOf).length) need.push('勝ち上がりの確認');
+  const result = finalOf(div);
+  if (result) {
+    const ids = result.rank.map(r => r.id);
+    if (ids.some(id => !id) || new Set(ids).size !== ids.length) need.push('表彰チームの重複・不足の確認');
+    if (!result.low && br.some(m => m.st === 'low' && !m.bye)) need.push('下位の決勝結果');
+  }
   return need;
 }
 function finalOf(div) {
   const fin = divMs(div, 'top').find((m) => m.final); if (!fin || !fin.res) return null;
   const oc = ENG.outcome(fin, rankOf); if (!oc.order) return null;
   const rank = [];
-  if (div === 'ex') { rank.push({ p: 1, id: oc.order[0] }, { p: 2, id: oc.order[1] }); (A.ties['j:ex3'] || []).slice(0, 2).forEach((id, k) => rank.push({ p: 3 + k, id })); }
-  else { oc.order.forEach((id, k) => rank.push({ p: k + 1, id })); const f4 = (A.ties['j:bg4'] || [])[0]; if (f4) rank.push({ p: 4, id: f4 }); }
+  if (div === 'ex') { rank.push({ p: 1, id: oc.order[0] }, { p: 2, id: oc.order[1] }); (validAward(div, sfLosers(div)) ? A.ties['j:ex3'] : []).slice(0, 2).forEach((id, k) => rank.push({ p: 3 + k, id })); }
+  else { oc.order.forEach((id, k) => rank.push({ p: k + 1, id })); const f4 = validAward(div, sfLosers(div)) && A.ties['j:bg4'][0]; if (f4) rank.push({ p: 4, id: f4 }); }
   const low = divMs(div, 'low'), R = low.length ? Math.max(...low.map((m) => m.rnd)) : 0, lf = low.find((m) => m.rnd === R && !m.bye);
   const lw = lf ? ENG.winnerOf(lf, rankOf) : null;
   return { rank, low: lw || '' };
 }
-function pubFinal() {
-  const f = { pub: true, at: Date.now(), kings: (A.conf.mini || []).filter((g) => g.king).map((g) => ({ name: g.name, king: g.king })) };
-  DIVS2.forEach((d) => { const x = finalOf(d); if (x) f[d] = x; });
-  confirmBox('結果を公開する', `${DIVS2.filter((d) => f[d]).map((d) => SHORT[d] + '：' + f[d].rank.map((r) => r.p + '位 ' + esc(tn(r.id))).join('、') + (f[d].low ? '、下位優勝 ' + esc(tn(f[d].low)) : '')).join('<br>')}${f.kings.length ? '<br>ミニゲームの王：' + f.kings.map((k) => esc(k.name + ' ' + k.king)).join('、') : ''}<br>参加者の画面に出します（あとから直して出し直せます）。`, async () => { if (await run('公開しました', () => B.batch([{ op: 'set', path: P('dconf', 'final'), data: clean(f) }]))) log('結果の公開'); });
+function pubFinal(div) {
+  const need = awardNeeds(div), result = finalOf(div);
+  if (need.length || !result) return toast(need.join('、') || '決勝の結果を確認してください', true);
+  const verify = awardSnapshot(div, true), kings = miniKings(A.conf);
+  const summary = result.rank.map(r => r.p + '位 ' + esc(tn(r.id))).join('、') + (result.low ? '、下位優勝 ' + esc(tn(result.low)) : '');
+  confirmBox(SHORT[div] + 'の結果を公開する', summary + (kings.length ? '<br>ミニゲームの王：' + kings.map(k => esc(k.name + ' ' + k.king)).join('、') : '') + '<br>もう一方の部門の順位は変更しません。', async () => {
+    if (await run('公開しました', () => B.tx(async t => {
+      const { final } = await verify(t);
+      const data = { ...final, pub: true, at: Date.now(), kings, [div]: result };
+      delete data.id;
+      t.set(P('dconf','final'), data);
+    }))) log('結果の公開', { div });
+  });
 }
 
 /* ===== 時間 ===== */
+function setSlotFixed(n, div, key, shown) {
+  const now = slotOfKey(div, key, n);
+  if (!now || now.started || now.link || now.fixed !== shown.fixed || now.start !== shown.start)
+    throw new Error('時刻または固定状態が変わりました。最新の予定を確認してください。');
+  n.sch = n.sch || {}; n.sch.fix = n.sch.fix || {};
+  if (shown.fixed) delete n.sch.fix[now.full];
+  else n.sch.fix[now.full] = shown.start;
+  n.timeAt = Date.now();
+}
 function paneTime() {
   const el = $('pane'), c = A.conf; if (!c) { el.innerHTML = ''; return; }
   el.innerHTML = `<h2 class="bar">タイムスケジュール</h2><p class="note">いまの時刻の動かし方が、そのままバーに出ます（点線の枠は、はじめの予定）。参加者の画面にも同じものが出ます。</p>${ganttHTML(c, DIVS2)}
@@ -702,7 +783,10 @@ function paneTime() {
   ed('data-now', (div, key) => startNow(div, key));
   ed('data-end', (div, key) => { const s0 = (((c.sch || {}).act || {})[div + '.' + key] || {}).s; updTime((n) => { const a = ((n.sch || {}).act || {})[div + '.' + key]; if (!a || (a.inf && ENG.linkOf(div, key))) throw new Error('まだ始まっていません'); if (a.e && !a.inf) throw new Error('ほかの運営が、もう終わった時刻を記録しています'); if (a.s !== s0) throw new Error('開始の記録が変わりました。画面を見直してください'); a.e = serverNow(); delete a.inf; n.timeAt = Date.now(); }, `${SHORT[div]}の${slotOfKey(div, key, c).label}を終えた`); });
   ed('data-undo', (div, key) => { const a0 = sj((((c.sch || {}).act || {})[div + '.' + key]) || null); updTime((n) => { if (sj((((n.sch || {}).act || {})[div + '.' + key]) || null) !== a0) throw new Error('ほかの運営がこの回の記録を変えました。画面を見直してください'); if (!(((n.sch || {}).act || {})[div + '.' + key])) throw new Error('この回には消す記録がありません'); delete n.sch.act[div + '.' + key]; n.timeAt = Date.now(); }, `${SHORT[div]}の${slotOfKey(div, key, c).label}の記録を消した`); });
-  ed('data-fix', (div, key) => { const s = slotOfKey(div, key, c); updTime((n) => { n.sch = n.sch || {}; n.sch.fix = n.sch.fix || {}; const full = div + '.' + key; if (n.sch.fix[full] != null) delete n.sch.fix[full]; else n.sch.fix[full] = s.start; n.timeAt = Date.now(); }, `${SHORT[div]}の${s.label}の固定${s.fixed ? 'を外した' : ''}`); });
+  ed('data-fix', (div, key) => {
+    const s = slotOfKey(div, key, c);
+    updTime(n => setSlotFixed(n, div, key, s), `${SHORT[div]}の${s.label}の固定${s.fixed ? 'を外した' : ''}`);
+  });
   ed('data-dur', (div, key) => { const s = slotOfKey(div, key, c), S = $('ovS'); if (s.ended && !((c.sch.act || {})[s.full] || {}).inf) { toast('終わった回の長さは変えられません', true); return; } $('ov').hidden = false; S.innerHTML = `<h2>${esc(s.label)}の${s.started && !s.ended ? '終わりの見込み' : '長さ'}</h2>${s.ended ? '<p class="note">予定の時刻で終わったとみなしている回です。長さを変えると、終わりの時刻と、後ろの回の時刻が動きます。</p>' : s.started ? '<p class="note">進んでいる回です。長さを変えると、終わりの見込みと、後ろの回の時刻が動きます。</p>' : ''}<label class="fl">分<input id="durI" inputmode="numeric" value="${s.dur}"></label><div class="row"><button type="button" class="btn sub" id="cNo">やめる</button><button type="button" class="btn main" id="cOk">保存する</button></div>`; $('cNo').onclick = closeOv; $('cOk').onclick = () => { const v = Number($('durI').value); if (!(v > 0 && v < 300)) return; closeOv(); updTime((n) => { const now2 = slotOfKey(div, key, JSON.parse(JSON.stringify(n))); if (!now2 || (now2.ended && !((n.sch.act || {})[div + '.' + key] || {}).inf)) throw new Error('終わった回の長さは変えられません'); freezePast(n, div, key); if (div === 'ex') freezePast(n, 'bg', null); n.sch = n.sch || {}; n.sch.dur = n.sch.dur || {}; n.sch.dur[div + '.' + key] = v; { const a = (n.sch.act || {})[div + '.' + key]; if (a && a.inf && a.e && a.s) a.e = a.s + v * 60000; /* みなしで終えた回は、終わりの時刻も長さに合わせて直す */ } n.timeAt = Date.now(); }, `${SHORT[div]}の${s.label}を${v}分に`); }; });
 }
 
