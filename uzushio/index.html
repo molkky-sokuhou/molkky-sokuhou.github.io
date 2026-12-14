@@ -1938,7 +1938,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.14-3', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-4', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -4017,13 +4017,13 @@ window.UZFB_OWN = true;
     var done = es.filter(function (e) { return e.cfmd; }).length;
     h += '<div class="card"><h3 style="margin-top:0">出場の確認 <span class="muted small">' + done + '/' + es.length + '人が回答</span></h3>';
     if (open && es.length) {
-      h += '<p class="small muted" style="margin:0 0 10px">渦ノ極に決まっている人は、名前を選んで、出られるかどうかを送ってください（これが渦ノ極のエントリーです）。出られない人の分は、渦ノ道の補欠から繰り上げます。' + (ph.close ? '締切 ' + fmtDT(ph.close, 1) + '。' : '') + 'それまでは送り直せます。</p>'
+      h += '<p class="small muted" style="margin:0 0 10px">' + jw('渦ノ極に決まっている人は、名前を選んで、出られるかどうかを送ってください（これが渦ノ極のエントリーです）。出られない人の分は、渦ノ道の補欠から繰り上げます。') + (ph.close ? '締切 ' + fmtDT(ph.close, 1) + '。' : '') + 'それまでは送り直せます。</p>'
         + '<div class="f" style="font-weight:700">名前<select id="cN" style="width:100%;margin-top:6px"><option value="">選んでください</option>' + es.map(function (e) { return '<option' + (e.name === xc.name ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>'
         + '<div class="seg" style="margin:12px 0"><button type="button" data-cv="出場" aria-pressed="' + (xc.v === '出場') + '">出場する</button><button type="button" data-cv="欠席" aria-pressed="' + (xc.v === '欠席') + '">出られない</button></div>'
         + '<input type="text" id="cH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><p class="errmsg" id="cE"></p><button class="btn wide" id="cS">' + ic('send') + '送る</button>';
     } else h += '<p class="small muted" style="margin:0">' + (!es.length ? '出場者の名簿の準備中です。名簿が入ると、ここで出場の確認ができます。' : ph.k === 'before' ? '受付 ' + fmtDT(ph.open, 1) + '〜' : '締め切りました。出られなくなったときは、運営に知らせてください。') + '</p>';
     h += '</div>';
-    h += '<p class="small muted">出場者は、渦潮の成績と渦ノ道の通過者で決まります（いま ' + n + '人。「出場者」で見られます）。渦ノ道の通過者は、渦ノ道が終わってから加わります。</p>';
+    h += '<p class="small muted">' + jw('出場者は、渦潮の成績と渦ノ道の通過者で決まります（いま ' + n + '人。「出場者」で見られます）。渦ノ道の通過者は、渦ノ道が終わってから加わります。') + '</p>';
     after(function () {
       var s = $('cS'); if (!s) return;
       $('cN').onchange = function () { xc.name = this.value; };
@@ -4348,20 +4348,20 @@ window.UZFB_OWN = true;
     var es = S.entries.filter(function (e) { return xf === 'all' ? !e.cancel : xf === 'sel' ? !e.cancel && e.sel === '出場' : xf === 'apply' ? !e.cancel && e.sel === '申込' : xf === 'no' ? !e.cancel && e.sel === '落選' : xf === 'not' ? !e.cancel && (!M || e.sel === '出場') && !e.checkin : xf === 'ng' ? !e.cancel && e.cfm === '欠席' : xf === 'none' ? !e.cancel && !e.cfm : e.cancel; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
     var h = '<div class="stats">' + (M ? '<div class="stat"><b>' + c.apply + '</b><span>申込</span></div><div class="stat"><b>' + c.sel + '<small style="font-size:13px">/' + c.cap + '</small></b><span>出場</span></div>' : '<div class="stat"><b>' + c.sel + '</b><span>出場者</span></div><div class="stat"><b>' + S.entries.filter(function (e) { return !e.cancel && e.src !== '直接'; }).length + '</b><span>渦ノ道から</span></div>') + '<div class="stat"><b>' + c.checkin + '</b><span>受付済み</span></div></div>';
-    h += '<div class="chips">' + (M ? [['all', 'すべて'], ['apply', '選考中'], ['sel', '出場'], ['no', '落選'], ['not', 'まだ来ていない'], ['cancel', '取消']] : (!cfOn ? [['all', 'すべて'], ['not', 'まだ来ていない'], ['cancel', '取消']] : [['all', 'すべて'], ['ng', '出られない'], ['none', '確認まだ'], ['not', 'まだ来ていない'], ['cancel', '取消']])).map(function (f) { return '<button type="button" data-xf="' + f[0] + '" aria-pressed="' + (xf === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div><div class="list">';
+    if (cfOn) {
+      var act0 = S.entries.filter(function (e) { return !e.cancel; }), cy = act0.filter(function (e) { return e.cfm === '出場'; }).length, cn = act0.filter(function (e) { return e.cfm === '欠席'; }).length;
+      h += '<div class="note" style="padding:8px 12px"><b>出場の確認</b>　出場 ' + cy + '・<span style="color:var(--bad)">出られない ' + cn + '</span>・まだ ' + (act0.length - cy - cn) + '<br><small class="muted">' + jw('出場者が参加者の画面「案内」で送ります。名前を押すと、いつ答えたか見られます') + '</small>'
+        + (cn ? '<br><small style="color:var(--bad);font-weight:700">' + jw('「出られない」の人は、本人に確かめてから、名前を押して取消に。渦ノ道の補欠から繰り上げられます') + '</small>' : '') + '</div>';
+    }
+    h += '<div class="chips">' + (M ? [['all', 'すべて'], ['apply', '選考中'], ['sel', '出場'], ['no', '落選'], ['not', 'まだ来ていない'], ['cancel', '取消']] : (!cfOn ? [['all', 'すべて'], ['not', 'まだ来ていない'], ['cancel', '取消']] : [['all', 'すべて'], ['ng', '出られない'], ['none', '確認まだ'], ['cancel', '取消']])).map(function (f) { return '<button type="button" data-xf="' + f[0] + '" aria-pressed="' + (xf === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div><div class="list">';
     h += (es.map(function (e) {
       var sel = M && !day && !e.cancel ? '<button class="btn sm ' + (e.sel === '出場' ? '' : 'ghost') + '" data-sel="' + e.id + '" data-v="' + (e.sel === '出場' ? '申込' : '出場') + '">' + (e.sel === '出場' ? '✓ 出場' : '出場') + '</button>' : '';
       var ck = !e.cancel && (!M || e.sel === '出場') ? (day ? (e.checkin ? '<span class="tag ok">受付' + (FB.pinOf(e.id) ? ' ' + FB.pinOf(e.id) : '') + '</span>' : '') : null) : null; ck = ck !== null ? ck : !day && !e.cancel && (!M || e.sel === '出場') ? '<button class="btn sm ' + (e.checkin ? '' : 'ghost') + '" data-ck="' + e.id + '" data-on="' + (e.checkin ? 1 : 0) + '">' + (e.checkin ? '✓ ' + (FB.pinOf(e.id) || '受付') : '受付') + '</button>' : '';
-      return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M && isFull(e.name) ? '<span class="tag gold">フル参加</span>' : '') + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e) + (!cfOn || e.cancel ? '' : e.cfm === '出場' ? '<span class="tag ok">出場</span>' : e.cfm === '欠席' ? '<span class="tag bad">出られない</span>' : '')) + sel + ck + '</div>';
+      return '<div class="row"><span class="nm" data-ed="' + e.id + '" style="cursor:pointer">' + esc(e.name) + '<small>' + esc(e.pref) + (M ? '' : e.rights > 1 ? '・権利' + e.rights : '') + '</small></span>' + (M && isFull(e.name) ? '<span class="tag gold">フル参加</span>' : '') + (M ? (e.sel === '落選' || e.cancel ? selTag(e) : '') : srcTag(e) + (!cfOn || e.cancel ? '' : e.cfm === '出場' ? '<span class="tag ok">出場</span>' : e.cfm === '欠席' ? '<span class="tag bad">出られない</span>' : '<span class="tag">まだ</span>')) + sel + ck + '</div>';
     }).join('') || '<div class="row muted">いません</div>') + '</div>';
     if (M) {
       var fullWait = !day ? S.entries.filter(function (e) { return !e.cancel && e.sel !== '出場' && isFull(e.name); }) : [];
       h += '<p class="small muted">名前を押すと、お気持ちを読めます。<span class="tag gold">フル参加</span>の人は優先して出場できます。</p>' + (fullWait.length ? '<div class="btns"><button class="btn sm" id="xFull">フル参加の' + fullWait.length + '人を出場にする</button></div>' : '');
-    }
-    if (cfOn) {
-      var act0 = S.entries.filter(function (e) { return !e.cancel; }), cy = act0.filter(function (e) { return e.cfm === '出場'; }).length, cn = act0.filter(function (e) { return e.cfm === '欠席'; }).length;
-      h += '<p class="small muted">出場の確認：出場 ' + cy + '人・出られない ' + cn + '人・まだ ' + (act0.length - cy - cn) + '人（出場者が参加者の画面で送ります。名前を押すと、いつ答えたか見られます）</p>'
-        + (cn ? '<p class="small" style="color:var(--bad);font-weight:700">「出られない」の人は、本人に確かめてから、名前を押して取消にしてください。渦ノ道の補欠から繰り上げられます（名前を選ぶだけで送れるため）。</p>' : '');
     }
     if (!M && S.poll && S.poll.tally) {
       var best = Math.max.apply(null, S.poll.tally.map(function (t) { return t.ok; }));
@@ -4464,9 +4464,9 @@ window.UZFB_OWN = true;
     var urls = [['参加者の画面', FB.url('')], ['運営の画面（運営だけ）', FB.url('admin')]];
     h += '<h3>共有</h3><div class="list">' + urls.map(function (x, i) { return '<div class="row"><span class="nm" style="white-space:normal">' + x[0] + '<br><span class="url">' + esc(x[1]) + '</span></span><button class="btn ghost sm" data-qr="' + i + '">QR</button><button class="btn ghost sm" data-cp="' + i + '">コピー</button></div>'; }).join('') + '</div>';
     var keys = ['回', '開催日', '会場', 'お知らせ', '試合開始', 'エントリー開始', 'エントリー締切'].concat(M ? ['定員', '出場できる人', 'フル参加', '渦潮の置き場所'] : (st['日程案'] ? ['日程案'] : []).concat(['渦潮の置き場所', '渦ノ道の置き場所']));
-    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': '渦ノ道の申込の受付。渦ノ道・渦ノ極で共通（渦ノ極は申込なし）', 'エントリー締切': '渦ノ道の申込の締切。渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', 'フル参加': 'その年の渦潮に全部出た人。渦ノ道に優先して出られます（上の「渦潮の年間記録から作る」でいっしょに入ります）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道のシステム', '試合開始': '例 9:00' };
+    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': '渦ノ道の申込と、渦ノ極の出場の確認の受付。渦ノ道・渦ノ極で共通', 'エントリー締切': '渦ノ道の申込と、渦ノ極の出場の確認の締切。渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', 'フル参加': 'その年の渦潮に全部出た人。渦ノ道に優先して出られます（上の「渦潮の年間記録から作る」でいっしょに入ります）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道の置き場所', '試合開始': '例 9:00' };
     h += '<form id="sF"><div class="card">' + keys.map(function (k) {
-      var v = st[k] == null ? '' : st[k], hint = HN[k] ? ' <small>' + HN[k] + '</small>' : '';
+      var v = st[k] == null ? '' : st[k], hint = HN[k] ? ' <small>' + jw(HN[k]) + '</small>' : '';
       if (k === 'お知らせ' || k === '出場できる人' || k === 'フル参加' || k === '日程案') return '<label class="f">' + k + hint + '<textarea data-k="' + k + '" rows="' + (k === 'お知らせ' ? 3 : 5) + '">' + esc(v) + '</textarea></label>' + (k === '出場できる人' ? '<button class="btn ghost sm" type="button" id="sElig">渦潮の年間記録から作る</button><p class="small muted" id="sEligM" style="margin:6px 0 12px">' + list2(v).length + '人</p>' : '');
       if (k === 'エントリー開始' || k === 'エントリー締切') return '<label class="f">' + k + hint + '<input type="datetime-local" data-k="' + k + '" data-dt="1" value="' + esc(String(v).replace(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2}).*$/, function (_, y, mo, d, hh, mi) { return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2) + 'T' + ('0' + hh).slice(-2) + ':' + mi; })) + '"></label>';
       if (k === '開催日') return '<label class="f">' + k + hint + '<input type="date" data-k="' + k + '" value="' + esc(v) + '"></label>';
@@ -4519,6 +4519,8 @@ window.UZFB_OWN = true;
     });
     return h;
   }
+  // 日本語の文に、文節の切れ目で改行できる印（<wbr>）を入れる。iPhoneは keep-all だと句読点まで改行できず、はみ出した所で単語の途中が切れるため
+  function jw(h) { return String(h).replace(/([はがをにでともへや、・）])(?=[一-龯ァ-ヴー々〇（「])/g, '$1<wbr>').replace(/(て|で|く)(?=[一-龯ァ-ヴー])/g, '$1<wbr>'); }
   function list2(s) { return String(s || '').split(/[,、，\n]/).map(function (x) { return x.trim(); }).filter(Boolean); }
 
   // システム：版・ルールの公開・運営メンバー・ログアウト（大会の設定とは分ける）
