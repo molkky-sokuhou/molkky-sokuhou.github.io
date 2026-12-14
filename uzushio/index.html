@@ -58,6 +58,10 @@ label.f{display:block;font-weight:700;margin:0 0 12px}
 label.f small{font-weight:400;color:var(--sub)}
 input[type=text],input[type=search],input[type=number],input[type=tel],input[type=datetime-local],input[type=date],input[type=time],select,textarea{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:48px}
 textarea{min-height:88px;line-height:1.5}
+/* 日付・時刻の欄：iPhoneは枠の幅を守らず右へはみ出し、文字も真ん中に寄る（はみ出すと画面ごと横にずれ、下のタブも動いて見える） */
+input[type=date],input[type=datetime-local],input[type=time]{-webkit-appearance:none;appearance:none;max-width:100%;text-align:left}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+input::-webkit-datetime-edit{padding:0}
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .seg button{flex:1 1 4.5em;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
 .seg button[aria-pressed=true],.seg button[aria-checked=true]{background:var(--pri);color:var(--on);border-color:var(--pri)}
@@ -126,6 +130,10 @@ tr.t3 td:first-child{box-shadow:inset 4px 0 var(--sea)}
 /* 下のタブ */
 /* 画面のズーム・引っぱりで下のタブがずれないように（入力欄は16px未満だとiPhoneが勝手に拡大する） */
 html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* 横にはみ出すものがあっても、画面ごと横に動かない */
+body{overflow-x:hidden;overflow-x:clip}
+/* 文字を入れている間は下のタブと時点の表示をしまう（iPhoneでキーボードの上に浮いたり、閉じたあと途中に残ったりするため。月いちと同じ） */
+html.kbopen .tabbar,html.kbopen .net{display:none}
 input,select,textarea{font-size:16px!important}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom)}
 .tabbar .in{max-width:40rem;margin:0 auto;display:flex}
@@ -1915,7 +1923,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.09-8', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-1', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3028,7 +3036,7 @@ window.UZFB_OWN = true;
     if (X) {
       if (ADMIN) return admin ? [['prog', '進行', 'flag'], ['recv', FB.kind === 'michi' ? '申込' : '出場者', 'check'], ['match', '試合', 'grid'], ['set', '設定', 'gear'], ['sys', 'システム', 'shield']] : [];
       if (isDay()) return [['me', '自分', 'me'], ['match', '試合', 'grid'], ['rank', '順位', 'bars']];
-      return FB.kind === 'michi' ? [['entry', '申込', 'pen'], ['list', '申込者', 'users']] : [['entry', '日程', 'pen'], ['list', '出場者', 'users']];
+      return FB.kind === 'michi' ? [['entry', '申込', 'pen'], ['list', '申込者', 'users']] : [['entry', S.poll ? '日程' : '案内', S.poll ? 'pen' : 'flag'], ['list', '出場者', 'users']];
     }
     if (ADMIN) return admin ? [['prog', '進行', 'flag'], ['recv', '受付', 'check'], ['match', '試合', 'grid'], ['rec', '記録', 'trophy'], ['set', '設定', 'gear'], ['sys', 'システム', 'shield']] : [];
     return isDay() ? [['me', '自分', 'me'], ['match', '試合', 'grid'], ['rank', '順位', 'bars'], ['rec', '記録', 'trophy']]
@@ -3981,7 +3989,19 @@ window.UZFB_OWN = true;
   }
   // ---- 渦ノ極：日程調整（出場者が日程案に ○・× を付ける）
   var xp = { name: '', ans: [] };
+  // 渦ノ極は申込がない。日程調整は別のページ（nittei）に移ったので、ここでは開催の案内を出す（日程案が入っているときだけ前の日程調整を出す）
+  function xInfo() {
+    var st = S.settings, day = jst(st['開催日']), n = S.entries.filter(function (e) { return !e.cancel; }).length, h = '';
+    var nt = 'nittei/' + (FB.fake ? '?fake=1' : FB.isTest ? '?p=test' : '');
+    h += '<div class="hero ' + (day ? 'ok' : 'off') + '"><div class="k">渦ノ極</div><div class="v">' + (day ? esc(fmtDT(day)) : '開催日は日程調整で決めます') + '</div>'
+      + (st['会場'] ? '<p style="margin:4px 0 0">会場：<b>' + esc(st['会場']) + '</b></p>' : '')
+      + (st['試合開始'] ? '<p style="margin:2px 0 0">試合開始：<b>' + esc(st['試合開始']) + '</b></p>' : '') + '</div>';
+    h += '<div class="card"><p style="margin:0">渦ノ極に申込はありません。出場者は、渦潮の成績と渦ノ道の通過者で決まります。</p><p class="small muted" style="margin:6px 0 0">決まっている出場者は「出場者」で見られます（いま ' + n + '人）。渦ノ道の通過者は、渦ノ道が終わってから加わります。</p></div>';
+    if (!day) h += '<a class="btn ghost wide" href="' + nt + '">日程調整のページを開く</a>';
+    return h;
+  }
   function xPoll() {
+    if (!S.poll) return xInfo();
     var P = S.poll, ph = entryPhase(), open = ph.k === 'open' || ph.k === 'prio', h = '';
     var es = S.entries.filter(function (e) { return !e.cancel; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
     h += '<div class="hero ' + (open && P ? '' : 'off') + '"><div class="k">渦ノ極 日程調整</div><div class="v">' + (!P ? '日程案はまだです' : open ? '受付中' : ph.k === 'before' ? 'まだ受付前' : '受付は終わりました') + '</div>'
@@ -4303,15 +4323,16 @@ window.UZFB_OWN = true;
     var st = S.settings, M = FB.kind === 'michi', h = '<h2>設定</h2>';
     var urls = [['参加者の画面', FB.url('')], ['運営の画面（運営だけ）', FB.url('admin')]];
     h += '<h3>共有</h3><div class="list">' + urls.map(function (x, i) { return '<div class="row"><span class="nm" style="white-space:normal">' + x[0] + '<br><span class="url">' + esc(x[1]) + '</span></span><button class="btn ghost sm" data-qr="' + i + '">QR</button><button class="btn ghost sm" data-cp="' + i + '">コピー</button></div>'; }).join('') + '</div>';
-    var keys = ['回', '開催日', '会場', 'お知らせ', '試合開始', 'エントリー開始', 'エントリー締切'].concat(M ? ['定員', '出場できる人', 'フル参加', '渦潮の置き場所'] : ['日程案', '渦潮の置き場所', '渦ノ道の置き場所']);
-    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': M ? '渦ノ道の申込と、渦ノ極の日程調整で共通' : '日程調整の受付。渦ノ道の申込と共通', 'エントリー締切': '渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', 'フル参加': 'その年の渦潮に全部出た人。渦ノ道に優先して出られます（上の「渦潮の年間記録から作る」でいっしょに入ります）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道のシステム', '試合開始': '例 9:00' };
+    var keys = ['回', '開催日', '会場', 'お知らせ', '試合開始', 'エントリー開始', 'エントリー締切'].concat(M ? ['定員', '出場できる人', 'フル参加', '渦潮の置き場所'] : (st['日程案'] ? ['日程案'] : []).concat(['渦潮の置き場所', '渦ノ道の置き場所']));
+    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': '渦ノ道の申込の受付。渦ノ道・渦ノ極で共通（渦ノ極は申込なし）', 'エントリー締切': '渦ノ道の申込の締切。渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', 'フル参加': 'その年の渦潮に全部出た人。渦ノ道に優先して出られます（上の「渦潮の年間記録から作る」でいっしょに入ります）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道のシステム', '試合開始': '例 9:00' };
     h += '<form id="sF"><div class="card">' + keys.map(function (k) {
       var v = st[k] == null ? '' : st[k], hint = HN[k] ? ' <small>' + HN[k] + '</small>' : '';
       if (k === 'お知らせ' || k === '出場できる人' || k === 'フル参加' || k === '日程案') return '<label class="f">' + k + hint + '<textarea data-k="' + k + '" rows="' + (k === 'お知らせ' ? 3 : 5) + '">' + esc(v) + '</textarea></label>' + (k === '出場できる人' ? '<button class="btn ghost sm" type="button" id="sElig">渦潮の年間記録から作る</button><p class="small muted" id="sEligM" style="margin:6px 0 12px">' + list2(v).length + '人</p>' : '');
-      if (k === 'エントリー開始' || k === 'エントリー締切') return '<label class="f">' + k + '<input type="datetime-local" data-k="' + k + '" data-dt="1" value="' + esc(String(v).replace(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2}).*$/, function (_, y, mo, d, hh, mi) { return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2) + 'T' + ('0' + hh).slice(-2) + ':' + mi; })) + '"></label>';
-      if (k === '開催日') return '<label class="f">' + k + '<input type="date" data-k="' + k + '" value="' + esc(v) + '"></label>';
+      if (k === 'エントリー開始' || k === 'エントリー締切') return '<label class="f">' + k + hint + '<input type="datetime-local" data-k="' + k + '" data-dt="1" value="' + esc(String(v).replace(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2}).*$/, function (_, y, mo, d, hh, mi) { return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2) + 'T' + ('0' + hh).slice(-2) + ':' + mi; })) + '"></label>';
+      if (k === '開催日') return '<label class="f">' + k + hint + '<input type="date" data-k="' + k + '" value="' + esc(v) + '"></label>';
       return '<label class="f">' + k + hint + '<input type="text" data-k="' + k + '" value="' + esc(v) + '"></label>';
     }).join('') + '</div><button class="btn wide" type="submit">設定を保存</button></form>';
+    if (!M) h += '<h3>日程調整</h3><div class="card"><p class="small muted" style="margin-top:0">出場者に行ける日を答えてもらう別のページです。決めた開催日は、上の「開催日」にも入れてください。</p><a class="btn ghost wide" href="nittei/?page=admin' + (FB.fake ? '&fake=1' : FB.isTest ? '&p=test' : '') + '">日程調整の運営画面を開く</a></div>';
     if (FB.partner) h += '<div id="shareChk" style="margin:12px 0"></div>';
     h += '<h3>大会の終わりに</h3><div class="card"><p class="small muted">申込と試合を空にします。設定は残ります。</p><label class="f">確認のため「リセット」と入力<input type="text" id="rsT"></label><button class="btn danger" id="rsB">リセット（2回押し）</button></div>';
     after(function (p) {
@@ -4381,6 +4402,26 @@ window.UZFB_OWN = true;
       + '<a class="btn ghost wide" style="margin:10px 0 0" href="nittei/?page=admin' + (FB.fake ? '&fake=1' : t ? '&p=test' : '') + '">渦ノ極の日程調整（出場者の行ける日を集める）</a>'
       + '<p class="small muted">' + (t ? '本番に移るときは、URLの box=… を消して開いてください。' : 'テスト用は、URLに ?box=test（渦ノ道は michi-test、渦ノ極は kiwami-test）を付けて開きます。') + '</p><div class="btns"><button class="btn ghost" data-close>閉じる</button></div>');
   }
+  /* ---------- 下のタブを画面の下にとどめる（iPhoneで文字を入れたあと、タブが画面の途中に浮いて見える件。月いちと同じ扱い） ---------- */
+  (function () {
+    var root = document.documentElement, t1 = 0, t2 = 0, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    var typing = function () {
+      var a = document.activeElement; if (!a) return false;
+      if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+      return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color|image|hidden)$/i.test(a.type || '');
+    };
+    var fit = function () { root.classList.toggle('kbopen', TOUCH && typing()); };
+    var settle = function () {   // キーボードが閉じたあと：タブの位置を計算し直させる
+      clearTimeout(t1); clearTimeout(t2);
+      t1 = setTimeout(function () { fit(); var n = $('tabbar'); if (n && !typing()) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; } }, 120);
+      t2 = setTimeout(fit, 450);
+    };
+    document.addEventListener('focusin', fit);
+    document.addEventListener('focusout', function () { fit(); settle(); });
+    window.addEventListener('orientationchange', settle);
+    window.addEventListener('pageshow', settle);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) settle(); });
+  })();
   /* ---------- 起動 ---------- */
   FB.init().then(function () { var t = new URLSearchParams(location.search).get('tab'); if (t) tab = t === 'match' ? 'match' : t; return load(); }).then(function () { if (queue().length) flushQueue(); });
 })();

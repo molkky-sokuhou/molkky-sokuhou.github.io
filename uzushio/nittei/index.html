@@ -60,6 +60,9 @@ label.f{display:block;font-weight:700;margin:0 0 14px}
 label.f small{font-weight:400;color:var(--sub)}
 input[type=text],input[type=datetime-local],select,textarea{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:48px}
 textarea{min-height:88px;line-height:1.5}
+input[type=datetime-local]{-webkit-appearance:none;appearance:none;max-width:100%;text-align:left}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+body{overflow-x:hidden;overflow-x:clip}
 /* 日程の行（1日1行・薄く） */
 .days{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:0 0 12px}
 .day{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-top:1px solid var(--line);min-height:56px}
@@ -137,7 +140,7 @@ footer a,footer button{color:var(--sub)}
    - 練習：?fake=1（Firebaseにつながず、このブラウザの中だけ。運営は ?page=admin&fake=1） */
 (function () {
   'use strict';
-  var VER = '2026.12.09-1', RULES_NO = 7, OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-1', RULES_NO = 7, OWNER = 'maruokaken19871028@gmail.com';
   var CONFIG = { apiKey: 'AIzaSyBFxu5TOYDXpEjkt83J7xH4tyM-7_5-9oU', authDomain: 'uzushio-87384.firebaseapp.com', projectId: 'uzushio-87384', storageBucket: 'uzushio-87384.firebasestorage.app', messagingSenderId: '113912404086', appId: '1:113912404086:web:cfe16fe291905d8b60a757' };
   var Q = new URLSearchParams(location.search);
   var FAKE = Q.get('fake') === '1', ADMIN = Q.get('page') === 'admin';
