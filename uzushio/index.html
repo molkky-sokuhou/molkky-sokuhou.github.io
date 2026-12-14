@@ -1938,7 +1938,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.14-4', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-5', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -4464,7 +4464,7 @@ window.UZFB_OWN = true;
     var urls = [['参加者の画面', FB.url('')], ['運営の画面（運営だけ）', FB.url('admin')]];
     h += '<h3>共有</h3><div class="list">' + urls.map(function (x, i) { return '<div class="row"><span class="nm" style="white-space:normal">' + x[0] + '<br><span class="url">' + esc(x[1]) + '</span></span><button class="btn ghost sm" data-qr="' + i + '">QR</button><button class="btn ghost sm" data-cp="' + i + '">コピー</button></div>'; }).join('') + '</div>';
     var keys = ['回', '開催日', '会場', 'お知らせ', '試合開始', 'エントリー開始', 'エントリー締切'].concat(M ? ['定員', '出場できる人', 'フル参加', '渦潮の置き場所'] : (st['日程案'] ? ['日程案'] : []).concat(['渦潮の置き場所', '渦ノ道の置き場所']));
-    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': '渦ノ道の申込と、渦ノ極の出場の確認の受付。渦ノ道・渦ノ極で共通', 'エントリー締切': '渦ノ道の申込と、渦ノ極の出場の確認の締切。渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', 'フル参加': 'その年の渦潮に全部出た人。渦ノ道に優先して出られます（上の「渦潮の年間記録から作る」でいっしょに入ります）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠を読む渦ノ道の置き場所', '試合開始': '例 9:00' };
+    var HN = { '日程案': '1行に1日（例：3月1日（日））。出場者が ○・× を答えます。並べ替えても答えはずれません。日を書き換えると、その日はまだ答えていない扱いになります', '開催日': '渦ノ道・渦ノ極で共通', '会場': '渦ノ道・渦ノ極で共通', 'お知らせ': '渦ノ道・渦ノ極で共通', 'エントリー開始': '渦ノ道の申込と、渦ノ極の出場の確認の受付。渦ノ道・渦ノ極で共通', 'エントリー締切': '渦ノ道の申込と、渦ノ極の出場の確認の締切。渦ノ道・渦ノ極で共通', '出場できる人': '渦ノ道に申し込める人（カンマか改行で区切る）', 'フル参加': 'その年の渦潮に全部出た人。渦ノ道に優先して出られます（上の「渦潮の年間記録から作る」でいっしょに入ります）', '渦潮の置き場所': '年間記録を読む渦潮の置き場所', '渦ノ道の置き場所': '通過者・補欠の読み先', '試合開始': '例 9:00' };
     h += '<form id="sF"><div class="card">' + keys.map(function (k) {
       var v = st[k] == null ? '' : st[k], hint = HN[k] ? ' <small>' + jw(HN[k]) + '</small>' : '';
       if (k === 'お知らせ' || k === '出場できる人' || k === 'フル参加' || k === '日程案') return '<label class="f">' + k + hint + '<textarea data-k="' + k + '" rows="' + (k === 'お知らせ' ? 3 : 5) + '">' + esc(v) + '</textarea></label>' + (k === '出場できる人' ? '<button class="btn ghost sm" type="button" id="sElig">渦潮の年間記録から作る</button><p class="small muted" id="sEligM" style="margin:6px 0 12px">' + list2(v).length + '人</p>' : '');
@@ -4486,7 +4486,7 @@ window.UZFB_OWN = true;
         FB.peek(FB.partner).then(function (o) {
           var mine = S.settings, diff = SHARED.filter(function (k) { return String(o.settings[k] || '') !== String(mine[k] || ''); });
           if (!diff.length) { box.innerHTML = '<p class="small muted" style="margin:0">' + who + 'と共通の設定（開催日・会場・お知らせ・受付の日時）はそろっています。</p>'; return; }
-          box.innerHTML = '<div class="hero" style="border-color:var(--bad)"><div class="k">' + who + 'と違う設定があります</div>' + diff.map(function (k) { return '<p class="small" style="margin:4px 0">' + k + '：こちら「' + esc(mine[k] || '（空）') + '」／' + who + '「' + esc(o.settings[k] || '（空）') + '」</p>'; }).join('') + '<button class="btn sm" id="shareFix">こちらの内容にそろえる</button></div>';
+          box.innerHTML = '<div class="hero" style="border-color:var(--bad)"><div class="k">' + who + 'と違う設定があります</div>' + diff.map(function (k) { return '<p class="small" style="margin:4px 0">' + k + '<br>こちら「<span style="white-space:nowrap">' + esc(mine[k] || '（空）') + '</span>」<br>' + who + '「<span style="white-space:nowrap">' + esc(o.settings[k] || '（空）') + '</span>」</p>'; }).join('') + '<button class="btn sm" id="shareFix">こちらの内容にそろえる</button></div>';
           $('shareFix').onclick = function () {
             // 押した時点で両方を読み直し、表示したときと値が変わっていたら、差を出し直してから押してもらう
             this.disabled = true;
