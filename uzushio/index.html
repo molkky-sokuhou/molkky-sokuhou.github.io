@@ -1938,7 +1938,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.14-5', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-6', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -3084,6 +3084,20 @@ window.UZFB_OWN = true;
     else { m.innerHTML = news + (V[tab] ? V[tab]() : ''); if (V[tab] && V[tab].bind) V[tab].bind(m); bindAll(m); }
     jaWrap(m);
     foot(); netShow();
+    if (FB.kind === 'kiwami' && ADMIN && admin && FB.loaded() && !S.drawn) kuAuto();
+  }
+  // 渦ノ極の運営画面を開いたら、渦潮の年間記録にある渦ノ極の出場権を自動で名簿に入れる（開くたびに1回。取消にした人は入れ直さない）
+  var kuRan = false;
+  function kuAuto() {
+    if (kuRan) return; kuRan = true;
+    FB.peek(S.settings['渦潮の置き場所'] || 'live').then(function (u) {
+      if (S.drawn) return;
+      var rows = kiwamiRights(u.season || []), have = {};
+      S.entries.forEach(function (e) { have[UZX.norm(e.name)] = 1; });   // 取消の人も「いる」扱い（入れ直さない）
+      var add = rows.filter(function (r) { return !have[UZX.norm(r.name)]; });
+      if (!add.length) return;
+      return act('importEntries', { rows: add }, '渦潮の年間記録から、渦ノ極の出場者' + add.length + '人を名簿に入れました');
+    }).catch(function () {});
   }
   var binders = [];
   function bindAll(m) { var b = binders; binders = []; b.forEach(function (f) { f(m); }); }
