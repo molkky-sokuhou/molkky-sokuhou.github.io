@@ -643,7 +643,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.09-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.14-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -786,7 +786,7 @@ html, body { overscroll-behavior-y: none; }
           <p class="muted" id="bkLast" style="margin:8px 0 0"></p>
           <p id="bkMsg" aria-live="polite" style="margin:6px 0 0"></p>
           <details style="margin-top:10px"><summary style="font-weight:900;cursor:pointer">バックアップから戻す</summary>
-            <p class="muted">サーバーにない名簿・記録・大会の案内だけを足します（あるものは書き換えません。開催回と受付は戻しません）。</p>
+            <p class="muted">名簿・記録・案内を戻します。この版で保存した開催途中のデータは、復元後に空の回で同じファイルを選び直すと、受付と対戦表・得点も非公開で戻せます。</p>
             <input type="file" id="bkFile" accept=".json,application/json">
             <button class="btn" id="bkRestoreGo" type="button" hidden style="margin-top:8px"></button>
           </details>
@@ -896,7 +896,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.09-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.14-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -947,6 +947,19 @@ function fakeServerCommit(db, writes, now) {
   const getAfter = (path) => { calls++; return after[path]; };
   const getBefore = (path) => { calls++; return docs[path]; };
   const revBumped = (box, e) => { const p2 = 'staff/' + box + '/events/' + e; return ((getAfter(p2) || {}).rev || '') !== ((getBefore(p2) || {}).rev || ''); };
+  function scoreUpdate(before, next) {
+    const c = next.scoreCheck;
+    if (!c || same(c, before.scoreCheck)) return false;
+    const old = before.mt?.[c.id], m = next.mt?.[c.id];
+    if (!old || !m || old.a !== c.a || old.b !== c.b || old.ta !== c.ta || old.tb !== c.tb ||
+        (old.version || '') !== c.base || !c.op || m.version !== c.op || c.op === c.base) return false;
+    const unchanged = (a,b,allowed) => [...new Set([...Object.keys(a), ...Object.keys(b)])]
+      .every(k => allowed.includes(k) || (Object.hasOwn(a,k) === Object.hasOwn(b,k) && same(a[k], b[k])));
+    const valid = v => Number.isInteger(v) && v >= 0 && v <= 100;
+    return unchanged(before.mt, next.mt, [c.id]) &&
+      unchanged(old,m,['ta','tb','at','by','version','previous']) &&
+      ((m.ta === null && m.tb === null) || (valid(m.ta) && valid(m.tb)));
+  }
   const same = (x, y) => JSON.stringify(x === undefined ? null : x) === JSON.stringify(y === undefined ? null : y);
   const isOpen = (box, e) => { const ev = getAfter('staff/' + box + '/events/' + e); return !!ev && ev.status === 'open'; };
   const notMerged = (box, rid) => { const r = getAfter('staff/' + box + '/roster/' + rid); return !!r && !r.mergedInto; };
@@ -1004,6 +1017,7 @@ function fakeServerCommit(db, writes, now) {
       if (del) ok = false;
       else if (!before) { const bx = getAfter('staff/' + p[1]); ok = next.status === 'open' && !!bx && bx.currentEvent === p[3]; }
       else ok = before.status === 'open' && ((next.status === 'open' && (next.rev || '') !== (before.rev || '')
+        && (same(before.mt, next.mt) || !same(before.chk, next.chk) || scoreUpdate(before, next))
         && (same(before.drawnAt, next.drawnAt) || (!same(before.drawId, next.drawId) && !same(before.chk, next.chk)))
         && (same(before.chk, next.chk) || (next.chk && next.chk.base === (before.rev || '')))
         && (same(before.shown, next.shown) || next.shown !== true || (next.shownDraw || '') === (before.drawId || '')))
@@ -1040,7 +1054,7 @@ if (typeof module !== 'undefined') module.exports = { fakeServerCommit, fakeAppl
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.09-2';
+const VER = '2026.12.14-1';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -1061,7 +1075,7 @@ const STALE_MS = 150000;
 
 /* ===== 書き込みの組み立て（アプリと「ルールの確認」の両方で同じものを使う） ===== */
 const W = {
-  opDoc(root, op) { return { op: 'set', path: root + '/events/' + op.eid + '/ops/' + op.id, data: { type: op.type, names: op.items.map((i) => i.name), ids: op.items.map((i) => i.id), dev: DEV, devName, tapAt: op.tapAt, at: TS } }; },
+  opDoc(root, op) { return { op: 'set', path: root + '/events/' + op.eid + '/ops/' + op.id, data: { type: op.type, ...(op.score ? { score: op.score } : {}), names: op.items.map((i) => i.name), ids: op.items.map((i) => i.id), dev: DEV, devName, tapAt: op.tapAt, at: TS } }; },
   checkin(root, eid, items, opId, tapAt, tapSrv) {
     const w = [];
     items.forEach((it) => {
@@ -1114,7 +1128,7 @@ const chunks = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 /* ===== Firestore のルール（運営アカウントの番号＝UIDで判定）。設定タブでUID入りの全文をコピーできる ===== */
 /* ルールの版：ルールの中身を変えたときだけ上げる（アプリの版とは別）。
    本番のルールは rulesVer/N（N は自分の版以下）だけ読ませる。この画面の版 N が読めなければ本番が古い。N+1 が読めれば、この画面の方が古い */
-const RULES_NO = 26, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
+const RULES_NO = 27, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
 const RULES = `rules_version = '2';
 // 月いちモルック Firebase版のルール：ルールの版 ${RULES_VER}（システムタブで、本番のルールが最新か分かります）
 service cloud.firestore {
@@ -1144,6 +1158,19 @@ service cloud.firestore {
     // この書き込みで変わる項目か
     function changes(k) {
       return k in request.resource.data.diff(resource.data).affectedKeys();
+    }
+    // 試合単位で変更前の版と得点を照合。別コートの入力とは競合しない。
+    function scoreUpdate() {
+      let check = request.resource.data.scoreCheck;
+      let before = resource.data.mt[check.id];
+      let after = request.resource.data.mt[check.id];
+      return request.resource.data.mt.diff(resource.data.mt).affectedKeys().hasOnly([check.id])
+        && after.diff(before).affectedKeys().hasOnly(['ta','tb','at','by','version','previous'])
+        && before.a == check.a && before.b == check.b
+        && before.get('version', '') == check.base && before.ta == check.ta && before.tb == check.tb
+        && after.version == check.op && after.version != check.base
+        && ((after.ta == null && after.tb == null)
+          || (after.ta is int && after.tb is int && after.ta >= 0 && after.tb >= 0 && after.ta <= 100 && after.tb <= 100));
     }
     match /public/{path=**} {
       allow read: if true;
@@ -1247,6 +1274,7 @@ service cloud.firestore {
       allow update: if isStaff() && resource.data.status == 'open'
         && ((request.resource.data.status == 'open'
             && request.resource.data.get('rev', '') != resource.data.get('rev', '')
+            && (!changes('mt') || changes('chk') || (changes('scoreCheck') && scoreUpdate()))
             && (!changes('drawnAt') || (changes('drawId') && changes('chk')))
             && (!changes('chk') || request.resource.data.chk.base == resource.data.get('rev', ''))
             && (!changes('shown') || request.resource.data.shown != true
@@ -1405,6 +1433,11 @@ async function reasonFor(op) {
       if (rd && rd.mergedInto) return '「' + drop.name + '」さんは、すでに別の端末でまとめられていました';
       if (rk && rk.mergedInto) return '残す方の「' + keep.name + '」さんが、別の端末でまとめられていました（逆向きのまとめを防ぐため断られました）';
     }
+    if (op.score && ev) {
+      const current = ev.mt?.[op.score.id];
+      const result = !current ? '対戦表変更済み' : hasRes(current) ? current.ta + '対' + current.tb : '未入力';
+      return '得点を反映できませんでした。サーバーの結果は「' + result + '」です。対戦表で確認してください。';
+    }
     if (op.guard) return '画面を開いたあとに、ほかの端末でチームや結果が変わったため、断られました。いまの表示を確かめて、もう一度操作してください';
     if (op.hint) return op.hint;
   } catch (e) { return '確かめられませんでした（電波を確かめてください）'; }
@@ -1460,6 +1493,11 @@ async function fireBackend() {
     },
     async getServer(path) { const d = await F.getDocFromServer(F.doc(db, path)); return d.exists() ? plain(d.data()) : null; },
     async getServerCol(path) { const q = await F.getDocsFromServer(F.collection(db, path)); return q.docs.map((d) => ({ id: d.id, ...plain(d.data()) })); },
+    async scoreHistory(path, id) {
+      const query = F.query(F.collection(db, path), F.where('score.id', '==', id));
+      const result = await F.getDocsFromServer(query);
+      return result.docs.map((d) => plain(d.data()));
+    },
     async confirmedCount(eid) {
       const result = await F.getCountFromServer(F.collection(db, ROOT + '/events/' + eid + '/checkins'));
       return result.data().count;
@@ -1632,6 +1670,7 @@ function setLockBusy(on, msg) {
 async function enter(mode) {
   if (S.mode) return;
   S.mode = mode; if (mode === 'fire') ls.set('mode', mode);
+  if (mode === 'fire') checkRules();
   await loadOps(mode);
   $('lock').hidden = true; $('app').hidden = false; $('bnav').hidden = false;
   $('demoNet').hidden = mode !== 'demo';
@@ -1771,7 +1810,11 @@ function evAssign(ev, rm) {
 function teamName(no) { const t = evTeams(S.events[S.cur]).find((x) => x.no === no); return t ? t.name : teamLabel(no); }
 
 /* ===== 受付する ===== */
-function needEvent() {
+function needEvent(restoring = false) {
+  if (!restoring && (S.events[S.cur]?.recovering || BK.restoring)) {
+    toast('復旧途中です。中断した場合は同じバックアップを選び直してください', true);
+    return true;
+  }
   if (S.cur && S.events[S.cur] && S.events[S.cur].status === 'open') return false;
   toast(S.cur ? 'この回は締められています。設定タブで新しい回を始めてください' : '開催回がまだありません。受付タブの「最初の回を始める」を押してください', true);
   return true;
@@ -2178,7 +2221,9 @@ function canStartEvent() {
     S.sync.events && !S.sync.events.cache && (!S.cur || S.events[S.cur]?.status === 'open');
 }
 function openNewEvent() {
-  newEvSheet = { cur: S.cur };
+  if (S.events[S.cur]?.recovering || BK.restoring) return toast('復旧を完了してから締めてください', true);
+  const sheet = newEvSheet = { cur: S.cur };
+  let review = S.cur ? closingReview(closingData(S.cur)) : null;
   const un = unsent().length, synced = canStartEvent();
   const others = S.devices.filter((d) => d.id !== DEV);
   const worry = others.filter((d) => (d.pending || 0) > 0 || (d.rejected || 0) > 0 || !d.at || srvNow() - d.at > STALE_MS);
@@ -2189,7 +2234,8 @@ function openNewEvent() {
     '<p>締める前に、使ったすべての端末の画面で「この端末の送信待ち 0件」を確かめてください。各端末の最後の報告：' + esc(devReports().join('／') || 'この端末だけ') + '</p>' +
     (worry.length ? '<p class="err">' + esc(worry.map((d) => d.name + 'の最後の報告は' + ago(srvNow() - (d.at || 0)) + '（送信待ち' + (d.pending || 0) + '件）').join('／')) + '。その後に圏外で押した分は、この画面からは分かりません。</p>' : '') +
     (!ok ? '<p class="err">' + (un ? 'この端末に送信待ちがあります。届いてから始めてください。' : 'サーバーで確認できていません。電波を確かめてください。') + '</p>' : '') +
-    (cur ? '<p><b id="evSum">' + esc(closingSummary()) + '</b></p><p class="err" id="evErr" aria-live="polite"></p>' : '') +
+    (cur ? '<p><b id="evSum" style="white-space:pre-line">' + esc(review.text) + '</b></p>' +
+      '<label id="evWarning"' + (review.warning ? '' : ' hidden') + '><input type="checkbox" id="evAck">未入力・記録対象を確認し、この内容で締めます</label><p class="err" id="evErr" aria-live="polite"></p>' : '') +
     '<div class="field"><label for="evNameIn">回の名前</label><input class="input" id="evNameIn" maxlength="30" value="' + esc(defaultEventName()) + '"></div>' +
     '<div class="actions"><button class="btn primary" id="evYes" type="button"' + (ok ? '' : ' disabled') + '>始める</button><button class="btn ghost" id="evNo" type="button">やめる</button></div>';
   $('ov').hidden = false;
@@ -2204,13 +2250,28 @@ function openNewEvent() {
       const btn = $('evYes'), label = btn.textContent;
       btn.disabled = true; btn.textContent = 'サーバーで確かめています…';
       try { close = await serverClosing(seen); } catch (e) { close = undefined; }
-      if (!newEvSheet || $('ov').hidden) return; // 待つ間に閉じられた
+      if (newEvSheet !== sheet || $('ov').hidden || btn !== $('evYes')) return; // 待つ間に閉じられた
       btn.disabled = false; btn.textContent = label;
       if (close === undefined) { $('evErr').textContent = 'サーバーで確かめられませんでした。電波の良い場所でもう一度押してください'; return; }
       if (!close) { newEvSheet = null; closeSheet(); toast('この回は、ほかの端末で締められていました', true); return; }
       /* 画面に出していた内容と違えば、サーバーの内容に直して、もう一度押してもらう */
-      const fresh = closingSummary(close);
-      if (fresh !== $('evSum').textContent) { $('evSum').textContent = fresh; $('evErr').textContent = 'サーバーの最新の内容で計算し直しました。上の内容を確かめて、もう一度押してください'; return; }
+      const fresh = closingReview(close);
+      if (fresh.text !== review.text || fresh.rev !== review.rev) {
+        review = fresh;
+        $('evSum').textContent = fresh.text;
+        $('evWarning').hidden = !fresh.warning;
+        $('evAck').checked = false;
+        $('evErr').textContent = '最新の内容に変わりました。確認してからもう一度押してください';
+        return;
+      }
+      if (unsent().length || rejected().some((o) => o.eid === seen && o.score)) {
+        $('evErr').textContent = '送信待ち、または未反映の得点があります。確認してから締めてください';
+        return;
+      }
+      if (fresh.warning && !$('evAck').checked) {
+        $('evErr').textContent = '途中終了や記録対象の確認が必要です。内容を確認してチェックしてください';
+        return;
+      }
     }
     newEvSheet = null;
     const d = new Date(), e = 'e' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6);
@@ -2588,6 +2649,10 @@ function renderTeamAdjust(ps, ev, saved) {
 function teamOp(label, data, hint) {
   if (needEvent()) return;
   const op = { id: rid('o'), type: 'edit', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: [{ id: 'team', name: label }], tapAt: now(), hint: hint || '' };
+  if (Object.keys(data).some((k) => k.startsWith('mt.'))) {
+    op.guard = true;
+    data.chk = { base: S.events[S.cur].rev || '', op: op.id };
+  }
   runOp(op, [{ op: 'update', path: ROOT + '/events/' + S.cur, data }]);
 }
 function renderTeamPeople(ps) {
@@ -2803,9 +2868,9 @@ function assignCourts(ms, courts) {
 function standings(teams, ms, ps) {
   const st = {}; teams.forEach((t) => { st[t.no] = { no: t.no, name: t.name, played: 0, total: 0 }; });
   ms.forEach((m) => { if (!hasRes(m)) return; if (st[m.a]) { st[m.a].played++; st[m.a].total += m.ta; } if (st[m.b]) { st[m.b].played++; st[m.b].total += m.tb; } });
-  const arr = Object.values(st).sort((x, y) => y.total - x.total || x.no - y.no);
+  const arr = Object.values(st).sort((x, y) => Number(!!y.played) - Number(!!x.played) || y.total - x.total || x.no - y.no);
   let rank = 0, prev = null;
-  arr.forEach((s, i) => { if (s.total !== prev) { rank = i + 1; prev = s.total; } s.rank = rank; s.avg = s.played ? Math.round(s.total / s.played * 10) / 10 : 0; s.members = ps.filter((p) => p.team === s.no).map((p) => p.name); });
+  arr.forEach((s, i) => { if (s.total !== prev) { rank = i + 1; prev = s.total; } s.rank = s.played ? rank : null; s.avg = s.played ? Math.round(s.total / s.played * 10) / 10 : 0; s.members = ps.filter((p) => p.team === s.no).map((p) => p.name); });
   return arr;
 }
 /* 名前の途中で改行しない（区切りの「・」でだけ折り返す） */
@@ -2816,7 +2881,10 @@ function renderGame() {
   const ev = S.events[S.cur] || {}, teams = evTeams(ev), ms = evMatches(ev), ps = people(), courts = courtsOf(ev);
   const pos = assignCourts(ms, courts), done = ms.filter(hasRes).length;
   const mem = (no) => nameList(ps.filter((p) => p.team === no).map((p) => p.name));
-  $('gProg').innerHTML = '<div class="actions" style="justify-content:space-between"><b>入力済み <span class="num">' + done + ' / ' + ms.length + '</span></b><span class="muted">' + esc(ev.name || '') + '</span></div>' +
+  const waiting = unsent().filter((o) => o.eid === S.cur && o.score).length;
+  const failed = rejected().filter((o) => o.eid === S.cur && o.score).length;
+  $('gProg').innerHTML = (S.mode === 'fire' && RS.compat26 ? '<p class="warnline">R26で運用中です。ほかの試合の更新と重なると保存が見送られることがあります。未反映の得点を確認してください。</p>' : '') +
+    (waiting || failed ? '<p class="err" role="status">得点の送信待ち ' + waiting + '件・未反映 ' + failed + '件。順位は暫定です。</p>' : '') + '<div class="actions" style="justify-content:space-between"><b>入力済み <span class="num">' + done + ' / ' + ms.length + '</span></b><span class="muted">' + esc(ev.name || '') + '</span></div>' +
     '<div class="bar"><i style="width:' + (ms.length ? Math.round(done / ms.length * 100) : 0) + '%"></i></div>' +
     (teams.length && !inSync(teams, ms) ? '<p class="warnline" style="margin:6px 0 0">対戦表がいまのチームと合っていません。チームタブで調整が終わったら「対戦表を作り直す」を押してください。</p>' : '');
   document.querySelectorAll('#gFilter [data-f]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === MT.filter ? 'true' : 'false'));
@@ -2836,40 +2904,83 @@ function renderGame() {
     $('gBody').querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => openScore(b.dataset.m); });
   }
   const st = standings(teams, ms, ps);
-  $('gRank').innerHTML = st.length ? st.map((x) => '<li><span class="r num">' + x.rank + '</span><span><b>' + esc(x.name) + '</b> <span class="muted">' + nameList(x.members) + '</span></span><span class="p num">' + x.total + '<small class="muted">点・' + x.played + '試合</small></span></li>').join('') : '<li class="muted">チームが決まると出ます</li>';
+  $('gRank').innerHTML = st.length ? st.map((x) => '<li><span class="r num">' + (x.rank || '―') + '</span><span><b>' + esc(x.name) + '</b> <span class="muted">' + nameList(x.members) + '</span></span><span class="p num">' + x.total + '<small class="muted">点・' + x.played + '試合</small></span></li>').join('') : '<li class="muted">チームが決まると出ます</li>';
   const cyc = ms.reduce((mx, m) => Math.max(mx, m.c), 0), per = Math.floor(teams.length / 2);
   $('cycleInfo').textContent = (ms.length ? cyc + '巡ぶん・全' + ms.length + '試合。' : 'まだ対戦表がありません。') + 'コートは' + courts + '面' + (per > courts ? '。1ラウンド' + per + '試合なので、コートが空いた順に2組目が入ります（設定タブでコート数を変えられます）' : '') + '。';
   $('addCycle').disabled = !teams.length || !ms.length;
   $('rmCycle').disabled = cyc <= 1;
 }
 document.querySelectorAll('#gFilter [data-f]').forEach((b) => { b.onclick = () => { MT.filter = b.dataset.f; renderGame(); }; });
+function scoreVersion(m) { return JSON.stringify([m.version || '', m.a, m.b, m.ta, m.tb]); }
+function scoreData(m, op, ta, tb) {
+  const id = m.id, key = 'mt.' + id + '.';
+  const previous = { ta: m.ta ?? null, tb: m.tb ?? null };
+  const scoreCheck = { id, a: m.a, b: m.b, base: m.version || '', op: op.id, ...previous };
+  op.score = { id, previous, ta, tb };
+  return { scoreCheck, [key + 'version']: op.id, [key + 'previous']: previous,
+    [key + 'ta']: ta, [key + 'tb']: tb, [key + 'by']: devName, [key + 'at']: TS };
+}
+function submitScore(op, m, ta, tb) {
+  const issue = ruleWarning(true);
+  if (issue) { $('scErr').textContent = issue; return; }
+  const data = scoreData(m, op, ta, tb);
+  // R26 でのみ、開催回の変更も含めて古い書き込みを拒否する。
+  if (S.mode === 'fire' && RS.compat26) data.chk = { base: S.events[op.eid].rev || '', op: op.id };
+  const pending = runOp(op, [{ op: 'update', path: ROOT + '/events/' + op.eid, data }]);
+  closeSheet();
+  toast('送信待ち：' + op.items[0].name);
+  pending.then(() => { if (S.cur === op.eid) toast('反映しました：' + op.items[0].name); }, () => {});
+}
 function openScore(id) {
   const ev = S.events[S.cur] || {}, m = evMatches(ev).find((x) => x.id === id); if (!m) return;
+  const eid = S.cur;
+  let warned = null;
   const prev = resKey(m), ps = people(), pos = assignCourts(evMatches(ev), courtsOf(ev))[id] || { court: 1 };
   const field = (side, no) => '<label class="field"><strong>' + esc(teamName(no)) + '</strong><small>' + nameList(ps.filter((p) => p.team === no).map((p) => p.name)) +
     '</small><input class="input" id="sc_' + side + '" inputmode="numeric" autocomplete="off" aria-label="' + esc(teamName(no)) + 'の2セット合計点" placeholder="0〜100" value="' + (prev ? m['t' + side] : '') + '"></label>';
   $('sheet').innerHTML = '<h2 id="sheetTitle">第' + m.r + 'ラウンド・コート' + pos.court + '</h2><p>各チームの2セット合計点を入力してください。</p>' + field('a', m.a) + field('b', m.b) +
     '<div class="err" id="scErr" role="alert"></div><div class="actions"><button class="btn primary" id="scSave" type="button">保存する</button><button class="btn ghost" id="scCancel" type="button">閉じる</button></div>' +
+    (hasRes(m.previous || {}) ? '<button class="btn small" id="scUndo" type="button">直前の得点（' + m.previous.ta + '対' + m.previous.tb + '）を入力欄に戻す</button>' : '') +
+    '<button class="btn small ghost" type="button" id="scHistory">変更履歴を見る</button><div id="scLog" style="white-space:pre-line" role="status"></div>' +
     (prev ? '<button class="btn small ghost" id="scClear" type="button">この試合の結果を取り消す</button>' : '');
   $('ov').hidden = false;
   const read = () => { const a = $('sc_a').value.normalize('NFKC').trim(), b = $('sc_b').value.normalize('NFKC').trim(); return { a: +a, b: +b, bad: ![a, b].every((v) => /^\d{1,3}$/.test(v) && Number(v) <= 100) }; };
   $('scCancel').onclick = closeSheet;
+  $('scHistory').onclick = async (e) => {
+    const button = e.currentTarget, log = $('scLog'), path = ROOT + '/events/' + eid + '/ops';
+    button.disabled = true;
+    log.textContent = '確認しています…';
+    try {
+      const rows = B.scoreHistory ? await B.scoreHistory(path, id) : (await B.getServerCol(path)).filter((o) => o.score?.id === id);
+      const label = (v) => hasRes(v) ? v.ta + '対' + v.tb : '未入力';
+      log.textContent = rows.sort((a, b) => b.at - a.at).map((o) =>
+        hms(o.at) + ' ' + o.devName + '　' + label(o.score.previous) + ' → ' + label(o.score)
+      ).join('\n') || 'この回で保存された変更履歴はありません';
+    } catch (err) {
+      log.textContent = '履歴を取得できません。通信状態を確認してください';
+      button.disabled = false;
+    }
+  };
+  if ($('scUndo')) $('scUndo').onclick = () => {
+    $('sc_a').value = m.previous.ta; $('sc_b').value = m.previous.tb;
+    $('scErr').textContent = '点数を確認して「保存する」を押してください';
+  };
   const send = (force) => {
     const v = read();
     if (v.bad) { $('scErr').textContent = '両チームの2セット合計点を0〜100の整数で入力してください'; return; }
     if (needEvent()) return;
     const cur = evMatches(S.events[S.cur]).find((x) => x.id === id);
-    if (!cur || cur.a !== m.a || cur.b !== m.b) { $('scErr').textContent = '対戦表が作り直されたため保存しませんでした。最新の対戦表から入れ直してください'; return; }
+    if (S.cur !== eid || !cur || cur.a !== m.a || cur.b !== m.b) { $('scErr').textContent = '対戦表が作り直されたため保存しませんでした。最新の対戦表から入れ直してください'; return; }
     /* 画面を開いたあとに、ほかの端末がこの試合の結果を入れた・取り消したとき */
-    if (resKey(cur) !== prev && !force) {
+    if (scoreVersion(cur) !== scoreVersion(m) && (!force || warned !== scoreVersion(cur))) {
+      warned = scoreVersion(cur);
       $('scErr').textContent = resKey(cur) ? 'この試合は、先にほかの人が結果を入れていました（' + teamName(cur.a) + ' ' + cur.ta + '点、' + teamName(cur.b) + ' ' + cur.tb + '点' + (cur.by ? '・' + cur.by : '') + '）。確かめて、直す必要があるときだけ上書きしてください' : 'この試合の結果は、ほかの端末で取り消されました。入れ直す必要があるときだけ上書きしてください';
       if (!$('scForce')) { const b = document.createElement('button'); b.className = 'btn small'; b.id = 'scForce'; b.type = 'button'; b.textContent = '今のマスの数字で上書きする'; b.onclick = () => send(true); $('scErr').after(b); }
       return;
     }
     if (resKey(cur) === v.a + ',' + v.b) { closeSheet(); toast('同じ結果が入っています'); return; }
     const op = { id: rid('o'), type: 'edit', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: [{ id, name: teamName(m.a) + ' 対 ' + teamName(m.b) + '（' + v.a + '対' + v.b + '）' }], tapAt: now() };
-    runOp(op, [{ op: 'update', path: ROOT + '/events/' + S.cur, data: { ['mt.' + id + '.ta']: v.a, ['mt.' + id + '.tb']: v.b, ['mt.' + id + '.by']: devName, ['mt.' + id + '.at']: TS } }]);
-    closeSheet(); toast('保存しました（' + teamName(m.a) + ' ' + v.a + '点・' + teamName(m.b) + ' ' + v.b + '点）');
+    submitScore(op, cur, v.a, v.b);
   };
   $('scSave').onclick = () => send(false);
   if ($('scClear')) {
@@ -2878,10 +2989,9 @@ function openScore(id) {
       if (!armed) { armed = true; $('scClear').textContent = 'もう一度押すと取り消します'; $('scClear').classList.remove('ghost'); $('scClear').classList.add('primary'); return; }
       if (needEvent()) return;
       const cur = evMatches(S.events[S.cur]).find((x) => x.id === id);
-      if (!cur || resKey(cur) !== prev) { $('scErr').textContent = '画面を開いたあとに、この試合の結果が変わりました。閉じて確かめてください'; return; }
+      if (S.cur !== eid || !cur || scoreVersion(cur) !== scoreVersion(m)) { $('scErr').textContent = '画面を開いたあとに、この試合の結果が変わりました。閉じて確かめてください'; return; }
       const op = { id: rid('o'), type: 'edit', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: [{ id, name: teamName(m.a) + ' 対 ' + teamName(m.b) + 'の結果の取り消し' }], tapAt: now() };
-      runOp(op, [{ op: 'update', path: ROOT + '/events/' + S.cur, data: { ['mt.' + id + '.ta']: null, ['mt.' + id + '.tb']: null, ['mt.' + id + '.by']: '', ['mt.' + id + '.at']: null } }]);
-      closeSheet(); toast('結果を取り消しました');
+      submitScore(op, cur, null, null);
     };
   }
 }
@@ -2926,14 +3036,29 @@ function closingData(eid, ctx) {
   if (!ctx) { if (eid !== S.cur) return null; ctx = { ev: S.events[eid], checkins: S.checkins, rm: rosterById() }; }
   const ev = ctx.ev || {}, teams = evTeams(ev), ms = evMatches(ev), ps = peopleOf(ctx.checkins, ev, ctx.rm);
   const closeRev = ev.rev || '', nres = ms.filter(hasRes).length;
-  if (!nres) return { ev: { final: null, noResult: true, closeRev }, hist: [], n: ps.length, missing: [], nres: 0 };
+  const names = new Map(teams.map((t) => [t.no, t.name]));
+  const remaining = ms.filter((m) => !hasRes(m)).map((m) =>
+    m.c + '巡目 第' + m.r + 'ラウンド ' + (names.get(m.a) || teamLabel(m.a)) + '対' + (names.get(m.b) || teamLabel(m.b)));
+  if (!nres) return { remaining, ev: { final: null, noResult: true, closeRev }, hist: [], n: ps.length, missing: [], nres: 0 };
   const st = standings(teams, ms, ps), date = evDate(ev), by = {};
   st.forEach((x) => { by[x.no] = x; });
   return {
-    ev: { final: { date, teams: st.length, standings: st.map((x) => ({ no: x.no, rank: x.rank, name: x.name, members: x.members, played: x.played, total: x.total, avg: x.avg })) }, noResult: false, closeRev },
+    remaining, ev: { final: { date, teams: st.length, standings: st.map((x) => ({ no: x.no, rank: x.rank, name: x.name, members: x.members, played: x.played, total: x.total, avg: x.avg })) }, noResult: false, closeRev },
     n: ps.length, nres, missing: ps.filter((p) => !p.team || !by[p.team]).map((p) => p.name),
     hist: ps.filter((p) => p.team && by[p.team]).map((p) => { const x = by[p.team]; return { id: eid + '_' + p.id, data: { eid, ename: ev.name || '', date, rid: p.id, name: p.name, team: x.name, teamNo: x.no, members: x.members, rank: x.rank, teams: st.length, played: x.played, total: x.total, at: TS } }; })
   };
+}
+function closingReview(c) {
+  const rows = c.ev.final?.standings || [];
+  const unequal = new Set(rows.map((x) => x.played)).size > 1;
+  const warning = c.remaining.length || unequal || c.missing.length || (!c.nres && c.n);
+  const lines = ['結果入力 ' + c.nres + '／' + (c.nres + c.remaining.length) + '試合'];
+  if (c.remaining.length > 5) lines.push('全対戦は試合画面の未入力一覧で確認できます。');
+  if (c.remaining.length) lines.push('未入力 ' + c.remaining.length + '試合：' + c.remaining.slice(0, 5).join('、') + (c.remaining.length > 5 ? ' ほか' : ''));
+  if (unequal) lines.push('試合数が異なります。合計点で順位を決め、0試合は順位対象外とします。');
+  if (rows.length) lines.push(rows.map((x) => x.name + ' ' + x.played + '試合 ' + x.total + '点 ' + (x.rank ? x.rank + '位' : '対象外')).join('／'));
+  lines.push(closingSummary(c));
+  return { warning: !!warning, text: lines.join('\n'), rev: c.ev.closeRev };
 }
 function closingSummary(c) {
   c = c === undefined ? closingData(S.cur) : c; if (!c) return '';
@@ -2947,11 +3072,12 @@ function closingSummary(c) {
 async function serverClosing(eid) {
   const ev = await B.getServer(ROOT + '/events/' + eid);
   if (!ev || ev.status !== 'open') return null;
+  if (ev.recovering) throw Error('復旧途中');
   const checkins = await B.getServerCol(ROOT + '/events/' + eid + '/checkins'), roster = await B.getServerCol(ROOT + '/roster');
   const rm = {}; roster.forEach((r) => { rm[r.id] = r; });
   return closingData(eid, { ev, checkins, rm });
 }
-function histRows() { const rm = rosterById(); return S.hist.filter((h) => !h.kind).map((h) => ({ ...h, pid: resolveId(h.rid, rm) })); }
+function histRows() { const rm = rosterById(); return S.hist.filter((h) => !h.kind).map((h) => ({ ...h, rank: h.played === 0 && h.src !== 'sheet' ? null : h.rank, pid: resolveId(h.rid, rm) })); }
 /* 人ごとの数（参加は大会の日付で数える。同じ日が2件あっても1回） */
 function personStats(season, after) {
   const out = {};
@@ -2963,9 +3089,9 @@ function personStats(season, after) {
     if (prev === undefined) { o.dates[h.date] = h.rank; return; }
     /* 同じ日に2件（まとめた2人が同じ日に出ていた）：参加は1回、順位は良い方で数え、要確認として出す（読み込み順で数が変わらないように） */
     if (!o.dup.includes(h.date)) o.dup.push(h.date);
-    o.dates[h.date] = Math.min(prev, h.rank);
+    o.dates[h.date] = prev && h.rank ? Math.min(prev, h.rank) : prev || h.rank;
   });
-  Object.values(out).forEach((o) => { const r = Object.values(o.dates); o.n = r.length; o.win = r.filter((x) => x === 1).length; o.top3 = r.filter((x) => x <= 3).length; });
+  Object.values(out).forEach((o) => { const r = Object.values(o.dates); o.n = r.length; o.win = r.filter((x) => x === 1).length; o.top3 = r.filter((x) => x > 0 && x <= 3).length; });
   return out;
 }
 const REC = { scope: 'all', q: '' };
@@ -3005,7 +3131,7 @@ function openPerson(pid) {
     '<p>参加 ' + s.n + '回・優勝 ' + s.win + '回・3位以内 ' + s.top3 + '回（通算）</p>' +
     ((s.dup || []).length ? '<p class="warnline">同じ日の記録が2件あります（' + esc(s.dup.map(fmtDate).join('・')) + '）。いまは良い方の順位で数えています。別の人の記録なら、チェックして別の人へ移してください。</p>' : '') +
     (rows.length ? '<ul class="hrows">' + rows.map((h) => '<li><label><input type="checkbox" data-hr="' + esc(h.id) + '"><span><b>' + esc(fmtDate(h.date)) + '</b> ' + esc(h.ename || '') +
-      '<br><small>' + esc(h.team || '') + '・' + h.rank + '位' + (h.teams ? '／' + h.teams + 'チーム' : '') + (h.total != null ? '・' + h.total + '点' : '') + (h.rid !== pid ? '・記録の名前「' + esc((rm[h.rid] || {}).name || h.name) + '」' : '') + '</small></span></label></li>').join('') + '</ul>'
+      '<br><small>' + esc(h.team || '') + '・' + (h.rank ? h.rank + '位' : '順位対象外') + (h.teams ? '／' + h.teams + 'チーム' : '') + (h.total != null ? '・' + h.total + '点' : '') + (h.rid !== pid ? '・記録の名前「' + esc((rm[h.rid] || {}).name || h.name) + '」' : '') + '</small></span></label></li>').join('') + '</ul>'
       : '<p class="muted">まだ大会の記録がありません。</p>') +
     (rows.length ? '<div class="subbox"><b>チェックした記録を、別の人の記録にする</b><p class="muted" style="margin:2px 0 6px">同じ名前の別の人の記録が混ざっていたときに使います。</p>' +
       '<div class="field"><label for="spTo">移す先</label><select class="input" id="spTo"><option value="">（選んでください）</option><option value="_new">新しい人として名簿に入れる</option>' + others.map(opt).join('') + '</select></div>' +
@@ -3182,7 +3308,7 @@ function stamp(ms) { const d = new Date(Number(ms) + 9 * 3600000); if (isNaN(d))
    同じ日に2回締めたときも、締めた時刻（at）で新しい方を前にする */
 function histEvents() {
   const rm = rosterById(), by = {};
-  S.hist.filter((h) => !h.kind).forEach((h) => {
+  histRows().forEach((h) => {
     const k = h.eid || h.date, e = by[k] || (by[k] = { eid: k, date: h.date, at: 0, teams: {} });
     e.at = Math.max(e.at, num(h.at) || 0);
     const tk = h.teamNo != null ? 'n' + h.teamNo : h.team + '|' + h.rank + '|' + h.total;
@@ -3195,9 +3321,9 @@ function histEvents() {
 function lastResult(evs) {
   const closed = Object.keys(S.events).filter((k) => k !== S.cur && S.events[k].status === 'closed' && S.events[k].final && (S.events[k].final.standings || []).length)
     .map((k) => S.events[k]).sort((a, b) => (num(b.closedAt) || 0) - (num(a.closedAt) || 0));
-  if (closed.length) { const f = closed[0].final; return { date: f.date, standings: f.standings.map((t) => ({ name: t.name, total: t.total, members: (t.members || []).join('・'), rank: t.rank, played: t.played == null ? '―' : t.played })) }; }
+  if (closed.length) { const f = closed[0].final; return { date: f.date, standings: f.standings.map((t) => ({ name: t.name, total: t.total, members: (t.members || []).join('・'), rank: t.played === 0 ? null : t.rank, played: t.played == null ? '―' : t.played })) }; }
   const last = evs.find((e) => Object.values(e.teams).some((t) => t.total != null));
-  return last ? { date: last.date, standings: Object.values(last.teams).sort((a, b) => a.rank - b.rank).map((t) => ({ name: t.name, total: t.total, members: t.members.join('・'), rank: t.rank, played: t.played == null ? '―' : t.played })) } : null;
+  return last ? { date: last.date, standings: Object.values(last.teams).sort((a, b) => (a.rank || Infinity) - (b.rank || Infinity)).map((t) => ({ name: t.name, total: t.total, members: t.members.join('・'), rank: t.rank, played: t.played == null ? '―' : t.played })) } : null;
 }
 function publicData() {
   const ev = S.events[S.cur] || {}, shown = !!ev.shown, teams = shown ? evTeams(ev) : [], ms = shown ? evMatches(ev) : [], ps = people();
@@ -3231,12 +3357,16 @@ function schedulePublish(delay) {
   clearTimeout(pubTimer); pubTimer = setTimeout(publishNow, delay == null ? 1200 : delay);
 }
 function publishNow() {
-  if (!S.cur || !S.events[S.cur] || !['events', 'box', 'roster', 'checkins', 'hist', 'pub', 'info'].every((k) => S.sync[k] && !S.sync[k].cache) || unsent().length) return;
+  if (!S.cur || !S.events[S.cur] || S.events[S.cur].recovering || BK.restoring || !['events', 'box', 'roster', 'checkins', 'hist', 'pub', 'info'].every((k) => S.sync[k] && !S.sync[k].cache) || unsent().length) return;
   if (pubBusy) { pubAgain = true; return; }
   const body = JSON.stringify(publicData());
   const rev = S.events[S.cur].rev || '';
   PUBST.size = new TextEncoder().encode(body).byteLength;
-  if (S.pub && !('by' in S.pub) && S.pub.event === S.cur && S.pub.rev === rev && S.pub.body === body) { if (PUBST.err !== 'size') PUBST.err = ''; return; }
+  if (S.pub && !('by' in S.pub) && S.pub.event === S.cur && S.pub.rev === rev && S.pub.body === body) {
+    // 他端末が先に同じ速報を公開した場合も、古いエラー表示を解除する。
+    if (PUBST.err) { PUBST.err = ''; renderBar(); }
+    return;
+  }
   if (PUBST.size > PUB_MAX) { if (PUBST.err !== 'size') { PUBST.err = 'size'; renderBar(); } return; }
   /* 2台が違う中身を書き合うのが続くとき（片方の表示が古いまま）は、1分に20回までにする */
   const t = now(); pubFlips = pubFlips.filter((x) => t - x < 60000);
@@ -3876,13 +4006,20 @@ async function bkGet(k) { const db = await bkIdb(); return new Promise((res) => 
 async function bkPut(k, v) { const db = await bkIdb(); return new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); }); }
 async function bkLoad() { try { BK.dir = window.showDirectoryPicker ? await bkGet('dir_' + BOX) : null; } catch (e) { BK.dir = null; } renderBackup(); }
 async function backupData() {
+  if (unsent().length || BK.restoring || S.events[S.cur]?.recovering) throw { code: '送信または復旧が完了していません' };
   const docs = {}, put = (path, d) => { docs[path] = d; };
   const ev = await B.getServerCol(ROOT + '/events'), ro = await B.getServerCol(ROOT + '/roster'), hi = await B.getServerCol(ROOT + '/hist');
   put(ROOT, await B.getServer(ROOT)); put(INFO, await B.getServer(INFO));
   ro.forEach((d) => put(ROOT + '/roster/' + d.id, strip(d))); hi.forEach((d) => put(ROOT + '/hist/' + d.id, strip(d)));
   (await B.getServerCol(ROOT + '/hide')).forEach((d) => put(ROOT + '/hide/' + d.id, strip(d)));
   for (const e of ev) { put(ROOT + '/events/' + e.id, strip(e)); (await B.getServerCol(ROOT + '/events/' + e.id + '/checkins')).forEach((c) => put(ROOT + '/events/' + e.id + '/checkins/' + c.id, strip(c))); }
-  return { app: 'tsukiichi-fb', ver: VER, box: BOX, savedAt: srvNow(), savedBy: devName, counts: { roster: ro.length, hist: hi.length, events: ev.length }, docs };
+  const current = docs[ROOT]?.currentEvent;
+  if (current) {
+    const path = ROOT + '/events/' + current, latest = await B.getServer(path);
+    if (!latest || latest.status !== 'open' || latest.recovering || docs[path]?.status !== 'open' || latest.rev !== docs[path].rev || unsent().length)
+      throw { code: '保存中に開催回が更新されました' };
+  }
+  return { app: 'tsukiichi-fb', snapshot: rid('bk'), ver: VER, box: BOX, savedAt: srvNow(), savedBy: devName, counts: { roster: ro.length, hist: hi.length, events: ev.length }, docs };
 }
 function strip(d) { const o = { ...d }; delete o.id; return o; }
 function bkName(auto) { const d = new Date(srvNow() + 9 * 3600000).toISOString(); return 'tsukiichi_' + d.slice(0, 10) + '_' + d.slice(11, 13) + d.slice(14, 16) + d.slice(17, 19) + (auto ? '_締め' : '') + '_' + (devName || 'pc').replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]/g, '').slice(0, 8) + Math.random().toString(36).slice(2, 5) + '.json'; } // 2台が同じ秒に保存しても上書きしない
@@ -3926,7 +4063,7 @@ async function pickBackupDir() {
   try { const d = await window.showDirectoryPicker({ id: 'tsukiichi-backup', mode: 'readwrite' }); BK.dir = d; await bkPut('dir_' + BOX, d); renderBackup('保存先を「' + d.name + '」にしました'); }
   catch (e) { if (e && e.name !== 'AbortError') renderBackup('フォルダを選べませんでした（' + e.name + '）'); }
 }
-/* バックアップから戻す：空のサーバー（か、同じファイルから戻している途中）に、名簿・記録・片付けの印・大会の案内を戻す。開催回と受付は戻さない */
+/* バックアップから戻す：空のサーバー（か、同じファイルから戻している途中）に、名簿・記録・片付けの印・大会の案内を戻す。開催中の回は別操作で空の回だけに復旧する */
 /* 戻す計画：サーバーから名簿・記録・案内を読み直して、ないものだけ足す。押したときにもう一度読み直すので、その間にほかの端末が作ったものは書き換えない。
    戻した人（restoredAt あり）のまとめ（mergedInto）がまだなら、もう一度押したときにも続きを入れる */
 /* 戻す（版29）：戻せるのは、サーバーの名簿・記録が空のとき（データが全部なくなったときの復旧）か、同じバックアップから戻している途中のときだけ。
@@ -3934,7 +4071,7 @@ async function pickBackupDir() {
    まとめ（mergedInto）は名簿を作ったあとに書く（作るときは mergedInto が空でないと断られるため）。
    続きでまとめるのは、同じバックアップから戻した人で、まだまとまっていない・「元に戻す」をしていない（unmergedAt がない）人だけ。
    バックアップに残っている昔の unmergedAt・unmergeOf は、戻すときに外す（今回の「元に戻す」と見分けるため） */
-function bkId(data) { return 'b' + Math.round(num(data.savedAt)) + '_' + String(data.savedBy || '').slice(0, 20); }
+function bkId(data) { return data.snapshot || 'b' + Math.round(num(data.savedAt)) + '_' + String(data.savedBy || '').slice(0, 20); }
 async function restorePlan(data) {
   const bid = bkId(data);
   const ro = await B.getServerCol(ROOT + '/roster'), hi = await B.getServerCol(ROOT + '/hist'), hd = await B.getServerCol(ROOT + '/hide'), info = await B.getServer(INFO);
@@ -3944,7 +4081,7 @@ async function restorePlan(data) {
   const inBk = (id) => !!data.docs['staff/' + data.box + '/roster/' + id];
   const add = [], mergeLater = [];
   Object.keys(data.docs).forEach((path) => {
-    const d = data.docs[path], parts = path.split('/'); if (!d || parts.length !== 4 || parts[1] !== data.box) return;
+    const d = data.docs[path], parts = path.split('/'); if (!d || parts.length !== 4 || parts[0] !== 'staff' || parts[1] !== data.box) return;
     const p = ROOT + '/' + parts[2] + '/' + parts[3];
     if (parts[2] === 'roster') {
       const cur = rm[parts[3]], { mergedInto: m0, restoreMerge: r0, unmergedAt: _u, unmergeOf: _o, ...rest } = d;
@@ -3958,35 +4095,132 @@ async function restorePlan(data) {
   });
   return { add, mergeLater };
 }
+// 途中復旧は名簿を戻した後、空の回でだけ行う。同じファイルで中断点から再開できる。
+function activeSnapshot(data) {
+  const source = 'staff/' + data.box, id = data.docs[source]?.currentEvent;
+  if (!data.snapshot || typeof id !== 'string' || !id || id.includes('/')) return null;
+  const path = source + '/events/' + id, event = data.docs[path];
+  if (event?.status !== 'open') return null;
+  const prefix = path + '/checkins/';
+  const entries = Object.keys(data.docs).filter((p) => p.startsWith(prefix)).map((p) => ({
+    id: p.slice(prefix.length), data: data.docs[p]
+  }));
+  if (!entries.length || entries.some((x) => !x.id || x.id.includes('/') || !x.data || !data.docs[source + '/roster/' + x.id])) return null;
+  return { id, event, entries };
+}
+async function recoveryPlan(data, eid) {
+  const source = activeSnapshot(data);
+  if (!source || source.id === eid || !eid) return null;
+  const path = ROOT + '/events/' + eid;
+  const ev = await B.getServer(path);
+  if (!ev || ev.status !== 'open' || ev.tm || ev.teams || ev.mt || ev.assign || ev.drawId || ev.recovered ||
+      (ev.recovering && ev.recovering !== data.snapshot) || await B.getServer(ROOT + '/events/' + source.id)) return null;
+  const current = await B.getServerCol(path + '/checkins');
+  if (current.length && !ev.recovering) return null;
+  if (current.some((c) => c.recovery !== data.snapshot || !source.entries.some((x) => x.id === c.id))) return null;
+  const roster = await B.getServerCol(ROOT + '/roster');
+  if (source.entries.some((x) => !roster.some((r) => r.id === x.id && !r.mergedInto && r.restoreOf === data.snapshot))) return null;
+  return { ...source, path, base: ev.rev || '', todo: source.entries.filter((x) => !current.some((c) => c.id === x.id)) };
+}
+async function recoverEvent(data, eid) {
+  const plan = await recoveryPlan(data, eid);
+  if (!plan) throw { code: 'not-empty' };
+  let base = plan.base;
+  const parts = chunks(plan.todo, CHUNK);
+  if (!parts.length) parts.push([]);
+  for (const [i, part] of parts.entries()) {
+    if (S.cur !== eid) throw { code: 'not-empty' };
+    const rev = rid('v'), fields = { rev, chk: { base, op: rev }, recovering: data.snapshot };
+    if (i === parts.length - 1) {
+      for (const k of ['name', 'date', 'courts', 'tm', 'teams', 'assign', 'mt', 'drawId', 'drawCount', 'drawBy']) {
+        if (Object.hasOwn(plan.event, k)) fields[k] = plan.event[k];
+      }
+      fields.shown = false; fields.recovering = null; fields.recovered = data.snapshot;
+    }
+    const writes = part.map((x) => ({ op: 'set', path: plan.path + '/checkins/' + x.id, data: { ...x.data, recovery: data.snapshot } }));
+    await B.commit([...writes, { op: 'update', path: plan.path, data: fields }]);
+    base = rev;
+  }
+}
+function clearRestore() {
+  BK.data = null; BK.resume = false;
+  $('bkRestoreGo').hidden = true; $('bkRestoreGo').textContent = '';
+}
 async function restoreBackup(file) {
-  let data; try { data = JSON.parse(await file.text()); } catch (e) { renderBackup('ファイルを読めませんでした（バックアップのファイルを選んでください）'); return; }
-  if (!data || data.app !== 'tsukiichi-fb' || !data.docs) { renderBackup('月いちのバックアップのファイルではありません'); return; }
-  let pl; try { pl = await restorePlan(data); } catch (e) { renderBackup('サーバーを読めませんでした（' + ((e && e.code) || '') + '）。電波を確かめてください'); return; }
-  if (pl.blocked) { BK.data = null; $('bkRestoreGo').hidden = true; renderBackup('サーバーにはもう名簿・記録があります（' + pl.blocked + '件）。バックアップから戻せるのは、データが全部なくなったとき（空のとき）か、同じファイルから戻している途中のときだけです'); return; }
-  const n = pl.add.length + pl.mergeLater.length;
-  if (!n) { BK.data = null; $('bkRestoreGo').hidden = true; renderBackup('このバックアップの名簿・記録は、すべてサーバーにあります。戻すものはありません'); return; }
-  BK.data = data;
-  $('bkRestoreGo').hidden = false; $('bkRestoreGo').textContent = 'サーバーにない ' + pl.add.length + '件を足す' + (pl.mergeLater.length ? '（まとめ ' + pl.mergeLater.length + '人）' : '');
-  renderBackup('バックアップ（' + fmtDate(jstDate(data.savedAt || 0)) + ' 保存）に、サーバーにない名簿・記録・案内が ' + pl.add.length + '件あります。足すときは下のボタンを押してください（あるものは書き換えません）。');
+  if (BK.restoring) return;
+  const token = BK.selection = {}, eid = S.cur;
+  clearRestore();
+  renderBackup('バックアップを確認しています…');
+  let data, pl, resume;
+  try {
+    data = JSON.parse(await file.text());
+    if (BK.selection !== token) return;
+    if (data?.app !== 'tsukiichi-fb' || typeof data.box !== 'string' || !data.box || data.box.includes('/') ||
+        !Number.isFinite(data.savedAt) || !Number.isFinite(new Date(data.savedAt).getTime()) ||
+        !data.docs || typeof data.docs !== 'object' || Array.isArray(data.docs) ||
+        (data.snapshot != null && !/^bk[a-z0-9]+$/.test(data.snapshot))) throw Error();
+    if (data.snapshot) {
+      const count = (k) => Object.keys(data.docs).filter((p) => p.split('/').length === 4 && p.startsWith('staff/' + data.box + '/' + k + '/')).length;
+      if (['roster', 'hist', 'events'].some((k) => count(k) !== data.counts?.[k])) throw Error();
+    }
+    pl = await restorePlan(data);
+    if (!pl.blocked && !pl.add.length && !pl.mergeLater.length) resume = await recoveryPlan(data, eid);
+  } catch (e) {
+    if (BK.selection === token) renderBackup('ファイルまたはサーバーを確認できません。選び直してください');
+    return;
+  }
+  if (BK.selection !== token) return;
+  if (eid !== S.cur) return renderBackup('開催回が変わりました。選び直してください');
+  if (pl.blocked) return renderBackup('サーバーにはもう名簿・記録があります。別のバックアップからの復元を中止しました');
+  if (!resume && !pl.add.length && !pl.mergeLater.length) return renderBackup('このファイルから追加できるデータはありません');
+  const counts = (k) => Object.keys(data.docs).filter((p) => p.split('/').length === 4 && p.startsWith('staff/' + data.box + '/' + k + '/')).length;
+  const action = resume ? '空の回に「' + resume.event.name + '」の受付' + resume.entries.length + '人・得点' +
+    evMatches(resume.event).filter(hasRes).length + '試合を復旧（非公開）' :
+    '名簿・記録・案内など ' + pl.add.length + '件を追加、' + pl.mergeLater.length + '人をまとめる';
+  BK.description = file.name + '（' + new Date(data.savedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) +
+    ' 日本時間、名簿' + counts('roster') + '人・記録' + counts('hist') + '件）';
+  BK.data = data; BK.eid = eid; BK.resume = !!resume;
+  $('bkRestoreGo').hidden = false; $('bkRestoreGo').textContent = action;
+  renderBackup(BK.description + '。' + action);
 }
 async function applyRestore() {
-  if (!BK.data || needEvent()) return;
-  $('bkRestoreGo').disabled = true;
+  if (!BK.data || BK.restoring || needEvent(true)) return;
+  const issue = ruleWarning();
+  if (issue) return renderBackup(issue);
+  const data = BK.data, eid = BK.eid;
+  if (eid !== S.cur || unsent().length) { clearRestore(); return renderBackup('回と送信状況を確認し、ファイルを選び直してください'); }
+  if (!window.confirm(BK.description + '\n' + $('bkRestoreGo').textContent + '。実行しますか？')) return;
+  BK.restoring = true;
+  $('bkFile').disabled = $('bkRestoreGo').disabled = true;
   try {
-    const pl = await restorePlan(BK.data);
-    if (pl.blocked) throw { code: 'not-empty' };
-    for (const part of chunks(pl.add, 400)) await B.commit(S.cur ? W.rev(ROOT, S.cur, part) : part);
+    const pl = await restorePlan(data);
+    if (pl.blocked || eid !== S.cur) throw { code: 'not-empty' };
+    if (BK.resume) {
+      if (pl.add.length || pl.mergeLater.length) throw { code: 'not-empty' };
+      await recoverEvent(data, eid);
+      renderBackup('受付と対戦表を復旧しました。確認してから参加者画面に公開してください');
+      return;
+    }
+    const commit = (part) => {
+      if (S.cur !== eid) throw { code: 'not-empty' };
+      return B.commit(W.rev(ROOT, eid, part));
+    };
+    for (const part of chunks(pl.add, 400)) await commit(part);
     /* A→B と B→C があるときは、A→B を先に（B がまとめられる前に）別のまとめ書きで */
     let rest = pl.mergeLater.slice();
     while (rest.length) {
       const now = rest.filter((m) => !rest.some((o) => o.dst === m.src)); // まとめ先にもなっている人は後の回へ
       const round = now.length ? now : rest;
-      for (const part of chunks(round.map(({ src, dst, ...w }) => w), 15)) await B.commit(S.cur ? W.rev(ROOT, S.cur, part) : part);
+      for (const part of chunks(round.map(({ src, dst, ...w }) => w), 15)) await commit(part);
       rest = rest.filter((m) => !round.includes(m));
     }
-    BK.data = null; $('bkRestoreGo').hidden = true; renderBackup('バックアップから ' + pl.add.length + '件を戻しました' + (pl.mergeLater.length ? '（まとめ ' + pl.mergeLater.length + '人）' : ''));
+    renderBackup('バックアップから ' + pl.add.length + '件を戻しました。' +
+      (activeSnapshot(data) ? '開催途中の受付と対戦表も戻す場合は、空の回で同じファイルを選び直してください。' : ''));
   } catch (e) { renderBackup((e && e.code) === 'not-empty' ? 'その間にサーバーに名簿・記録が入ったので止めました' : '戻せませんでした（' + ((e && e.code) || '') + '）。同じファイルを選び直すと、まだの分だけ戻します'); }
-  $('bkRestoreGo').disabled = false;
+  finally {
+    clearRestore(); BK.restoring = false; schedulePublish();
+    $('bkFile').disabled = $('bkRestoreGo').disabled = false;
+  }
 }
 
 /* ===== システム（もう1段階のパスワード。パスワードは名簿などと同じ運営だけの場所に、ハッシュで置く） ===== */
@@ -4428,7 +4662,7 @@ $('wipeBtn').onclick = async () => {
     location.reload();
   };
 };
-window.addEventListener('online', () => { renderBar(); verifyOps(); refreshConfirmedCount(); });
+window.addEventListener('online', () => { if (S.mode === 'fire' && !RS.verified) checkRules(); renderBar(); verifyOps(); refreshConfirmedCount(); });
 window.addEventListener('offline', renderBar);
 window.addEventListener('beforeunload', (e) => { if (unsent().length && (!B || !B.persistent)) { e.preventDefault(); e.returnValue = ''; } });
 /* ルールの表示・コピーは、本番の運営アカウントでログインしているときだけ（練習の仮のUIDを公開すると運営が入れなくなるため） */
@@ -4439,19 +4673,38 @@ function realUid() {
 }
 /* ===== ルールの公開（システムタブのボタン。Firebase の持ち主の Google アカウントでログインして、Firebase Rules API で公開する） =====
    OAuth のクライアントID は conf/deploy に置く（公開して困る値ではない）。ログインの許可（アクセストークン）はこの画面のメモリにだけ持つ */
-const RS = { state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
+const RS = { compat26: false, verified: false, state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
 /* Google の許可（アクセストークン）は、この閉じた変数にだけ置く（window.__tk からも見えない）。システムを閉じたら捨てる */
 let GT = { token: '', exp: 0, pick: false }, GTE = 0; // GTE：システムを閉じるたびに増える。閉じる前に頼んだログインの返事は捨てる
 function dropToken(pick) { GT = { token: '', exp: 0, pick: !!pick }; if (!pick) GTE++; }
 const GSI_URL = 'https://accounts.google.com/gsi/client';
 function rulesUid() { return realUid() || (B && B.kind !== 'fire' && window.__RULES_UID) || ''; }
 const denied = (e) => (e && e.code) === 'permission-denied';
+// 起動ごとにサーバーで確認する。一度確認できた後の一時的な圏外では得点を送信待ちにできる。
+function ruleWarning(score = false) {
+  if (S.mode !== 'fire' || RS.verified || (score && RS.compat26)) return '';
+  if (RS.state === 'old') return '競合防止にはルール ' + RULES_VER + ' が必要です。システムタブで更新してください';
+  if (RS.state === 'newer') return '運営画面を再読み込みして、最新版を開いてください';
+  if (RS.state === 'err') checkRules();
+  return 'ルールを確認中です。通信を確認し、少し待ってからもう一度押してください';
+}
 async function checkRules() {
   if (!rulesUid()) return RS.state;
   try {
-    try { await RS.probe('rulesVer/' + RULES_NO); } catch (e) { RS.state = denied(e) ? 'old' : 'err'; throw 0; }
+    try { await RS.probe('rulesVer/' + RULES_NO); } catch (e) {
+      RS.state = denied(e) ? 'old' : 'err';
+      if (RS.state === 'old') {
+        RS.verified = false;
+        RS.compat26 = false;
+        try { await RS.probe('rulesVer/26'); RS.compat26 = true; }
+        catch (older) { if (!denied(older)) RS.state = 'err'; }
+      }
+      throw 0;
+    }
+    RS.compat26 = false;
     try { await RS.probe('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = denied(e) ? 'ok' : 'err'; }
   } catch (e) {}
+  if (RS.state !== 'err') RS.verified = RS.state === 'ok';
   RS.at = now(); renderRules(); return RS.state;
 }
 let gsiP = null;

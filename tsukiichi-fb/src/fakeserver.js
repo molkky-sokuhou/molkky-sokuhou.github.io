@@ -27,6 +27,19 @@ function fakeServerCommit(db, writes, now) {
   const getAfter = (path) => { calls++; return after[path]; };
   const getBefore = (path) => { calls++; return docs[path]; };
   const revBumped = (box, e) => { const p2 = 'staff/' + box + '/events/' + e; return ((getAfter(p2) || {}).rev || '') !== ((getBefore(p2) || {}).rev || ''); };
+  function scoreUpdate(before, next) {
+    const c = next.scoreCheck;
+    if (!c || same(c, before.scoreCheck)) return false;
+    const old = before.mt?.[c.id], m = next.mt?.[c.id];
+    if (!old || !m || old.a !== c.a || old.b !== c.b || old.ta !== c.ta || old.tb !== c.tb ||
+        (old.version || '') !== c.base || !c.op || m.version !== c.op || c.op === c.base) return false;
+    const unchanged = (a,b,allowed) => [...new Set([...Object.keys(a), ...Object.keys(b)])]
+      .every(k => allowed.includes(k) || (Object.hasOwn(a,k) === Object.hasOwn(b,k) && same(a[k], b[k])));
+    const valid = v => Number.isInteger(v) && v >= 0 && v <= 100;
+    return unchanged(before.mt, next.mt, [c.id]) &&
+      unchanged(old,m,['ta','tb','at','by','version','previous']) &&
+      ((m.ta === null && m.tb === null) || (valid(m.ta) && valid(m.tb)));
+  }
   const same = (x, y) => JSON.stringify(x === undefined ? null : x) === JSON.stringify(y === undefined ? null : y);
   const isOpen = (box, e) => { const ev = getAfter('staff/' + box + '/events/' + e); return !!ev && ev.status === 'open'; };
   const notMerged = (box, rid) => { const r = getAfter('staff/' + box + '/roster/' + rid); return !!r && !r.mergedInto; };
@@ -84,6 +97,7 @@ function fakeServerCommit(db, writes, now) {
       if (del) ok = false;
       else if (!before) { const bx = getAfter('staff/' + p[1]); ok = next.status === 'open' && !!bx && bx.currentEvent === p[3]; }
       else ok = before.status === 'open' && ((next.status === 'open' && (next.rev || '') !== (before.rev || '')
+        && (same(before.mt, next.mt) || !same(before.chk, next.chk) || scoreUpdate(before, next))
         && (same(before.drawnAt, next.drawnAt) || (!same(before.drawId, next.drawId) && !same(before.chk, next.chk)))
         && (same(before.chk, next.chk) || (next.chk && next.chk.base === (before.rev || '')))
         && (same(before.shown, next.shown) || next.shown !== true || (next.shownDraw || '') === (before.drawId || '')))

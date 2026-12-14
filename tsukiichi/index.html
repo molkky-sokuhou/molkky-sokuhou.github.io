@@ -652,7 +652,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="../tsukiichi-fb/admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.09-2　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.14-1　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -1064,7 +1064,7 @@ function mk_haohStatus(rows, haoh, roster) {
         (m.pod ? '<span class="stat pod num">3位以内' + m.pod + '</span>' : '') +
         '</span></summary><div class="rechist"><table><thead><tr><th>開催日</th><th>チーム</th><th>順位</th><th>合計点</th></tr></thead><tbody>' +
         m.list.map(function (r) {
-          return '<tr><td>' + esc(fmtDate(r.date)) + '</td><td>' + esc(r.team) + '</td><td class="num' + (r.rank === 1 ? ' r1' : '') + '">' + r.rank + '位' + (r.teams ? ' / ' + r.teams : '') + '</td><td class="num">' + (r.total == null ? '―' : r.total + '点') + '</td></tr>';
+          return '<tr><td>' + esc(fmtDate(r.date)) + '</td><td>' + esc(r.team) + '</td><td class="num' + (r.rank === 1 ? ' r1' : '') + '">' + (r.rank ? r.rank + '位' : '順位対象外') + (r.teams ? ' / ' + r.teams : '') + '</td><td class="num">' + (r.total == null ? '―' : r.total + '点') + '</td></tr>';
         }).join('') + '</tbody></table></div></details>';
     }).join('') : '<div class="box plain empty"><b>「' + esc(q) + '」に当てはまる人はいません</b></div>';
   }
@@ -1188,11 +1188,11 @@ function mk_boardOrder(group, teamNos, courts) {
     $('gamesBody').innerHTML=h;
   }
   function renderStandings() {
-    $('rankBody').innerHTML=S.standings.length?'<table><thead><tr><th>順位</th><th>チーム・メンバー</th><th>試合</th><th>合計点</th></tr></thead><tbody>'+S.standings.map(function(row){return '<tr'+(row.no===ui.myTeam?' class="mine"':'')+'><td>'+row.rank+'</td><td>'+teamLabel(row.no)+'</td><td>'+row.played+'</td><td><strong>'+row.total+'</strong><small class="memberline">平均 '+row.avg+'</small></td></tr>';}).join('')+'</tbody></table>':'<p>抽選後に順位が表示されます。</p>';
+    $('rankBody').innerHTML=S.standings.length?'<table><thead><tr><th>順位</th><th>チーム・メンバー</th><th>試合</th><th>合計点</th></tr></thead><tbody>'+S.standings.map(function(row){return '<tr'+(row.no===ui.myTeam?' class="mine"':'')+'><td>'+(row.played && row.rank ? row.rank : '―')+'</td><td>'+teamLabel(row.no)+'</td><td>'+row.played+'</td><td><strong>'+row.total+'</strong><small class="memberline">平均 '+row.avg+'</small></td></tr>';}).join('')+'</tbody></table>':'<p>抽選後に順位が表示されます。</p>';
     if (!S.teams.length && S.previousResult) {
       var prev = S.previousResult;
       $('rankBody').innerHTML = '<h3>前回の大会結果　'+esc(fmtDate(prev.date))+'</h3><table><thead><tr><th>順位</th><th>チーム・メンバー</th><th>試合</th><th>合計点</th></tr></thead><tbody>'+prev.standings.map(function(r){
-        return '<tr><td>'+esc(r.rank)+'</td><td>'+esc(r.name)+'<small class="memberline">'+esc(r.members)+'</small></td><td>'+esc(r.played)+'</td><td>'+esc(r.total)+'</td></tr>';
+        return '<tr><td>'+(r.played === 0 || !r.rank ? '―' : esc(r.rank))+'</td><td>'+esc(r.name)+'<small class="memberline">'+esc(r.members)+'</small></td><td>'+esc(r.played)+'</td><td>'+esc(r.total)+'</td></tr>';
       }).join('')+'</tbody></table>';
     } else if (resultAvailable()) {
       $('rankBody').insertAdjacentHTML('afterbegin','<h3>大会結果　'+esc(fmtDate(S.settings['開催日']))+'</h3>');
@@ -1302,8 +1302,9 @@ function mk_boardOrder(group, teamNos, courts) {
         var A = m[0], F = m[1];
         if (!LIVE.on || gen !== LIVE.gen || LIVE.unsub) return;
         if (!LIVE.db) { var app = A.getApps().find(function (a) { return a.name === 'view'; }) || A.initializeApp({ apiKey: 'AIzaSyAL3fYkM2kFulsnPhNuuAlyeVpIZy2wdSA', projectId: 'tsukiichi-molkky' }, 'view'); LIVE.db = F.getFirestore(app); LIVE.F = F; }
-        LIVE.unsub = LIVE.F.onSnapshot(LIVE.F.doc(LIVE.db, PUB), function (snap) {
-          if (!snap.exists()) return;
+        LIVE.unsub = LIVE.F.onSnapshot(LIVE.F.doc(LIVE.db, PUB), { includeMetadataChanges: true }, function (snap) {
+          if (gen !== LIVE.gen || !LIVE.on || snap.metadata?.fromCache) return;
+          if (!snap.exists()) { forgetCached(); return; }
           var d = snap.data(); onLive({ body: d.body, updatedAt: d.updatedAt, seq: d.seq });
         }, function () { if (gen === LIVE.gen) { stopLive(); pollLive(); } });
       }).catch(function () { if (gen === LIVE.gen) { LIVE.on = false; pollLive(); } });
@@ -1317,7 +1318,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.09-2', verBusy = false;
+  var PAGE_VER = '2026.12.14-1', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {
