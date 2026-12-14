@@ -1938,7 +1938,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.14-2', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.14-3', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
   // 保存先：渦潮専用のプロジェクト uzushio-87384 の (default)（無料枠に入る）。2026-12-08 に移した
@@ -4011,19 +4011,19 @@ window.UZFB_OWN = true;
     h += '<div class="hero ' + (day ? 'ok' : 'off') + '"><div class="k">渦ノ極</div><div class="v">' + (day ? esc(fmtDT(day)) : '開催日は日程調整で決めます') + '</div>'
       + (st['会場'] ? '<p style="margin:4px 0 0">会場：<b>' + esc(st['会場']) + '</b></p>' : '')
       + (st['試合開始'] ? '<p style="margin:2px 0 0">試合開始：<b>' + esc(st['試合開始']) + '</b></p>' : '') + '</div>';
-    h += '<div class="card"><p style="margin:0">渦ノ極に申込はありません。出場者は、渦潮の成績と渦ノ道の通過者で決まります。</p><p class="small muted" style="margin:6px 0 0">決まっている出場者は「出場者」で見られます（いま ' + n + '人）。渦ノ道の通過者は、渦ノ道が終わってから加わります。</p></div>';
     if (!day) h += '<a class="btn ghost wide" href="' + nt + '">日程調整のページを開く</a>';
     // 出場の確認（出場者が名前を選んで「出場する／出られない」を送る。答えは運営だけが見る）
     var ph = entryPhase(), open = (ph.k === 'open' || ph.k === 'prio') && !S.drawn, es = S.entries.filter(function (e) { return !e.cancel; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
     var done = es.filter(function (e) { return e.cfmd; }).length;
     h += '<div class="card"><h3 style="margin-top:0">出場の確認 <span class="muted small">' + done + '/' + es.length + '人が回答</span></h3>';
     if (open && es.length) {
-      h += '<p class="small muted" style="margin:0 0 10px">渦ノ極に決まっている人は、出られるかどうかを送ってください。出られない人の分は、渦ノ道の補欠から繰り上げます。' + (ph.close ? '締切 ' + fmtDT(ph.close, 1) + '。' : '') + 'それまでは送り直せます。</p>'
+      h += '<p class="small muted" style="margin:0 0 10px">渦ノ極に決まっている人は、名前を選んで、出られるかどうかを送ってください（これが渦ノ極のエントリーです）。出られない人の分は、渦ノ道の補欠から繰り上げます。' + (ph.close ? '締切 ' + fmtDT(ph.close, 1) + '。' : '') + 'それまでは送り直せます。</p>'
         + '<div class="f" style="font-weight:700">名前<select id="cN" style="width:100%;margin-top:6px"><option value="">選んでください</option>' + es.map(function (e) { return '<option' + (e.name === xc.name ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>'
         + '<div class="seg" style="margin:12px 0"><button type="button" data-cv="出場" aria-pressed="' + (xc.v === '出場') + '">出場する</button><button type="button" data-cv="欠席" aria-pressed="' + (xc.v === '欠席') + '">出られない</button></div>'
         + '<input type="text" id="cH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><p class="errmsg" id="cE"></p><button class="btn wide" id="cS">' + ic('send') + '送る</button>';
-    } else h += '<p class="small muted" style="margin:0">' + (!es.length ? '出場者が決まったら、ここで出場の確認をします。' : ph.k === 'before' ? '受付 ' + fmtDT(ph.open, 1) + '〜' : '締め切りました。出られなくなったときは、運営に知らせてください。') + '</p>';
+    } else h += '<p class="small muted" style="margin:0">' + (!es.length ? '出場者の名簿の準備中です。名簿が入ると、ここで出場の確認ができます。' : ph.k === 'before' ? '受付 ' + fmtDT(ph.open, 1) + '〜' : '締め切りました。出られなくなったときは、運営に知らせてください。') + '</p>';
     h += '</div>';
+    h += '<p class="small muted">出場者は、渦潮の成績と渦ノ道の通過者で決まります（いま ' + n + '人。「出場者」で見られます）。渦ノ道の通過者は、渦ノ道が終わってから加わります。</p>';
     after(function () {
       var s = $('cS'); if (!s) return;
       $('cN').onchange = function () { xc.name = this.value; };
