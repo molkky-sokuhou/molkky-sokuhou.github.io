@@ -6,7 +6,10 @@ function cleanCourtMap(m, count) {
       new Set(m.slots).size !== count ||
       !m.slots.every(i => Number.isInteger(i) && i >= 0 && i < 6)) return null;
   const point = n => Number.isInteger(n) && n >= 0 && n < mapPositions.length ? n : 0;
-  return { slots:m.slots.slice(), hq:point(m.hq), wc:point(m.wc) };
+  const out = { slots:m.slots.slice(), hq:point(m.hq), wc:point(m.wc) };
+  /* 図の下の説明（会場名・広さ）。版2026.12.20より前に保存した図には説明がないので、当時の会場の文字を出す */
+  out.label = typeof m.label === 'string' ? m.label.slice(0, 40) : 'ゲートボール場 20 m × 15 m';
+  return out;
 }
 function courtDiagram(m, edit = false) {
   const marker = p => {
@@ -31,5 +34,5 @@ function courtDiagram(m, edit = false) {
   };
   return '<div class="cm-plan">'+[1,2,3,9,11,8,4,10,12,7,6,5].map(marker).join('')+
     '<div class="cm-fields">'+field()+'</div></div>'+
-    '<div class="cm-caption">ゲートボール場 20 m × 15 m　– 未使用</div>';
+    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+'– 未使用</div>';
 }

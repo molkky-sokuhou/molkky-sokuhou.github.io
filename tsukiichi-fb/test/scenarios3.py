@@ -14,6 +14,8 @@ async def mk(b,name,fake=True):
 async def st(pg):
     return await pg.evaluate("""()=>{const t=window.__tk;return {mode:t.S.mode,cur:t.S.cur,people:t.people().map(p=>p.name).sort(),ops:t.S.ops.length,rej:t.rejected().map(o=>o.items.map(i=>i.name).join('/')),
       box:(document.getElementById('statusBox').innerText||'').replace(/\\n/g,' | ')}}""")
+async def ackClose(pg):
+    if await pg.locator('#evAck').count() and await pg.is_visible('#evAck'): await pg.check('#evAck')
 async def main():
     get('/reset')
     async with async_playwright() as p:
@@ -27,13 +29,13 @@ async def main():
         oe=open_events(); sa,sb=await st(A),await st(B)
         ok(len(oe)==1 and sa['cur']==sb['cur']==oe[0].split('/')[-1],'③ 同時に始めても開いている回は1つ、2台とも同じ回を表示 '+str(oe))
         # ③ 確認画面を開いている間に他端末が回を変えた
-        await A.click('.nb[data-ph=set]'); await A.click('#evNew'); await A.wait_for_timeout(200)
-        await B.click('.nb[data-ph=set]'); await B.click('#evNew'); await B.click('#evYes'); await B.wait_for_timeout(2500); await A.wait_for_timeout(1000)
+        await A.click('.nb[data-ph=set]'); await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(200)
+        await B.click('.nb[data-ph=set]'); await B.evaluate('window.__tk.startNext()'); await ackClose(B); await B.click('#evYes'); await B.wait_for_timeout(2500); await A.wait_for_timeout(1000)
         sheet_closed=await A.is_hidden('#ov'); sa,sb=await st(A),await st(B)
         ok(sheet_closed and sa['cur']==sb['cur'] and len(open_events())==1,'③ 確認画面の間に他端末が回を変えたら、開始を止めて新しい回を表示')
         # 古い画面のまま押した場合（画面の更新が届く前）：サーバー側で断られる
         await ca.set_offline(True); await A.wait_for_timeout(1200)
-        await A.click('#evNew'); await A.wait_for_timeout(100)
+        await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(100)
         dis=await A.get_attribute('#evYes','disabled')
         ok(dis is not None,'③ サーバーで確認できていない間は「始める」を押せない')
         await A.click('#evNo'); await ca.set_offline(False); await A.wait_for_timeout(2000)
@@ -57,7 +59,7 @@ async def main():
         await ca.set_offline(True); await A.wait_for_timeout(1200)
         await A.click('.nb[data-ph=entry]')
         await A.fill('#eq','めい'); await A.locator('#rList .rc span',has_text='めい').first.click(); await A.fill('#eq',''); await A.click('#qAdd'); await A.wait_for_timeout(300)
-        await B.click('.nb[data-ph=set]'); await B.click('#evNew'); await B.click('#evYes'); await B.wait_for_timeout(2000)
+        await B.click('.nb[data-ph=set]'); await B.evaluate('window.__tk.startNext()'); await ackClose(B); await B.click('#evYes'); await B.wait_for_timeout(2000)
         await ca.set_offline(False); await A.wait_for_timeout(5000)
         sa=await st(A); ok(sa['rej']==['めい'],'① 本番側に拒否された受付（めい）が残る '+str(sa['rej']))
         await A.close()

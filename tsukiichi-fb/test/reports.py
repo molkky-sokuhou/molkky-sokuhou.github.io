@@ -30,6 +30,10 @@ with sync_playwright() as p:
     a.click('#reportToggle')
     a.wait_for_function("window.__tk.publicData().state.reportEvent==='e1'")
     a.wait_for_timeout(2200)
+    # この試験はPINなしの流れを見る（PINは test/pin.py）
+    a.click('#pinOff'); a.click('#askYes')
+    a.wait_for_function("!window.__tk.S.events.e1.pin && !window.__tk.unsent().length")
+    a.wait_for_timeout(2200)
     assert not attempt(ta=101) and not attempt(a=3) and not attempt(base='old')
     v=page('')
     v.click('#t-team')
@@ -53,6 +57,7 @@ with sync_playwright() as p:
                 assert box['x']>=info['x']+info['width'] and box['y']<info['y']+info['height']
     v.click('#fontSwitch')
     button.click()
+    assert '対戦相手と点数を確認し合って' in v.inner_text('#sheet .sendwarn')
     assert '2試合目' in v.inner_text('#sheetTitle') and '第3ラウンド' in v.inner_text('#sheet')
     assert v.locator('#sheet .memberline').all_text_contents()==['はる','ゆい・りく']
     v.fill('#reportA','101')
@@ -128,6 +133,7 @@ with sync_playwright() as p:
     assert a.locator('#rotateFrom option').nth(1).get_attribute('value')=='1-3'
     a.select_option('#rotateFrom','1-3')
     a.click('#rotateGo')
+    a.click('#askYes')
     a.wait_for_function("window.__tk.S.events.e1.rotation && !window.__tk.unsent().length")
     after=a.evaluate("window.__tk.publicData().state.matches")
     assert before[:12]==after[:12] and before!=after

@@ -34,7 +34,7 @@ async def cancel(pg,name):
     await pg.locator('#plist .prow',has_text=name).first.click(); await pg.click('#cxYes'); await pg.click('#cxYes'); await pg.wait_for_timeout(100)
 async def startEvent(pg):
     if await pg.is_visible('#evGate [data-newev]'): await pg.click('#evGate [data-newev]')
-    else: await pg.click('.nb[data-ph=set]'); await pg.click('#evNew')
+    else: await pg.click('.nb[data-ph=set]'); await pg.evaluate('window.__tk.startNext()')
     await pg.click('#evYes'); await pg.wait_for_timeout(1800)
 async def main():
     get('/reset')

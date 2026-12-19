@@ -106,7 +106,7 @@ async def main():
         for i,mid in enumerate(ids):
             await A.click('[data-m="%s"]'%mid); await A.fill('#sc_a',str(60+i)); await A.fill('#sc_b','40'); await A.click('#scSave'); await A.wait_for_timeout(1500)
         await A.wait_for_timeout(1500); n0=len(hist()); before=(await stats(A,'はると'))[0]
-        await A.click('.nb[data-ph=set]'); await A.click('#evNew'); await A.wait_for_timeout(300)
+        await A.click('.nb[data-ph=set]'); await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(300)
         sm=await A.inner_text('#sheet'); ok('12人の参加の記録を残します' in sm and '1位' in sm,'締める前に、残す記録の人数と1位が出る：'+[l for l in sm.split('\n') if '記録を残します' in l][0][:60])
         if await A.is_visible('#evAck'): await A.check('#evAck')
         await A.click('#evYes'); await A.wait_for_timeout(3000)
@@ -115,7 +115,7 @@ async def main():
         ok(e_old.get('final') and e_old['final']['standings'][0]['rank']==1,'締めた回に順位（final）が残る')
         ok((await stats(A,'はると'))[0]==before+1,'締めた回の参加が、はるとの参加回数に加わる（'+str(before)+'→'+str(before+1)+'回）')
         # 結果なしで締める
-        await A.click('#evNew'); await A.wait_for_timeout(300)
+        await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(300)
         ok('結果が1件もないので' in await A.inner_text('#sheet'),'結果がない回は「記録は作りません」と出る')
         n1=len(hist()); await A.click('#evYes'); await A.wait_for_timeout(3000)
         ok(len(hist())==n1,'結果がない回を締めても、記録は増えない')

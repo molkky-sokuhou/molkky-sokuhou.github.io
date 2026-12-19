@@ -13,6 +13,8 @@ async def mk(b,url,name='1台目',theme='light'):
     pg=await ctx.new_page(); pg.on('pageerror',lambda e:errs.append(str(e))); await pg.goto(url); await pg.wait_for_timeout(1500); return ctx,pg
 async def reload(V):
     await V.click('#headReload'); await V.wait_for_timeout(800)
+async def ackClose(pg):
+    if await pg.locator('#evAck').count() and await pg.is_visible('#evAck'): await pg.check('#evAck')
 async def main():
     get('/reset')
     async with async_playwright() as p:
@@ -55,7 +57,7 @@ async def main():
         mine=await V.inner_text('#p-team'); ok('変更' in mine and ('ラウンド' in mine),'自分のチームを選ぶと、自分の試合が出る')
         await V.screenshot(path='view_team.png',full_page=True)
         # 次の回を始める → 前回の結果が見える
-        await A.click('.nb[data-ph=set]'); await A.click('#evNew'); await A.wait_for_timeout(300); await A.click('#evYes'); await A.wait_for_timeout(3500)
+        await A.click('.nb[data-ph=set]'); await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(300); await ackClose(A); await A.click('#evYes'); await A.wait_for_timeout(3500)
         d=pub(); ok(d['state']['teams']==[] and d['state']['previousResult'] and any(s['total']==57 for s in d['state']['previousResult']['standings']),'次の回を始めると、さっき締めた回が「前回の結果」になる')
         await reload(V); await V.click('#t-rank'); await V.wait_for_timeout(300)
         ok('前回の大会結果' in await V.inner_text('#rankBody'),'参加者画面にも前回の結果が出続ける')

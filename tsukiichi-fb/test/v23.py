@@ -78,7 +78,7 @@ async def main():
         await A.click('#evGate [data-newev]'); await A.click('#evYes'); await A.wait_for_timeout(1500)
         await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details').open=true")
         await A.set_input_files('#bkFile', '/tmp/v23_bk.json'); await A.wait_for_timeout(1000)
-        await A.click('#bkRestoreGo'); await A.wait_for_timeout(4000)
+        await A.click('#bkRestoreGo'); await A.click('#askYes'); await A.wait_for_timeout(4000)
         d = docs(); ra, rb = d.get(R + '/roster/' + a_, {}), d.get(R + '/roster/' + b_, {})
         ok(ra.get('mergedInto') == b_ and rb.get('mergedInto') == c_ and ra.get('restoreOf'), '⑤ A→B と B→C のまとめが両方戻る（どのバックアップから戻したか restoreOf が付く）')
         get('/reset'); await ca.close(); ca, A = await mk(b, '3台目')
@@ -87,7 +87,7 @@ async def main():
         commit([{'op': 'set', 'path': R + '/roster/' + i, 'data': {**{k: v for k, v in bk['docs'][R + '/roster/' + i].items() if k != 'mergedInto'}, 'restoredAt': 1, 'restoreOf': bid, 'unmergedAt': 2}} for i in (a_, b_, c_)])  # 同じバックアップから戻したあと「元に戻す」をした人には unmergedAt がある
         await A.wait_for_timeout(1500); await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details').open=true")
         await A.set_input_files('#bkFile', '/tmp/v23_bk.json'); await A.wait_for_timeout(1000)
-        if await A.locator('#bkRestoreGo').is_visible(): await A.click('#bkRestoreGo'); await A.wait_for_timeout(3000)
+        if await A.locator('#bkRestoreGo').is_visible(): await A.click('#bkRestoreGo'); await A.click('#askYes'); await A.wait_for_timeout(3000)
         d = docs()
         ok(not d[R + '/roster/' + a_].get('mergedInto') and not d[R + '/roster/' + b_].get('mergedInto'), '⑤ まとめを元に戻した人は、古いバックアップを戻してもまとめ直さない')
 

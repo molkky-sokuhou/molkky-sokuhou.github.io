@@ -86,7 +86,7 @@ const chunks = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 /* ===== Firestore のルール（運営アカウントの番号＝UIDで判定）。設定タブでUID入りの全文をコピーできる ===== */
 /* ルールの版：ルールの中身を変えたときだけ上げる（アプリの版とは別）。
    本番のルールは rulesVer/N（N は自分の版以下）だけ読ませる。この画面の版 N が読めなければ本番が古い。N+1 が読めれば、この画面の方が古い */
-const RULES_NO = 30, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
+const RULES_NO = 31, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
 const RULES = `rules_version = '2';
 // 月いちモルック Firebase版のルール：ルールの版 ${RULES_VER}（システムタブで、本番のルールが最新か分かります）
 service cloud.firestore {
@@ -130,6 +130,10 @@ service cloud.firestore {
         && ((after.ta == null && after.tb == null)
           || (after.ta is int && after.tb is int && after.ta >= 0 && after.tb >= 0 && after.ta <= 100 && after.tb <= 100));
     }
+    // 当日PIN（版31）：回に pin があるときは、参加者の送信に同じ pin が要る。pin がない回は今までどおり
+    function pinOk(ev, d) {
+      return ev.get('pin', '') == '' || d.get('pin', '') == ev.get('pin', '');
+    }
     // 参加者は同じ試合の得点・速報の差分・履歴を必ず一括で保存する。
     function liveEvent(box,e) {
       let ev = resource.data;
@@ -140,7 +144,7 @@ service cloud.firestore {
       let log = /databases/$(database)/documents/staff/$(box)/events/$(e)/ops/$(c.op);
       return ev.status == 'open' && ev.shown == true && ev.reportOpen == true && ev.get('recovering',null) == null
         && get(/databases/$(database)/documents/staff/$(box)).data.currentEvent == e
-        && c.keys().hasOnly(['id','op','a','b','ta','tb','base'])
+        && c.keys().hasOnly(['id','op','a','b','ta','tb','base','pin']) && pinOk(ev, c)
         && c.id.matches('^m[a-zA-Z0-9_]+$') && c.op.matches('^p[0-9a-f]{32}$')
         && next.diff(ev).affectedKeys().hasOnly(['mt','scoreCheck','rev'])
         && next.rev == c.op && ev.get('rev','') != c.op && scoreUpdate()
@@ -277,6 +281,7 @@ service cloud.firestore {
             && (!changes('mt') || changes('chk') || (changes('scoreCheck') && scoreUpdate()))
             && (!changes('drawnAt') || (changes('drawId') && changes('chk')))
             && (!changes('chk') || request.resource.data.chk.base == resource.data.get('rev', ''))
+            && (!changes('pin') || request.resource.data.pin == '' || request.resource.data.pin.matches('^[0-9]{4}$'))
             && (!changes('shown') || request.resource.data.shown != true
               || request.resource.data.get('shownDraw', '') == resource.data.get('drawId', '')))
           || (request.resource.data.status == 'closed'
@@ -304,7 +309,7 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/staff/$(box)).data.currentEvent == e
           && m.a == d.a && m.b == d.b && (m.ta != d.ta || m.tb != d.tb)
           && d.base == m.get('version','')
-          && d.keys().hasOnly(['a','b','ta','tb','base'])
+          && d.keys().hasOnly(['a','b','ta','tb','base','pin']) && pinOk(ev, d)
           && d.ta is int && d.tb is int && d.ta >= 0 && d.tb >= 0 && d.ta <= 100 && d.tb <= 100;
       }
       // 運営が確認した後に届いた再送を、古い確認画面の確定で消さない。
@@ -315,6 +320,15 @@ service cloud.firestore {
       allow create, update: if validReport();
       allow read: if isStaff();
       allow delete: if isStaff() && (resource == null || reviewed());
+    }
+    // 当日PINの確かめ（版31）：参加者の端末が、PINが合っているかをここに書いて確かめる（書けたら正しい）。読めるのは運営だけ
+    match /staff/{box}/events/{e}/pinok/{d} {
+      allow read: if isStaff();
+      allow create, update: if request.auth == null && d.matches('^[a-z0-9]{8,40}$')
+        && request.resource.data.keys().hasOnly(['pin', 'at']) && request.resource.data.at == request.time
+        && get(pathOf(box, 'events', e)).data.status == 'open'
+        && get(pathOf(box, 'events', e)).data.get('pin', '') != ''
+        && request.resource.data.pin == get(pathOf(box, 'events', e)).data.pin;
     }
     match /staff/{box}/events/{e}/devices/{d} {
       allow read, create, update: if isStaff();
@@ -1250,7 +1264,22 @@ function openCheckin(id) {
     toast(c.name + ' さんの受付を取り消しました（送信待ち）');
   };
 }
-function closeSheet() { $('ov').hidden = true; clearInterval(revealTimer); }
+function closeSheet() { $('ov').hidden = true; clearInterval(revealTimer); const f = askCancel; askCancel = null; if (f) f(); }
+/* ページ内の確認（ブラウザの確認窓は使わない）。「はい」で true。ほかの画面で閉じられたら false */
+let askCancel = null;
+function askSheet(title, text, okLabel) {
+  closeSheet();
+  return new Promise((res) => {
+    let done = false;
+    const end = (v) => { if (done) return; done = true; askCancel = null; if (!$('ov').hidden) closeSheet(); res(v); };
+    $('sheet').innerHTML = '<h2 id="sheetTitle">' + esc(title) + '</h2><p style="white-space:pre-line">' + esc(text) + '</p>' +
+      '<div class="actions sheet-acts"><button class="btn primary" id="askYes" type="button">' + esc(okLabel || 'はい') + '</button><button class="btn ghost" id="askNo" type="button">やめる</button></div>';
+    $('ov').hidden = false;
+    $('askYes').onclick = () => end(true);
+    $('askNo').onclick = () => end(false);
+    askCancel = () => end(false);
+  });
+}
 $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeSheet(); });
 
 /* ===== 開催回 ===== */
@@ -1266,7 +1295,8 @@ for (const key of ['hq','wc']) {
 function resetMapEditor() {
   const ev = S.events[S.cur] || {}, n = courtsOf(ev);
   mapBase = mapSignature();
-  mapDraft = cleanCourtMap(ev.courtMap,n) || { slots:[], hq:0,wc:0 };
+  mapDraft = cleanCourtMap(ev.courtMap,n) || { slots:[], hq:0,wc:0, label:'' };
+  $('mapLabel').value = mapDraft.label || '';
   mapTool = 'hq';
   drawMapEditor();
 }
@@ -1299,22 +1329,30 @@ $('mapPreview').onclick = e => {
 $('mapClear').onclick = () => { mapDraft.slots = []; drawMapEditor(); };
 $('mapAll').onclick = () => { mapDraft.slots = Array.from({length:6},(_,i)=>i); drawMapEditor(); };
 $('mapReset').onclick = resetMapEditor;
-$('mapSave').onclick = () => {
+$('mapSave').onclick = async () => {
   if (mapSignature() !== mapBase) return toast('開催回か配置が変わりました。「読み直す」を押してください', true);
+  mapDraft.label = $('mapLabel').value.normalize('NFKC').trim().slice(0, 40);
   const courts = mapDraft.slots.length, courtMap = cleanCourtMap(mapDraft,courts);
   if (!courtMap || needEvent()) return;
-  if (courts !== courtsOf(S.events[S.cur]) && evMatches(S.events[S.cur]).length &&
-      !confirm('コート数を変えると対戦表のコート番号と組分けも変わります。保存しますか？')) return;
+  if (courts !== courtsOf(S.events[S.cur]) && evMatches(S.events[S.cur]).length) {
+    const base = mapSignature();
+    if (!(await askSheet('コート図を保存する', 'コート数を変えると、対戦表のコート番号と組分けも変わります。', '保存する'))) return;
+    if (mapSignature() !== base) return toast('その間にほかの端末でコートが変わりました。「読み直す」を押してください', true);
+  }
   const sent = teamOp('コート図 '+courts+'面', { courts, courtMap });
   if (!sent) return;
   $('mapEdit').open = false;
   sent.then(()=>toast('コート図を保存しました'),()=>toast('保存できませんでした。最新の配置を確認してください', true));
 };
-$('courtSave').onclick = () => {
+$('courtSave').onclick = async () => {
   const n = Math.floor(Number($('courtIn').value.normalize('NFKC')));
   if (!(n >= 1 && n <= 50)) { toast('コート数は1〜50の数字で入れてください', true); return; }
   const ev = S.events[S.cur];
-  if (n !== courtsOf(ev) && ev?.courtMap && !confirm('コート図を非表示にして数だけ変えますか？')) return;
+  if (n !== courtsOf(ev) && ev?.courtMap) {
+    const seen = S.cur, sig = mapSignature();
+    if (!(await askSheet('コート数だけ変える', 'コート図を非表示にして、コートの数だけ ' + n + '面に変えます。', '変える'))) return;
+    if (seen !== S.cur || mapSignature() !== sig) return toast('その間にほかの端末でコートが変わりました。もう一度押してください', true);
+  }
   const sent = teamOp('コート数 ' + n + '面', { courts: n, courtMap: n === courtsOf(ev) ? cleanCourtMap(ev?.courtMap,n) : null });
   if (sent) sent.then(()=>toast('コート数を' + n + '面にしました'),()=>toast('コート数を保存できませんでした', true));
 };
@@ -1602,7 +1640,7 @@ function renderPastCards() {
   const select=$('cardEvent'), before=select.value;
   const past=Object.entries(S.events).filter(([id,e])=>id!==S.cur && e.status==='closed' && e.final?.standings?.length)
     .sort(([,a],[,b])=>b.final.date.localeCompare(a.final.date) || num(b.closedAt)-num(a.closedAt));
-  $('pastCards').hidden=!past.length;
+  $('pastCards').hidden=!past.length; $('pastNone').hidden=!!past.length;
   const options=past.map(([id,e])=>[id,e.final.date.replace(/-/g,'/')+'　'+e.final.standings.length+'チーム　'+(e.name||'')]);
   if(options.length===select.length && options.every(([id,title],i)=>select.options[i].value===id && select.options[i].textContent===title)) return;
   select.replaceChildren(...options.map(([id,title])=>new Option(title,id)));
@@ -1626,15 +1664,67 @@ function renderEventBox() {
   if (document.activeElement !== $('courtIn')) $('courtIn').value = courtsOf(S.events[S.cur]);
   const ev = S.events[S.cur];
   const list = Object.keys(S.events).map((k) => ({ id: k, ...S.events[k] })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
-  const active=ev?.status==='open', finished=ev?.status==='closed';
+  const active=ev?.status==='open', finished=ev?.status==='closed', card=!!(finished && ev.final?.standings?.length);
   $('mapEdit').hidden=$('courtIn').closest('.field').hidden=finished;
-  document.querySelectorAll('.makeCard').forEach(b=>{ b.hidden=!(finished && ev.final?.standings.length); });
+  document.querySelectorAll('.makeCard').forEach(b=>{ b.hidden=!card; });
   $('finishEvent').hidden=$('finishGame').hidden=!active;
-  $('evNew').textContent=active?'終了してすぐ次の回を始める':'新しい回を始める';
-  $('finishInfo').textContent=active?'大会を終了すると、参加者の入力を停止し、順位と個人の記録を保存します。次回の受付は後から開始できます。':
-    finished?'大会は終了しました。次回の受付を始めるときに「新しい回を始める」を押してください。':'最初の回を始めてください。';
-  $('evNow').innerHTML = ev ? 'いまの回：<b>' + esc(ev.name) + '</b>（' + (ev.status === 'open' ? '受付中' : '締め済み') + '）' : 'いまの回：まだありません';
-  $('evList').innerHTML = list.map((e) => '<li>' + esc(e.name) + '・' + (e.status === 'open' ? '受付中' : '締め済み ' + hm(e.closedAt)) + '</li>').join('');
+  $('endGame').hidden=!(active || card);
+  $('endSet').hidden=!ev;
+  /* 終わらせる（大会を終える）と始める（次の大会）は別の枠。受付中の回があるあいだは「始める」を出さない */
+  $('evNewWrap').hidden=active;
+  $('evNew').textContent=ev?'次の回を始める':'最初の回を始める';
+  const info=active?'大会を終了すると、参加者の入力を止め、順位と個人の記録を保存します。次の回は「設定」の「次の大会」から始めます。':
+    finished?'大会は終了しました。次の大会の案内（開催日）を直してから、「次の回を始める」を押してください。':'最初の回を始めてください。';
+  document.querySelectorAll('.finishInfo').forEach(el=>{ el.textContent=info; });
+  $('evNow').innerHTML = ev ? 'いまの回：<b>' + esc(ev.name) + '</b>（' + (active ? '受付中' : '終了') + '）' : 'いまの回：まだありません';
+  renderEvName(ev, active);
+  $('evList').innerHTML = list.map((e) => '<li>' + esc(e.name) + '・' + (e.status === 'open' ? '受付中' : '終了 ' + hm(e.closedAt)) + '</li>').join('');
+}
+/* ===== 回の名前：「開催日 シーズン 第○回」。開催日は「次の大会」の案内の1か所だけ =====
+   シーズン2は 2025/11/22 から（シーズン第1回は記録がなくても数える）。回の数は、記録のある大会の日と、結果を確定した回の日を1日1回で数える */
+const SEASON_NO = 2;
+function nextDate() { const v = infoNow()['開催日'] || ''; return /^\d{4}-\d\d-\d\d$/.test(v) ? v : jstDate(Date.now()); }
+function seasonDates(skip) {
+  const d = new Set([SEASON_START]);
+  histRows().forEach((h) => { if ((h.date || '') >= SEASON_START) d.add(h.date); });
+  Object.keys(S.events).forEach((k) => { const e = S.events[k]; if (k !== skip && e.status === 'closed' && e.final && (e.final.date || '') >= SEASON_START) d.add(e.final.date); });
+  return d;
+}
+/* 開催日の番号：その日までに開いた日（その日を含む）の数。同じ日に2回開いても同じ番号（1日1回で数える） */
+function seasonNo(date, skip) { const d = seasonDates(skip); d.add(date); return [...d].filter((x) => x <= date).length; }
+function eventNameFor(date, n) { const [, m, d] = date.split('-').map(Number); return m + '/' + d + ' シーズン' + SEASON_NO + ' 第' + n + '回'; }
+function defaultEventName(skip) { const date = nextDate(); return eventNameFor(date, seasonNo(date, skip)) + (S.mode === 'demo' ? '（テスト）' : ''); }
+/* 開催日が、いちばん新しく開いた大会の日（記録・確定した回）より前か同じなら、案内がまだ次の大会になっていない */
+function dateStale() {
+  const last = [...seasonDates()].reduce((m, x) => (x > m ? x : m), '');
+  const d = infoNow()['開催日'] || '';
+  return !/^\d{4}-\d\d-\d\d$/.test(d) || (last && d <= last);
+}
+function renderEvName(ev, active) {
+  const el = $('evNameAct'); if (!el) return;
+  if (!active) { el.innerHTML = ''; return; }
+  const want = defaultEventName(S.cur), drawn = !!(ev.drawId || ev.shown);
+  el.innerHTML = (!drawn && ev.name !== want && !dateStale() ? '<p class="namehint">開催日から付けると「<b>' + esc(want) + '</b>」になります。</p>' : '') +
+    '<div class="actions"><button class="btn small" type="button" id="evRename">回の名前を直す</button></div>';
+  $('evRename').onclick = () => openRename();
+}
+function openRename() {
+  const ev = S.events[S.cur]; if (needEvent() || !ev || ev.status !== 'open') return;
+  const seen = S.cur, was = ev.name || '', want = defaultEventName(S.cur);
+  $('sheet').innerHTML = '<h2 id="sheetTitle">回の名前を直す</h2>' +
+    '<p>いまの名前：' + esc(ev.name || '') + '</p>' + (dateStale() ? '<p class="err">大会の案内の開催日が、終わった大会の日のままです。先に「次の大会」の開催日を直すと、名前もその日になります。</p>' : '') +
+    '<div class="field"><label for="rnIn">新しい名前</label><input class="input" id="rnIn" maxlength="30" value="' + esc(want) + '"></div>' +
+    '<div class="actions sheet-acts"><button class="btn primary" id="rnYes" type="button">この名前にする</button><button class="btn ghost" id="rnNo" type="button">やめる</button></div>';
+  $('ov').hidden = false;
+  $('rnNo').onclick = closeSheet;
+  $('rnYes').onclick = () => {
+    const name = $('rnIn').value.normalize('NFKC').trim().slice(0, 30);
+    if (!name) return;
+    const now2 = S.events[seen];
+    if (seen !== S.cur || !now2 || now2.status !== 'open' || (now2.name || '') !== was) { closeSheet(); return toast('ほかの端末で回か名前が変わりました。もう一度開いてください', true); }
+    closeSheet();
+    teamOp('回の名前を「' + name + '」に', { name })?.then(() => toast('名前を直しました'), () => toast('名前を直せませんでした', true));
+  };
 }
 let newEvSheet = null;
 function canStartEvent(allowClosed=false) {
@@ -1659,6 +1749,7 @@ function openNewEvent(finishOnly=false) {
     (!ok ? '<p class="err">' + (un ? 'この端末に送信待ちがあります。届いてから始めてください。' : 'サーバーで確認できていません。電波を確かめてください。') + '</p>' : '') +
     (cur ? '<p><b id="evSum" style="white-space:pre-line">' + esc(review.text) + '</b></p>' +
       '<label id="evWarning"' + (review.warning ? '' : ' hidden') + '><input type="checkbox" id="evAck">未入力・記録対象を確認し、この内容で締めます</label><p class="err" id="evErr" aria-live="polite"></p>' : '') +
+    (finishOnly || !dateStale() ? '' : '<p class="err">大会の案内の開催日（' + esc(infoNow()['開催日'] || 'なし') + '）が、終わった大会の日のままです。先に「次の大会」の開催日を直してください。名前はこの下で直すこともできます。</p>') +
     (finishOnly ? '' : '<div class="field"><label for="evNameIn">回の名前</label><input class="input" id="evNameIn" maxlength="30" value="' + esc(defaultEventName()) + '"></div>') +
     '<div class="actions"><button class="btn primary" id="evYes" type="button"' + (ok ? '' : ' disabled') +  '>' + (finishOnly?'大会を終了して確定する':'始める') + '</button><button class="btn ghost" id="evNo" type="button">やめる</button></div>';
   $('ov').hidden = false;
@@ -1723,7 +1814,6 @@ function openNewEvent(finishOnly=false) {
     });
   };
 }
-function defaultEventName() { const d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + ' 第' + (Object.keys(S.events).length + 1) + '回' + (S.mode==='demo'?'（テスト）':''); }
 $('evNew').onclick = () => openNewEvent();
 $('finishGame').onclick = $('finishEvent').onclick = () => openNewEvent(true);
 
@@ -2351,6 +2441,8 @@ function rotateCourts(ms,courts,from,out) {
     }
   }
 }
+/* コート交代の確認の前後で、組み合わせ（抽選・巡）とコートが同じか。得点は毎分のように入るので、得点だけの変化では止めない */
+function rotationSig(ev) { return JSON.stringify([ev?.drawId || '', courtsOf(ev), evMatches(ev || {}).map((m) => [m.id, m.a, m.b, m.c, m.r]).sort()]); }
 function rotationChoices(ms) {
   const keys=[...new Set(ms.map(m=>m.c+'-'+m.r))];
   let start=0;
@@ -2372,12 +2464,13 @@ function renderRotation(ev,ms,courts) {
     choices.map(key=>{const [c,r]=key.split('-');return '<option value="'+key+'">'+c+'巡目・第'+r+'ラウンドから</option>';}).join('');
   if(choices.includes(old)) el.value=old;
 }
-$('rotateGo').onclick=()=>{
-  const ev=S.events[S.cur],key=$('rotateFrom').value;
+$('rotateGo').onclick=async()=>{
+  const ev=S.events[S.cur],key=$('rotateFrom').value,seen=S.cur,sig=rotationSig(ev);
   if(needEvent() || ev.rotation) return;
   if(!rotationChoices(evMatches(ev)).includes(key)) return toast('未開始のラウンドを選んでください',true);
   const [c,r]=key.split('-').map(Number);
-  if(!confirm(c+'巡目・第'+r+'ラウンド以降のコートを変更します。まだ試合を始めていないことを確認してください。')) return;
+  if(!(await askSheet('残り試合のコート交代',c+'巡目・第'+r+'ラウンドから後のコートを入れ替えます。対戦相手と試合の順番は変わりません。\nそのラウンドの試合をまだ始めていないことを確かめてください。','コートを変更する'))) return;
+  if(seen!==S.cur || S.events[S.cur].rotation || rotationSig(S.events[S.cur])!==sig || !rotationChoices(evMatches(S.events[S.cur])).includes(key)) return toast('その間に試合が進んだか、ほかの端末で変更されました。もう一度選んでください',true);
   teamOp('残り試合のコート交代',{rotation:{c,r}})?.then(()=>toast('コートを変更しました'),()=>toast('得点などが更新されました。再確認してください',true));
 };
 function assignCourts(ms, courts, from) {
@@ -2419,7 +2512,7 @@ function autoWrites(eid,id,ev,d) {
 const processing=new Map();
 function processReports(ev,pending) {
   if (!ev.reportOpen || !ev.shown || ev.status!=='open' || ev.recovering || BK.restoring ||
-      !S.reportReady || (S.mode==='fire' && !RS.verified && !RS.compat29 && !RS.compat28)) return;
+      !S.reportReady || (S.mode==='fire' && !r30() && !RS.compat29 && !RS.compat28)) return;
   const eid=S.cur;
   for (const m of pending) {
     const key=eid+'/'+m.id;
@@ -2438,7 +2531,7 @@ function processReports(ev,pending) {
 }
 function watchScores() {
   const cur = S.cur;
-  if (!cur || S.watchingReports || (S.mode === 'fire' && !RS.verified && !RS.compat29 && !RS.compat28)) return;
+  if (!cur || S.watchingReports || (S.mode === 'fire' && !r30() && !RS.compat29 && !RS.compat28)) return;
   S.watchingReports = true;
   unsubCur.push(B.sub(ROOT+'/events/'+cur+'/reports', (list,cache) => {
     if (cur !== S.cur) return;
@@ -2458,17 +2551,56 @@ function hasReport(m) {
 function renderReportStatus(ev) {
   let status='停止中。開始すると参加者の得点入力・訂正が自動反映されます。';
   if (ev.reportOpen) {
-    const ready=S.mode==='fire' && RS.verified && S.pub?.event===S.cur &&
+    const ready=S.mode==='fire' && r30() && S.pub?.event===S.cur &&
       !S.sync.pub?.cache && !pubBusy && S.pub.body?.includes('"directScore":true');
     status=!ev.shown?'受付設定済み。チームを公開してください。':
       ready?'受付中。運営画面を閉じても参加者の得点・訂正が確定します。':
-      RS.verified?'速報に反映中です。運営画面を開いたままお待ちください。':
-      '受付中。運営画面を開いてください。端末なしで確定するにはシステムでルール R30 を公開してください。';
+      r30()?'速報に反映中です。運営画面を開いたままお待ちください。':
+      '受付中。運営画面を開いてください。端末なしで確定するにはシステムでルール '+RULES_VER+' を公開してください。';
   }
   $('reportStatus').textContent=status;
 }
+/* ===== 当日PIN（版31）。回ごとに4けた。参加者は「自分の試合」で1回入れる。ルールで照合するので、PINを知らない人は送れない ===== */
+function pinOn(ev) { return !!(ev && ev.pin && ev.pinId && pinReady()); }
+function newPin(prev) {
+  const bad = ['0000','1111','2222','3333','4444','5555','6666','7777','8888','9999','1234','4321','0123','9876'];
+  let p = '';
+  do { p = String(rint(10000)).padStart(4, '0'); } while (bad.includes(p) || p === prev);
+  return { pin: p, pinId: 'k' + Array.from({ length: 12 }, () => rint(36).toString(36)).join('') };
+}
+function renderPin(ev) {
+  const box = $('pinBox'); if (!box) return;
+  const open = ev.status === 'open';
+  box.hidden = !open;
+  if (!open) return;
+  const on = pinOn(ev);
+  $('pinShow').hidden = !on;
+  $('pinShow').innerHTML = on ? '<span class="pinlbl">今日のPIN</span><span class="pinnum">' + esc(ev.pin) + '</span>' : '';
+  $('pinNote').textContent = !pinReady() ? 'PINを使うには、システムタブでルール ' + RULES_VER + ' を公開してください。' :
+    on ? 'ホワイトボードに書いてください。参加者は「自分の試合」でこの4けたを1回入れると、その日は結果を入力できます。' :
+    ev.pin ? '' : 'PINなし：参加者の画面を開ける人なら、だれでも結果を入力できます。「参加者の入力を開始」を押すと、PINを自動で作ります。';
+  $('pinMake').textContent = ev.pin ? 'PINを作り直す' : 'PINを作る';
+  $('pinMake').disabled = !pinReady();
+  $('pinOff').hidden = !ev.pin;
+}
+$('pinMake').onclick = async () => {
+  if (needEvent()) return;
+  const ev = S.events[S.cur], seen = S.cur, was = ev.pinId || '';
+  if (!pinReady()) return toast('システムでルール ' + RULES_VER + ' を公開してください', true);
+  if (ev.pin && !(await askSheet('PINを作り直す', '今のPIN（' + ev.pin + '）を入れた参加者は、新しいPINを入れ直すまで結果を送れなくなります。ホワイトボードも書き直してください。', '作り直す'))) return;
+  if (seen !== S.cur || (S.events[S.cur].pinId || '') !== was) return toast('ほかの端末でPINが変わりました。表示を確かめてください', true);
+  teamOp(ev.pin ? 'PINを作り直す' : 'PINを作る', newPin(ev.pin))?.then(() => toast('PINを作りました'), () => toast('PINを保存できませんでした', true));
+};
+$('pinOff').onclick = async () => {
+  if (needEvent()) return;
+  const seen = S.cur, was = S.events[S.cur].pinId || '';
+  if (!(await askSheet('PINなしにする', 'PINなしにすると、参加者の画面を開ける人なら、だれでも結果を入力・訂正できます。', 'PINなしにする'))) return;
+  if (seen !== S.cur || (S.events[S.cur].pinId || '') !== was) return toast('ほかの端末でPINが変わりました。表示を確かめてください', true);
+  teamOp('PINなしにする', { pin: '', pinId: '' })?.then(() => toast('PINなしにしました'), () => toast('保存できませんでした', true));
+};
 function renderReports() {
   const ev = S.events[S.cur] || {};
+  renderPin(ev);
   const pending = ev.status==='closed'?[]:evMatches(ev).filter(hasReport);
   $('bd-game').hidden=!pending.length;
   $('bd-game').textContent=pending.length;
@@ -2485,10 +2617,11 @@ $('reportToggle').onclick=async()=>{
   if (needEvent()) return;
   const cur=S.cur, open=!S.events[cur].reportOpen;
   if (open && S.mode==='demo') return toast('参加者からの送信は本番で使えます',true);
-  if (open && S.mode==='fire' && !RS.verified && await checkRules()!=='ok' && !RS.compat29 && !RS.compat28)
-    return toast('システムでルール R30 を公開してください',true);
+  if (open && S.mode==='fire' && !r30() && await checkRules()!=='ok' && !RS.compat30 && !RS.compat29 && !RS.compat28)
+    return toast('システムでルール '+RULES_VER+' を公開してください',true);
   if (cur!==S.cur || needEvent()) return;
-  teamOp(open?'参加者の入力を開始':'参加者の入力を停止',{reportOpen:open});
+  const ev0=S.events[cur], auto=open && !ev0.pin && pinReady() ? newPin() : {};
+  teamOp(open?'参加者の入力を開始':'参加者の入力を停止',{reportOpen:open,...auto});
 };
 $('reportList').onclick=e=>{
   const btn=e.target.closest('[data-review]');
@@ -2581,7 +2714,7 @@ function submitScore(op, m, ta, tb) {
   if (S.mode === 'fire' && RS.compat26) data.chk = { base: S.events[op.eid].rev || '', op: op.id };
   const path = ROOT + '/events/' + op.eid;
   const writes = [{ op:'update', path, data }];
-  if (S.reports?.has(m.id) || S.events[op.eid].reportOpen && (S.mode!=='fire' || RS.verified || RS.compat29 || RS.compat28))
+  if (S.reports?.has(m.id) || S.events[op.eid].reportOpen && (S.mode!=='fire' || r30() || RS.compat29 || RS.compat28))
     writes.push({op:'delete',path:path+'/reports/'+m.id});
   const pending = runOp(op, writes);
   closeSheet();
@@ -3063,7 +3196,7 @@ function publicData() {
   const courtMap = cleanCourtMap(ev.courtMap, courtsOf(ev));
   const state = {
     ...(closed ? {finished:true,rotated:true} : ev.rotation ? {rotated:true} : {}),
-    ...(reportOpen ? { reportEvent:S.cur, autoScore:true, directScore:S.mode==='fire' && RS.verified, allowResend:S.mode!=='fire' || RS.verified || RS.compat29 } : {}),
+    ...(reportOpen ? { reportEvent:S.cur, autoScore:true, directScore:S.mode==='fire' && r30(), allowResend:S.mode!=='fire' || r30() || RS.compat29, ...(pinOn(ev) ? {pinOn:true,pinId:ev.pinId} : {}) } : {}),
     /* 開催日：チームを出している回（当日）はその回の日、それ以外は案内に書いた次回の開催日 */
     settings: { ...infoNow(), '開催日': final ? final.date : closed || shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev), ...(courtMap ? { courtMap } : {}),
     players: shown ? ps.filter((p) => p.team).map((p) => ({ name: p.name, team: p.team })) : [],
@@ -3473,7 +3606,9 @@ async function applyRestore() {
   if (issue) return renderBackup(issue);
   const data = BK.data, eid = BK.eid;
   if (eid !== S.cur || unsent().length) { clearRestore(); return renderBackup('回と送信状況を確認し、ファイルを選び直してください'); }
-  if (!window.confirm(BK.description + '\n' + $('bkRestoreGo').textContent + '。実行しますか？')) return;
+  const seenRev = S.events[eid]?.rev || '';
+  if (!(await askSheet('バックアップから戻す', BK.description + '\n' + $('bkRestoreGo').textContent + '。', '戻す'))) return;
+  if (BK.data !== data || eid !== S.cur || unsent().length || BK.restoring || (S.events[eid]?.rev || '') !== seenRev) { clearRestore(); return renderBackup('回と送信状況が変わりました。ファイルを選び直してください'); }
   BK.restoring = true;
   $('bkFile').disabled = $('bkRestoreGo').disabled = true;
   try {
@@ -3982,7 +4117,11 @@ function realUid() {
 }
 /* ===== ルールの公開（システムタブのボタン。Firebase の持ち主の Google アカウントでログインして、Firebase Rules API で公開する） =====
    OAuth のクライアントID は conf/deploy に置く（公開して困る値ではない）。ログインの許可（アクセストークン）はこの画面のメモリにだけ持つ */
-const RS = { compat29:false, compat28:false, compat27:false, compat26: false, verified: false, state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
+const RS = { compat30:false, compat29:false, compat28:false, compat27:false, compat26: false, verified: false, state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
+/* r30：参加者の得点の直接確定（R30）が使えるルールか。R31（当日PIN）は R30 の機能をすべて含む */
+function r30() { return RS.verified || RS.compat30; }
+/* 当日PINを使えるか（本番はルール R31 が公開されているときだけ。古いルールのまま PIN を付けると、参加者の送信が全部断られるため） */
+function pinReady() { return S.mode !== 'fire' || RS.verified; }
 /* Google の許可（アクセストークン）は、この閉じた変数にだけ置く（window.__tk からも見えない）。システムを閉じたら捨てる */
 let GT = { token: '', exp: 0, pick: false }, GTE = 0; // GTE：システムを閉じるたびに増える。閉じる前に頼んだログインの返事は捨てる
 function dropToken(pick) { GT = { token: '', exp: 0, pick: !!pick }; if (!pick) GTE++; }
@@ -3991,7 +4130,7 @@ function rulesUid() { return realUid() || (B && B.kind !== 'fire' && window.__RU
 const denied = (e) => (e && e.code) === 'permission-denied';
 // 起動ごとにサーバーで確認する。一度確認できた後の一時的な圏外では得点を送信待ちにできる。
 function ruleWarning(score = false) {
-  if (S.mode !== 'fire' || RS.verified || RS.compat29 || RS.compat28 || RS.compat27 || (score && RS.compat26)) return '';
+  if (S.mode !== 'fire' || r30() || RS.compat29 || RS.compat28 || RS.compat27 || (score && RS.compat26)) return '';
   if (RS.state === 'old') return '競合防止にはルール ' + RULES_VER + ' が必要です。システムタブで更新してください';
   if (RS.state === 'newer') return '運営画面を再読み込みして、最新版を開いてください';
   if (RS.state === 'err') checkRules();
@@ -4008,22 +4147,25 @@ async function checkRules() {
         RS.compat27 = false;
         RS.compat28 = false;
         RS.compat29 = false;
-        try { await RS.probe('rulesVer/29'); RS.compat29 = true; }
+        RS.compat30 = false;
+        try { await RS.probe('rulesVer/30'); RS.compat30 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
-        if (!RS.compat29) try { await RS.probe('rulesVer/28'); RS.compat28 = true; }
+        if (!RS.compat30) try { await RS.probe('rulesVer/29'); RS.compat29 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
-        if (!RS.compat29 && !RS.compat28) try { await RS.probe('rulesVer/27'); RS.compat27 = true; }
+        if (!RS.compat30 && !RS.compat29) try { await RS.probe('rulesVer/28'); RS.compat28 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
-        if (!RS.compat29 && !RS.compat28 && !RS.compat27) try { await RS.probe('rulesVer/26'); RS.compat26 = true; }
+        if (!RS.compat30 && !RS.compat29 && !RS.compat28) try { await RS.probe('rulesVer/27'); RS.compat27 = true; }
+        catch (older) { if (!denied(older)) RS.state = 'err'; }
+        if (!RS.compat30 && !RS.compat29 && !RS.compat28 && !RS.compat27) try { await RS.probe('rulesVer/26'); RS.compat26 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
       }
       throw 0;
     }
-    RS.compat29 = RS.compat28 = RS.compat27 = RS.compat26 = false;
+    RS.compat30 = RS.compat29 = RS.compat28 = RS.compat27 = RS.compat26 = false;
     try { await RS.probe('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = denied(e) ? 'ok' : 'err'; }
   } catch (e) {}
   if (RS.state !== 'err') RS.verified = RS.state === 'ok';
-  if (RS.verified || RS.compat29 || RS.compat28) { watchScores(); renderReports(); schedulePublish(); }
+  if (r30() || RS.compat29 || RS.compat28) { watchScores(); renderReports(); schedulePublish(); }
   RS.at = now(); renderRules(); return RS.state;
 }
 let gsiP = null;
@@ -4113,7 +4255,7 @@ $('rulesCopy').onclick = () => {
   const fb = () => { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} toast(ok ? 'ルールの全文をコピーしました' : '全文を選択しました。コピーしてください', !ok); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, fb); else fb();
 };
-window.__tk = { S, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople, teamOptions, drawTeams, checkTeams, pairGroups, rrList, buildMatches, rebuildMatches, inSync, assignCourts, standings, evMatches, evTeams, hasRes, personStats, histRows, closingData: (e) => closingData(e), closingSummary, serverClosing, publicData, PUBST, topPoints, balance, BK, saveBackup, haohEligible, importPlan, infoNow, openHaoh, openPerson, RS, checkRules, RULES_VER, RULES_NO };
+window.__tk = { S, startNext: () => openNewEvent(), seasonNo, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople, teamOptions, drawTeams, checkTeams, pairGroups, rrList, buildMatches, rebuildMatches, inSync, assignCourts, standings, evMatches, evTeams, hasRes, personStats, histRows, closingData: (e) => closingData(e), closingSummary, serverClosing, publicData, PUBST, topPoints, balance, BK, saveBackup, haohEligible, importPlan, infoNow, openHaoh, openPerson, RS, checkRules, RULES_VER, RULES_NO };
 
 /* ---------- 下のメニューを画面の下にとどめる（iPhone で文字を入れたあと・画面の帯が出入りしたあとに、メニューが浮いて見える件） ---------- */
 (function () {

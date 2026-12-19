@@ -31,6 +31,8 @@ async def draw_and_save(pg):
     if await pg.locator('#rdYes').count() and await pg.locator('#rdYes').is_visible(): await pg.click('#rdYes'); await pg.wait_for_timeout(200)
     await pg.click('#tmSave'); await pg.wait_for_timeout(300)
 
+async def ackClose(pg):
+    if await pg.locator('#evAck').count() and await pg.is_visible('#evAck'): await pg.check('#evAck')
 async def main():
     get('/reset')
     async with async_playwright() as p:
@@ -168,7 +170,7 @@ async def main():
         nos = sorted(int(k[1:]) for k, v in ev['tm'].items() if v and not v.get('gone'))
         commit([{'op': 'update', 'path': R + '/events/' + e, 'data': {'rev': 'n1', 'tm.t%d.name' % nos[0]: '同名', 'tm.t%d.name' % nos[1]: '同名'}}])
         await A.wait_for_timeout(2500)
-        await A.click('.nb[data-ph=set]'); await A.click('#evNew'); await A.wait_for_timeout(300); await A.click('#evYes'); await A.wait_for_timeout(2500)
+        await A.click('.nb[data-ph=set]'); await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(300); await ackClose(A); await A.click('#evYes'); await A.wait_for_timeout(2500)
         if await A.locator('#evYes').count() and await A.locator('#evYes').is_visible(): await A.click('#evYes'); await A.wait_for_timeout(2500)
         await A.wait_for_timeout(3000)
         pr = json.loads(await A.evaluate("JSON.stringify(window.__tk.publicData().state.previousResult)"))

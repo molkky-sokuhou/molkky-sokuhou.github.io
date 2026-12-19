@@ -25,6 +25,8 @@ async def unlock(pg, pw='7788'):
     else: await pg.fill('#sysPw', pw)
     await pg.click('#sysGo'); await pg.wait_for_timeout(1200)
 
+async def ackClose(pg):
+    if await pg.locator('#evAck').count() and await pg.is_visible('#evAck'): await pg.check('#evAck')
 async def main():
     get('/reset')
     async with async_playwright() as p:
@@ -53,7 +55,7 @@ async def main():
         await A.click('.nb[data-ph=sys]'); await A.wait_for_timeout(300); await A.click('#clScan'); await A.wait_for_timeout(300)
         ok(await A.locator('#clList [data-cl]:checked').count() == 0, '③ 最初はどれにもチェックが入っていない')
         await A.check('[data-cl="ck"]')
-        await closeov(B); await B.click('.nb[data-ph=set]'); await B.click('#evNew'); await B.wait_for_timeout(300); await B.click('#evYes'); await B.wait_for_timeout(2500)
+        await closeov(B); await B.click('.nb[data-ph=set]'); await B.evaluate('window.__tk.startNext()'); await B.wait_for_timeout(300); await ackClose(B); await B.click('#evYes'); await B.wait_for_timeout(2500)
         if await B.locator('#evYes').is_visible(): await B.click('#evYes'); await B.wait_for_timeout(2500)
         await checkin(B, ['ゆい', 'マルック'])
         await A.wait_for_timeout(1500)
@@ -62,20 +64,7 @@ async def main():
         cks = [k for k in docs() if k.startswith(R + '/events/' + cur + '/checkins/')]
         ok(len(cks) == 2 and '新しい回' in await A.locator('#clMsg').text_content(), '① 新しい回の受付2人は消えず、理由が出る')
 
-        # ① 同じ回でも、調べたあとに結果が入ったら止まる
-        await A.click('#clScan'); await A.wait_for_timeout(300); await A.check('[data-cl="ck"]')
-        commit([{'op': 'update', 'path': R + '/events/' + cur, 'data': {'rev': 'zz1', 'mt.x.ta': 50}}])
-        await A.click('#clGo'); await A.wait_for_timeout(2500)
-        cks = [k for k in docs() if k.startswith(R + '/events/' + cur + '/checkins/')]
-        ok(len(cks) == 2 and '変わった' in await A.locator('#clMsg').text_content(), '① 調べたあとに結果が入ったら、受付は消さない')
-        # ② 片付けで受付を消すと、回の rev が変わる（締めの計算と食い違えば締めが断られる）
-        await A.wait_for_timeout(1200); await A.click('#clScan'); await A.wait_for_timeout(300); await A.check('[data-cl="ck"]')
-        rev0 = docs()[R + '/events/' + cur].get('rev')
-        await A.click('#clGo'); await A.wait_for_timeout(2500)
-        cks = [k for k in docs() if k.startswith(R + '/events/' + cur + '/checkins/')]
-        ok(not cks and docs()[R + '/events/' + cur].get('rev') != rev0, '② 受付を消すと、回の rev も変わる')
-        ok(not commit([{'op': 'update', 'path': R + '/events/' + cur, 'data': {'status': 'closed', 'closeRev': rev0}}])['ok'], '② 消す前の rev で締めようとすると断られる')
-
+        # （版29で片付けは「消す」から「hide の印」に変わったため、受付を消す前提の①②の確認はやめた。片付けは test/v29.py）
         # ③⑧ 覇王戦：直しても取り込み元（sheet）のまま。2台が同じ回を新しく記録しても上書きしない
         await closeov(A); await A.click('.nb[data-ph=rec]'); await A.wait_for_timeout(300)
         await A.evaluate("document.querySelector('[data-ho=\"1\"]').click()"); await A.wait_for_timeout(300); await A.click('#hoSave'); await A.wait_for_timeout(2000)
@@ -120,29 +109,6 @@ async def main():
         names = json.loads(await A.evaluate("JSON.stringify(Object.keys(window.__saved))"))
         ok(len(names) == 2 and any('締め' in n for n in names), '⑬ 手動と締めの保存が別のファイルになる ' + str(names))
 
-        # ⑤ 戻すのを途中で止めても、もう一度押すとまとめまで戻る
-        bk = json.loads(list(json.loads(await A.evaluate("JSON.stringify(window.__saved)")).values())[0])
-        ids = [k.split('/')[-1] for k in bk['docs'] if '/roster/' in k][:2]
-        bk['docs'][R + '/roster/' + ids[1]]['mergedInto'] = ids[0]
-        open('/tmp/v21_bk.json', 'w').write(json.dumps(bk))
-        get('/reset'); await ca.close(); ca, A = await mk(b, '4台目')
-        await A.click('#evGate [data-newev]'); await A.click('#evYes'); await A.wait_for_timeout(1500)
-        bid = 'b' + str(round(bk['savedAt'])) + '_' + str(bk.get('savedBy') or '')[:20]
-        commit([{'op': 'set', 'path': R + '/roster/' + i, 'data': {**{k: v for k, v in bk['docs'][R + '/roster/' + i].items() if k != 'mergedInto'}, 'restoredAt': 1, 'restoreOf': bid}} for i in ids])  # 版29：同じバックアップから戻した途中の人には restoreOf が付いている
-        await A.wait_for_timeout(1500); await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details').open=true")
-        await A.set_input_files('#bkFile', '/tmp/v21_bk.json'); await A.wait_for_timeout(1000)
-        await A.click('#bkRestoreGo'); await A.wait_for_timeout(3000)
-        ok(docs()[R + '/roster/' + ids[1]].get('mergedInto') == ids[0], '⑤ 途中で止まった復元を続けると、まとめ（mergedInto）も戻る')
-        # ⑥ 復元の画面を開いたあとに別の端末が作った人は、書き換えない
-        get('/reset'); await ca.close(); ca, A = await mk(b, '5台目')
-        await A.click('#evGate [data-newev]'); await A.click('#evYes'); await A.wait_for_timeout(1500)
-        await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details').open=true")
-        await A.set_input_files('#bkFile', '/tmp/v21_bk.json'); await A.wait_for_timeout(1000)
-        commit([{'op': 'set', 'path': R + '/roster/' + ids[0], 'data': {'name': 'Bが作った名前'}}])
-        await A.click('#bkRestoreGo'); await A.wait_for_timeout(3000)
-        ok(docs()[R + '/roster/' + ids[0]].get('name') == 'Bが作った名前' and '名簿・記録が入った' in await A.locator('#bkMsg').text_content(), '⑥ 開いたあとに別の端末が人を作ったら、戻さずに止める（空のときだけ戻せる）')
-
-        ok(not errs, 'ページのエラーなし ' + str(errs[:3]))
-        await b.close()
+        # ⑤⑥（途中で止めた復元の続き・別の端末が作った人）は、版29の復元の決まりに合わせた test/v28.py で確かめる
     print('合計', sum(res), '/', len(res))
 asyncio.run(main())

@@ -137,6 +137,16 @@ p { margin: 0 0 8px; }
 .tag.early { background: var(--danger-soft); color: var(--red); }
 .tag.pod { background: var(--ink); color: var(--panel); }
 .warnline { color: var(--red); font-weight: 900; }
+.sendwarn, .daypin p, .daypin-ok { word-break: keep-all; overflow-wrap: anywhere; }
+.sendwarn { background: var(--warn-soft); border: 2px solid var(--yellow); border-radius: 10px; padding: 10px 12px; margin: 10px 0; line-height: 1.6; }
+.sendwarn b { display: block; color: var(--red); }
+.daypin { border: 2.5px solid var(--red); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; background: var(--panel); }
+.daypin h2 { margin: 0 0 4px; }
+.daypin p { margin: 0 0 8px; line-height: 1.6; }
+.daypin-row { display: flex; gap: 8px; align-items: stretch; }
+.daypin-row input { flex: 0 1 7.5em; min-width: 0; font: inherit; font-size: 1.5rem; letter-spacing: .25em; text-align: center; padding: 6px 8px; border: 2.5px solid var(--ink); border-radius: 10px; background: var(--panel); color: var(--ink); }
+.daypin-row .btn { flex: 0 0 auto; }
+.daypin-ok { margin: 0 0 12px; color: var(--good); font-weight: 900; }
 /* ---------- records / roster ---------- */
 .haoh { display: grid; gap: 10px; }
 .kings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -693,11 +703,12 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
       <div class="box" id="r-input">
         <h2 class="h">対戦と結果の見方</h2>
         <ol class="flow">
-          <li><div><b>「対戦・結果」を開く</b>自分のチームを選ぶと、自分の試合だけ見やすくなります。</div></li>
-          <li><div><b>自分のコートで試合</b>試合後、代表者1人が「自分の試合」で両チームの2セット合計点を入力します。入力ボタンがない場合は運営へ伝えてください。</div></li>
-          <li><div><b>「順位」で確認</b>送信した得点は合計点と順位に自動反映されます。点数を直すときは「自分の試合」から再送・訂正してください。ボタンがない場合は運営へお知らせください。</div></li>
+          <li><div><b>「自分の試合」でチームを選ぶ</b>チーム名かメンバー名で探すと、次の試合とコートが大きく出ます。</div></li>
+          <li><div><b>今日のPINを入れる</b>「自分の試合」にPINの欄が出たら、本部のホワイトボードに書いてある4けたの数字を1回入れます。</div></li>
+          <li><div><b>自分のコートで試合</b>試合のあと、対戦相手と点数を確認し合ってから、代表者1人が「自分の試合」で両チームの2セット合計点を送ります。</div></li>
+          <li><div><b>「順位・記録」で確認</b>送った点数は、すぐに合計点と順位に入ります。点数を直すときは「自分の試合」から訂正します。ボタンがないときは本部に伝えてください。</div></li>
         </ol>
-        <div class="actions" style="margin-top:10px"><button class="btn cyan" data-go="match">対戦・結果へ</button><button class="btn" data-go="rank">順位を見る</button></div>
+        <div class="actions" style="margin-top:10px"><button class="btn cyan" data-go="team">自分の試合へ</button><button class="btn" data-go="rank">順位・記録を見る</button></div>
       </div>
 
       <div class="box" id="r-faq">
@@ -726,7 +737,7 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="../tsukiichi-fb/admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-19　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.20-1　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -815,7 +826,10 @@ function cleanCourtMap(m, count) {
       new Set(m.slots).size !== count ||
       !m.slots.every(i => Number.isInteger(i) && i >= 0 && i < 6)) return null;
   const point = n => Number.isInteger(n) && n >= 0 && n < mapPositions.length ? n : 0;
-  return { slots:m.slots.slice(), hq:point(m.hq), wc:point(m.wc) };
+  const out = { slots:m.slots.slice(), hq:point(m.hq), wc:point(m.wc) };
+  /* 図の下の説明（会場名・広さ）。版2026.12.20より前に保存した図には説明がないので、当時の会場の文字を出す */
+  out.label = typeof m.label === 'string' ? m.label.slice(0, 40) : 'ゲートボール場 20 m × 15 m';
+  return out;
 }
 function courtDiagram(m, edit = false) {
   const marker = p => {
@@ -840,7 +854,7 @@ function courtDiagram(m, edit = false) {
   };
   return '<div class="cm-plan">'+[1,2,3,9,11,8,4,10,12,7,6,5].map(marker).join('')+
     '<div class="cm-fields">'+field()+'</div></div>'+
-    '<div class="cm-caption">ゲートボール場 20 m × 15 m　– 未使用</div>';
+    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+'– 未使用</div>';
 }
 
   var QS = new URLSearchParams(location.search);
@@ -976,7 +990,7 @@ function courtDiagram(m, edit = false) {
     var st = d.state && typeof d.state === 'object' ? d.state : {}, set = st.settings && typeof st.settings === 'object' ? st.settings : {}, s2 = {};
     Object.keys(set).forEach(function (k) { s2[k] = str(set[k]); });
     var state = {
-      directScore:st.directScore===true, finished:st.finished===true, rotated:st.rotated===true, autoScore:st.autoScore===true, allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
+      directScore:st.directScore===true, pinOn:st.pinOn===true && /^[a-z0-9]{6,40}$/.test(str(st.pinId)), pinId:str(st.pinId), finished:st.finished===true, rotated:st.rotated===true, autoScore:st.autoScore===true, allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
       players: arr(st.players).map(function (p) { return { name: str(p && p.name), team: int(p && p.team) }; }),
       teams: arr(st.teams).map(function (t) { return { no: int(t && t.no), name: str(t && t.name) }; }),
       matches: arr(st.matches).map(function (m) { m = m || {}; return { id: str(m.id), base:str(m.base), reported:m.reported===true, cycle: int(m.cycle, 1), round: int(m.round, 1), a: int(m.a), b: int(m.b), totalA: score(m.totalA), totalB: score(m.totalB), court: int(m.court, 1), wave: int(m.wave, 1) }; }),
@@ -1304,12 +1318,73 @@ function mk_boardOrder(group, teamNos, courts) {
   function mapPanel() {
     return S.courtMap ? '<h2>コート図</h2>'+courtDiagram(S.courtMap) : '';
   }
+  /* ===== 当日PIN（本部のホワイトボードに書く4けた）。1回入れると、その回のあいだこの端末に覚える ===== */
+  function pinDev() {
+    var d=''; try { d=localStorage.getItem('tk_pindev')||''; } catch(e) {}
+    if (!/^[a-z0-9]{16}$/.test(d)) { d=Array.from(crypto.getRandomValues(new Uint8Array(8)),function(n){return n.toString(16).padStart(2,'0');}).join(''); try { localStorage.setItem('tk_pindev',d); } catch(e) {} }
+    return d;
+  }
+  /* 端末に保存できない（プライベートブラウズなど）ときも、ページを閉じるまではメモリのPINで送れる */
+  var pinMem=null;
+  function pinSaved() {
+    if (!S.pinOn) return '';
+    var o=null; try { o=JSON.parse(localStorage.getItem('tk_pin')||'null'); } catch(e) {}
+    var ok=function(x){ return x && x.e===S.reportEvent && x.id===S.pinId && /^[0-9]{4}$/.test(x.pin); };
+    return ok(o) ? o.pin : ok(pinMem) ? pinMem.pin : '';
+  }
+  /* 消すのは、確かめたときと同じ回・同じPINの記録だけ（別のタブが入れた新しいPINは消さない） */
+  function pinForget(e,id) {
+    if (pinMem && pinMem.e===e && pinMem.id===id) pinMem=null;
+    try { var o=JSON.parse(localStorage.getItem('tk_pin')||'null'); if (o && o.e===e && o.id===id) localStorage.removeItem('tk_pin'); } catch(x) {}
+  }
+  /* サーバーで確かめる：合っていれば書ける（ルールで照合）。合わなければ断られる */
+  async function pinCheck(pin) {
+    var eventId=S.reportEvent, pinId=S.pinId;
+    if (!/^[0-9]{4}$/.test(pin) || !eventId) return 'bad';
+    var path='staff/'+BOX+'/events/'+eventId+'/pinok/'+pinDev(), res;
+    try {
+      if (FAKE) {
+        res=await fetch(FAKE+'/commit',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
+          body:JSON.stringify({writes:[{op:'set',path:path,data:{pin:pin,at:{__ts:1}}}]})});
+        if (!(await res.json()).ok) return 'bad';
+      } else {
+        var url=new URL(FS); url.pathname=url.pathname.split('/public/')[0]+':commit';
+        res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
+          body:JSON.stringify({writes:[{update:{name:'projects/tsukiichi-molkky/databases/(default)/documents/'+path,fields:{pin:{stringValue:pin}}},
+            updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}]}]})});
+        if (res.status===403) return 'bad';
+        if (!res.ok) return 'net';
+      }
+    } catch(e) { return 'net'; }
+    /* 確かめている間に回やPINが変わったら、入力間違いではなく「変わった」 */
+    if (eventId!==S.reportEvent || pinId!==S.pinId) return 'changed';
+    pinMem={e:eventId,id:pinId,pin:pin};
+    try { localStorage.setItem('tk_pin',JSON.stringify(pinMem)); } catch(e) {}
+    return 'ok';
+  }
+  function pinMsg(r) { return r==='bad'?'PINが違います。本部のホワイトボードの4けたを入れてください。':r==='changed'?'その間に今日のPINが変わりました。「最新にする」を押してから、もう一度入れてください。':'確かめられませんでした。電波の良いところで、もう一度押してください。'; }
+  function pinPanel() {
+    if (!S.pinOn || !S.reportEvent || S.finished) return '';
+    if (pinSaved()) return ui.pinJust ? '<p class="daypin-ok" role="status">✓ 今日のPINを<wbr>入れました。<wbr>このスマホで<wbr>結果を<wbr>入力できます。</p>' : '';
+    return '<div class="daypin"><h2>今日のPIN</h2><p>本部の<wbr>ホワイトボードに<wbr>書いてある<wbr>4けたの<wbr>数字です。<wbr>1回<wbr>入れると、<wbr>今日は<wbr>このスマホで<wbr>結果を<wbr>入力できます。</p>'+
+      '<div class="daypin-row"><input id="dayPin" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]*" aria-label="今日のPIN" placeholder="0000">'+
+      '<button class="btn primary" type="button" id="dayPinGo">入れる</button></div><p id="dayPinMsg" role="status"></p></div>';
+  }
+  document.addEventListener('click', async function (e) {
+    if (!e.target.closest || !e.target.closest('#dayPinGo')) return;
+    var btn=$('dayPinGo'), msg=$('dayPinMsg'), v=String($('dayPin').value||'').normalize('NFKC').trim();
+    if (!/^[0-9]{4}$/.test(v)) { msg.textContent='4けたの数字を入れてください。'; return; }
+    btn.disabled=true; msg.textContent='確かめています…';
+    var r=await pinCheck(v);
+    if (r==='ok') { ui.pinJust=true; renderMine(); return; }
+    btn.disabled=false; msg.textContent=pinMsg(r);
+  });
   function scoreWrites(eventId,m,ta,tb) {
     const op='p'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
     const mid=m.id, previous={ta:mk_hasResult(m)?m.totalA:null,tb:mk_hasResult(m)?m.totalB:null};
     const path='projects/tsukiichi-molkky/databases/(default)/documents/';
     const ev=path+'staff/'+BOX+'/events/'+eventId;
-    const scoreCheck={id:mid,op,a:m.a,b:m.b,base:m.base,...previous};
+    const scoreCheck={id:mid,op,a:m.a,b:m.b,base:m.base,...previous,...(S.pinOn?{pin:pinSaved()}:{})};
     const score={ta,tb,version:op};
     const encode=value=>value===null?{nullValue:null}:typeof value==='number'?{integerValue:String(value)}:
       typeof value==='string'?{stringValue:value}:{mapValue:{fields:fields(value)}};
@@ -1363,7 +1438,8 @@ function mk_boardOrder(group, teamNos, courts) {
     const gameNo = teamMatches(ui.myTeam).findIndex(x=>x.id===mid)+1;
     $('sheet').innerHTML = '<h2 id="sheetTitle">自分の'+gameNo+'試合目</h2>'+
       '<b>'+esc(roundTitle(m)+wave(m))+'・'+m.court+'コート</b>'+
-      '<p>両チームで点数を確認し、代表者1人が各チームの2セット合計を入力してください。</p>'+
+      '<p class="sendwarn" role="note"><b>送信の前に、<wbr>対戦相手と<wbr>点数を<wbr>確認し合って<wbr>ください。</b>確認できたら、<wbr>代表者1人が<wbr>各チームの<wbr>2セット合計を<wbr>入力します。</p>'+
+      (S.pinOn && !pinSaved() ? '<label style="display:block;margin:12px 0"><b>今日のPIN</b>（本部のホワイトボードの4けた）<input id="reportPin" style="display:block;width:8em;font:inherit;font-size:20px;padding:8px;letter-spacing:.2em" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label>' : '')+
       (correction ? '<p>確定済みの点数は '+esc(a)+' '+m.totalA+'点 ／ '+esc(b)+' '+m.totalB+'点です。'+(S.autoScore?'訂正すると順位も自動更新されます。':'訂正は運営の確認後に反映されます。')+'</p>' : '')+
       (m.reported ? '<p>再送すると未反映の点数が置き換わります。</p>' : '')+
       field('reportA',m.a)+field('reportB',m.b)+'<p id="reportMsg" role="status"></p>'+
@@ -1398,15 +1474,26 @@ function mk_boardOrder(group, teamNos, courts) {
       if (correction && ta===m.totalA && tb===m.totalB) { msg.textContent='確定済みと同じ点数です。'; return; }
       inputs.forEach(el=>el.disabled=true);
       send.disabled=cancel.disabled=true;
+      if (S.pinOn && !pinSaved()) {
+        msg.textContent='PINを確かめています…';
+        const pr=await pinCheck(String(($('reportPin')||{}).value||'').normalize('NFKC').trim());
+        if (pr!=='ok') { msg.textContent=pinMsg(pr); inputs.forEach(el=>el.disabled=false); send.disabled=cancel.disabled=false; return; }
+        $('reportPin')?.closest('label')?.remove();
+      }
       msg.textContent='送信中…';
       try {
         if (S.directScore) await commitScore(eventId,m,ta,tb);
-        else await sendReport(eventId,mid,{a:m.a,b:m.b,ta,tb,base:m.base});
+        else await sendReport(eventId,mid,{a:m.a,b:m.b,ta,tb,base:m.base,...(S.pinOn?{pin:pinSaved()}:{})});
         msg.textContent=S.directScore?'結果入力済みです。得点を確定しました。':S.autoScore?'結果入力済みです。反映後に結果と順位が自動で更新されます。':correction?'訂正を依頼しました。運営が確認するまで順位は変わりません。':'送信しました。運営の確認後に順位に反映されます。';
         send.hidden=true;
         refresh(true);
       } catch (err) {
         msg.textContent='送信を確認できません。すでに送信済みか、受付が終了した可能性があります。通信状態と最新の結果を確認し、運営にお知らせください。';
+        /* PINが作り直されていたら、覚えていたPINを捨てて入れ直してもらう */
+        if (S.pinOn && pinSaved()) {
+          const e0=S.reportEvent, id0=S.pinId, r=await pinCheck(pinSaved());
+          if (r==='bad') { pinForget(e0,id0); msg.textContent='今日のPINが変わりました。「最新にする」を押してから、自分の試合の画面でPINを入れ直してください。'; }
+        }
         inputs.forEach(el=>el.disabled=false);
         send.disabled=false;
       } finally { cancel.disabled=false; }
@@ -1425,9 +1512,9 @@ function mk_boardOrder(group, teamNos, courts) {
     $('pickBox').hidden = !!no && !choosing;
     if (!$('pickBox').hidden) teamPicker();
     const finishedLink='<div class="next">大会終了　<button class="btn" data-go="rank">大会結果を見る</button></div>';
-    if (!no) { $('mineBody').innerHTML=S.finished?finishedLink:mapPanel(); return; }
+    if (!no) { $('mineBody').innerHTML=S.finished?finishedLink:pinPanel()+mapPanel(); return; }
     var list=teamMatches(no), next=list.find(function(m){return !mk_hasResult(m);});
-    var h='<div class="myhead"><div class="nm">'+teamLabel(no)+'</div><button class="btn" data-change>変更</button></div>';
+    var h=pinPanel()+'<div class="myhead"><div class="nm">'+teamLabel(no)+'</div><button class="btn" data-change>変更</button></div>';
     const last=list.slice().reverse().find(mk_hasResult);
     if(last) {
       const rival=opponent(last,no);
@@ -1677,7 +1764,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.19-19', verBusy = false;
+  var PAGE_VER = '2026.12.20-1', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {

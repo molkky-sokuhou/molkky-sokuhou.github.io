@@ -100,7 +100,8 @@ function fakeServerCommit(db, writes, now) {
         && (same(before.mt, next.mt) || !same(before.chk, next.chk) || scoreUpdate(before, next))
         && (same(before.drawnAt, next.drawnAt) || (!same(before.drawId, next.drawId) && !same(before.chk, next.chk)))
         && (same(before.chk, next.chk) || (next.chk && next.chk.base === (before.rev || '')))
-        && (same(before.shown, next.shown) || next.shown !== true || (next.shownDraw || '') === (before.drawId || '')))
+        && (same(before.shown, next.shown) || next.shown !== true || (next.shownDraw || '') === (before.drawId || ''))
+        && (same(before.pin, next.pin) || !next.pin || /^[0-9]{4}$/.test(next.pin)))
         || (next.status === 'closed' && (next.closeRev || '') === (before.rev || '')));
     }
     else if (p[0] === 'staff' && p.length === 6 && p[2] === 'events') {
@@ -114,7 +115,14 @@ function fakeServerCommit(db, writes, now) {
         ok = del ? (!before || (check?.id===id && same(check.report,before))) : (ev?.status === 'open' && ev.shown === true && ev.reportOpen === true &&
           docs['staff/'+box]?.currentEvent === e && m && (m.ta !== next.ta || m.tb !== next.tb) &&
           next.a === m.a && next.b === m.b && next.base === (m.version || '') &&
-          Object.keys(next).every(k => ['a','b','ta','tb','base'].includes(k)) && total(next.ta) && total(next.tb));
+          Object.keys(next).every(k => ['a','b','ta','tb','base','pin'].includes(k)) && total(next.ta) && total(next.tb) &&
+          (!ev.pin || next.pin === ev.pin));
+      }
+      /* 当日PINの確かめ（版31）：合っていれば書ける */
+      else if (kind === 'pinok') {
+        const ev = docs['staff/'+box+'/events/'+e];
+        ok = !del && /^[a-z0-9]{8,40}$/.test(id) && !!ev && ev.status === 'open' && !!ev.pin && next.pin === ev.pin && next.at === now &&
+          Object.keys(next).every(k => ['pin','at'].includes(k));
       }
       else if (kind === 'devices') ok = !del;
     }

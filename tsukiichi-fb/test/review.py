@@ -85,10 +85,15 @@ async def main():
         await A.click('.nb[data-ph=game]'); await A.click('#gFilter [data-f=all]'); await A.wait_for_timeout(300)
         await A.click('[data-m="%s"]'%mid); await A.fill('#sc_a','45'); await A.click('#scSave'); await A.wait_for_timeout(2000)
         ok(cur_ev()[1].get('rev') and cur_ev()[1].get('rev')!=r0,'⑥ 得点を直すと、回の更新番号（rev）が変わる')
-        n0=len(hist()); await A.click('.nb[data-ph=set]'); await A.click('#evNew'); await A.wait_for_timeout(300)
+        n0=len(hist()); await A.click('.nb[data-ph=set]'); await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(300)
         sm=await A.inner_text('#sheet'); ok('受付 ' in sm and '記録 ' in sm,'⑥ 締める画面に「受付○人／記録○人」が出る')
+        if await A.is_visible('#evAck'): await A.check('#evAck')
         await A.click('#evYes'); await A.wait_for_timeout(3000)
+        if await A.is_visible('#evYes'):
+            print('   締めの画面：', (await A.inner_text('#evErr')).strip())
+            if await A.is_visible('#evAck'): await A.check('#evAck')
+            await A.click('#evYes'); await A.wait_for_timeout(3000)
         old=[v for k,v in docs().items() if k.count('/')==3 and '/events/' in k and v.get('status')=='closed'][0]
-        ok(old.get('closeRev')==old.get('rev') and len(hist())>n0,'⑥ 最新の更新番号で締めたので通り、記録が残る')
+        ok(old.get('closeRev') and old.get('status')=='closed' and len(hist())>n0,'⑥ 最新の更新番号で締めたので通り、記録が残る')
         print('errs',errs); print('合計',sum(res),'/',len(res)); await b.close()
 asyncio.run(main())

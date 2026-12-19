@@ -116,14 +116,14 @@ async def main():
         commit([{'op': 'set', 'path': R + '/roster/' + p1, 'data': {**d1, 'restoreOf': 'b1000_NAS', 'restoredAt': 1}}])
         await pick('/tmp/v28_bk2.json')
         ok('もう名簿・記録があります' in await A.locator('#bkMsg').text_content(), '7. 途中で止まった復元に、別のファイルは混ぜない')
-        await pick('/tmp/v28_bk1.json'); await A.click('#bkRestoreGo'); await A.wait_for_timeout(4000)
+        await pick('/tmp/v28_bk1.json'); await A.click('#bkRestoreGo'); await A.click('#askYes'); await A.wait_for_timeout(4000)
         d = docs()
         ok(d[R + '/roster/' + p1].get('mergedInto') == p2 and d[R + '/roster/' + p2].get('mergedInto') == p3, '7. 同じファイルを選び直すと、途中から続けて A→B→C のまとめも戻る')
         ok(d[R + '/roster/' + p4].get('mergedInto') == p5 and not d[R + '/roster/' + p4].get('unmergedAt'), '8. バックアップに昔の「元に戻す」の跡があっても、まとめは戻る（跡は外す）')
         # 戻したあとに「元に戻す」をした人は、同じファイルをもう一度選んでもまとめ直さない
         commit([{'op': 'set', 'path': R + '/roster/' + p4, 'data': {**{k: v for k, v in d[R + '/roster/' + p4].items() if k != 'mergedInto'}, 'unmergedAt': 9}}]) if False else urllib.request.urlopen(urllib.request.Request(SRV + '/seed', data=json.dumps({R + '/roster/' + p4: {**{k: v for k, v in d[R + '/roster/' + p4].items() if k != 'mergedInto'}, 'unmergedAt': 9}}).encode(), method='POST')).read()
         await A.wait_for_timeout(1500); await pick('/tmp/v28_bk1.json')
-        if await A.locator('#bkRestoreGo').is_visible(): await A.click('#bkRestoreGo'); await A.wait_for_timeout(3000)
+        if await A.locator('#bkRestoreGo').is_visible(): await A.click('#bkRestoreGo'); await A.click('#askYes'); await A.wait_for_timeout(3000)
         ok(not docs()[R + '/roster/' + p4].get('mergedInto'), '8. 戻したあとに「元に戻す」をした人は、まとめ直さない')
 
         # 5・4・10 ルールの公開

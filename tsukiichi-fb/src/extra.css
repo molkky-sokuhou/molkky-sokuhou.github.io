@@ -160,3 +160,20 @@ html.kbopen .bnav { display: none; }
 html, body { overscroll-behavior-y: none; }
 
 #upBox .upnote, #upMsg { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ===== 2026.12.20 ボタンの大きさをそろえる・大会を終える枠・今日のPIN ===== */
+.btn { min-height: 46px; }
+.btn.small { min-height: 38px; }
+.stack { display: grid; gap: 10px; }
+.stack .btn.wide { min-height: 52px; }
+.actions.pair > .btn { flex: 1 1 0; min-width: 0; text-align: center; }
+.sheet-acts > .btn { flex: 1 1 0; min-width: 0; }
+.endbox { margin-top: 26px; border-color: var(--red); border-style: dashed; }
+.endbox .h { color: var(--red); }
+.namehint { margin: 4px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); line-height: 1.6; }
+.pinbox .pinshow { display: flex; align-items: baseline; gap: 14px; margin: 4px 0 0; }
+.pinbox .pinlbl { font-weight: 900; }
+.pinbox .pinnum { font-family: var(--f-display); font-size: 3rem; line-height: 1; letter-spacing: .14em; color: var(--red); text-shadow: 2px 3px 0 var(--title-shadow); }
+.actions.pair { align-items: stretch; }
+ol.mini li.muted { display: block; }
+.linkbtn { display: flex; align-items: center; justify-content: center; text-decoration: none; }

@@ -15,6 +15,8 @@ async def mk(b, name, gate=True, theme='light'):
 async def closeov(pg): await pg.evaluate("()=>{document.getElementById('ov').hidden=true}")
 def n(prefix): return len([k for k in docs() if k.startswith(R + prefix)])
 
+async def ackClose(pg):
+    if await pg.locator('#evAck').count() and await pg.is_visible('#evAck'): await pg.check('#evAck')
 async def main():
     get('/reset')
     async with async_playwright() as p:
@@ -25,7 +27,7 @@ async def main():
         # 設定タブは大会の情報だけ
         await A.click('.nb[data-ph=set]'); await A.wait_for_timeout(300)
         st = await A.locator('#ph-set').inner_text()
-        ok('大会の案内' in st and '開催回' in st and 'Firestore' not in st and 'テスト用' not in st and '計測' not in st, '設定タブは大会の案内と開催回だけ')
+        ok('大会の案内' in st and '次の大会' in st and '大会を終える' in st and 'Firestore' not in st and 'テスト用' not in st and '計測' not in st, '設定タブは大会の情報だけ（次の大会・会場・大会を終える・過去の結果）')
 
         # システムタブ：パスワードを決める→鍵をかける→違うパスワード→正しいパスワード
         await A.click('.nb[data-ph=sys]'); await A.wait_for_timeout(500)
@@ -54,7 +56,7 @@ async def main():
             await A.fill('#eq', nm); await A.wait_for_timeout(120); await A.locator('#rList .rc span', has_text=nm).first.click()
         await A.fill('#eq', ''); await A.click('#qAdd'); await A.wait_for_timeout(2500)
         await A.click('.nb[data-ph=team]'); await A.click('#tmDraw'); await A.wait_for_timeout(300); await A.click('#tmSave'); await A.wait_for_timeout(1500); await closeov(A)
-        await A.click('.nb[data-ph=set]'); await A.click('#evNew'); await A.wait_for_timeout(300); await A.click('#evYes'); await A.wait_for_timeout(2500)
+        await A.click('.nb[data-ph=set]'); await A.evaluate('window.__tk.startNext()'); await A.wait_for_timeout(300); await ackClose(A); await A.click('#evYes'); await A.wait_for_timeout(2500)
         if await A.locator('#evYes').is_visible(): await A.click('#evYes'); await A.wait_for_timeout(2500)
         await A.click('.nb[data-ph=entry]')
         for nm in ['ゆい', 'マルック']:

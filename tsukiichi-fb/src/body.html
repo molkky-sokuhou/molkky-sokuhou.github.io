@@ -110,10 +110,16 @@
       <!-- ===== 試合（11/22版の試合タブ） ===== -->
       <section class="panel" id="ph-game" hidden>
         <div class="box plain prog" id="gProg"></div>
-          <p class="finishSync" role="status" hidden></p>
+        <p class="finishSync" role="status" hidden></p>
         <div class="chiprow" id="gFilter">
           <button class="chip" type="button" data-f="todo" aria-pressed="true">未入力だけ</button>
           <button class="chip" type="button" data-f="all" aria-pressed="false">すべての試合</button>
+        </div>
+        <div class="box pinbox" id="pinBox" hidden>
+          <h2 class="h">今日のPIN</h2>
+          <p class="pinshow" id="pinShow" hidden></p>
+          <p class="muted" id="pinNote" style="margin:6px 0 0"></p>
+          <div class="actions pair"><button class="btn" id="pinMake" type="button">PINを作る</button><button class="btn ghost" id="pinOff" type="button" hidden>PINなしにする</button></div>
         </div>
         <div class="box">
           <h2 class="h">参加者からの得点</h2>
@@ -133,14 +139,20 @@
         <div class="box">
           <h2 class="h" id="rankHeading">いまの順位</h2>
           <ol class="mini" id="gRank"></ol>
-          <button type="button" class="btn primary wide" id="finishGame" hidden>大会終了・結果確定</button>
-          <button type="button" class="btn primary wide makeCard" hidden>大会結果を画像にする</button>
         </div>
         <div class="box">
           <h2 class="h">対戦表の巡</h2>
           <p id="cycleInfo"></p>
-          <div class="actions"><button class="btn cyan" id="addCycle" type="button">もう1巡追加</button><button class="btn ghost" id="rmCycle" type="button">最後の巡を消す</button></div>
+          <div class="actions pair"><button class="btn cyan" id="addCycle" type="button">もう1巡追加</button><button class="btn ghost" id="rmCycle" type="button">最後の巡を消す</button></div>
           <p class="muted" style="margin:8px 0 0">1巡が終わってまだ時間があるときは、同じ組み合わせでもう1巡追加できます。</p>
+        </div>
+        <div class="box endbox" id="endGame" hidden>
+          <h2 class="h">大会を終える</h2>
+          <p class="muted finishInfo"></p>
+          <div class="stack">
+            <button type="button" class="btn primary wide" id="finishGame" hidden>大会終了・結果確定</button>
+            <button type="button" class="btn wide makeCard" hidden>大会結果を画像にする</button>
+          </div>
         </div>
       </section>
 
@@ -186,30 +198,27 @@
 
       <!-- ===== 設定（計測） ===== -->
       <section class="panel" id="ph-set" hidden>
-        <div class="box" id="pastCards" hidden>
-          <h2 class="h"><label for="cardEvent">過去の大会結果</label></h2>
-          <select class="input" id="cardEvent" style="width:100%"></select>
-          <button class="btn primary wide" type="button" id="pastCard">大会結果を画像にする</button>
-        </div>
+        <!-- ① 次の大会：開催日はここ1か所。回の名前もこの日から付ける -->
         <div class="box">
-          <h2 class="h">大会の案内（参加者画面に出ます）</h2>
-          <p class="muted" style="margin-top:0">開催日は次の回の日です（大会当日にチームを出すと、その日の日付になります）。毎月、次の開催日に書き換えてください。</p>
-          <div id="infoFields"></div>
-          <div class="actions"><button class="btn primary" id="infoSave" type="button">保存する</button><button class="btn ghost" id="infoReset" type="button">保存している内容に戻す</button></div>
-          <p class="muted" id="infoMsg" aria-live="polite" style="margin:6px 0 0"></p>
-        </div>
-        <div class="box">
-          <h2 class="h">開催回</h2>
+          <h2 class="h">次の大会</h2>
           <p id="evNow" style="margin-top:0"></p>
-          <p class="muted" id="finishInfo"></p>
-          <p class="finishSync" role="status" hidden></p>
-          <button class="btn primary wide" id="finishEvent" type="button" hidden>大会終了・結果確定</button>
-          <button type="button" class="btn primary wide makeCard" hidden>大会結果を画像にする</button>
-          <button class="btn" id="evNew" type="button">新しい回を始める</button>
+          <div id="evNameAct"></div>
+          <h3 class="s" style="margin:16px 0 2px">大会の案内<small class="muted">（参加者画面に出ます）</small></h3>
+          <p class="muted" style="margin-top:0">開催日は次の大会の日です。回の名前も、この日から付きます。</p>
+          <div id="infoFields"></div>
+          <div class="actions pair"><button class="btn primary" id="infoSave" type="button">保存する</button><button class="btn ghost" id="infoReset" type="button">入力を元に戻す</button></div>
+          <p class="muted" id="infoMsg" aria-live="polite" style="margin:6px 0 0"></p>
+          <div class="stack" id="evNewWrap" hidden style="margin-top:14px">
+            <button class="btn primary wide" id="evNew" type="button">新しい回を始める</button>
+          </div>
+        </div>
+        <!-- ② 会場 -->
+        <div class="box">
+          <h2 class="h">会場</h2>
           <details id="mapEdit" class="subbox">
             <summary><b>コート図を設定する</b></summary>
             <p>使う場所を押した順に番号が付きます。もう一度押すと外れ、後の番号が詰まります。</p>
-            <div class="actions"><button type="button" class="btn small ghost" id="mapClear">全部外す</button><button type="button" class="btn small ghost" id="mapAll">全部使う（左上から）</button></div>
+            <div class="actions pair"><button type="button" class="btn small ghost" id="mapClear">全部外す</button><button type="button" class="btn small ghost" id="mapAll">全部使う（左上から）</button></div>
             <p>本部かトイレを選び、図の外側の枠を押してください。同じ枠をもう一度押すと外せます。</p>
             <div class="cm-tools" role="group" aria-label="配置する目印">
               <button type="button" id="maphq">本部</button>
@@ -217,16 +226,39 @@
             </div>
             <div id="mapPreview"></div>
             <b id="mapCount" role="status"></b>
+            <div class="field"><label for="mapLabel">図の下に出す説明（会場・広さなど）</label><input class="input" id="mapLabel" maxlength="40" placeholder="例：ゲートボール場 20 m × 15 m"></div>
             <small>保存すると対戦表のコート数も変わり、参加者画面に図が出ます。次の回にも引き継ぎます。</small>
-            <div class="actions"><button type="button" id="mapSave" class="btn primary">図を保存する</button><button type="button" class="btn ghost" id="mapReset">読み直す</button></div>
+            <div class="actions pair"><button type="button" id="mapSave" class="btn primary">図を保存する</button><button type="button" class="btn ghost" id="mapReset">読み直す</button></div>
           </details>
-          <div class="field" style="margin-top:12px"><label for="courtIn">コート数のみ設定（変更すると図は非表示）</label>
+          <div class="field" style="margin-top:12px"><label for="courtIn">コート数だけ決める（図は非表示になります）</label>
             <div class="actions" style="margin-top:0"><input class="input" id="courtIn" inputmode="numeric" maxlength="2" style="flex:0 1 6em"><button class="btn" id="courtSave" type="button">決める</button></div>
             <small class="muted">1ラウンドの試合数よりコートが少ないときは、空いたコートに2組目が入ります。新しい回にも引き継ぎます。</small></div>
+        </div>
+        <!-- ③ 大会を終える（試合タブにも同じ枠） -->
+        <div class="box endbox" id="endSet">
+          <h2 class="h">大会を終える</h2>
+          <p class="muted finishInfo"></p>
+          <p class="finishSync" role="status" hidden></p>
+          <div class="stack">
+            <button class="btn primary wide" id="finishEvent" type="button" hidden>大会終了・結果確定</button>
+            <button type="button" class="btn wide makeCard" hidden>大会結果を画像にする</button>
+          </div>
+        </div>
+        <!-- ④ 過去の結果 -->
+        <div class="box">
+          <h2 class="h"><label for="cardEvent">過去の結果</label></h2>
+          <div id="pastCards" class="stack" hidden>
+            <select class="input" id="cardEvent" style="width:100%"></select>
+            <button class="btn wide" type="button" id="pastCard">大会結果を画像にする</button>
+          </div>
+          <p class="muted" id="pastNone" style="margin:0">いまの回より前に確定した大会はありません。</p>
+          <h3 class="s" style="margin:14px 0 2px">最近の回</h3>
           <ul class="mini-list" id="evList"></ul>
         </div>
-        <button class="btn ghost" id="logout" type="button">運営モードを終える</button>
-        <a class="btn ghost" href="../../tsukiichi/" style="margin-left:8px">参加者の画面</a>
+        <div class="stack">
+          <a class="btn ghost wide linkbtn" href="../../tsukiichi/">参加者の画面</a>
+          <button class="btn ghost wide" id="logout" type="button">運営モードを終える</button>
+        </div>
       </section>
       <!-- ===== システム（運営の中でも、もう1段階のパスワードで入る） ===== -->
       <section class="panel" id="ph-sys" hidden>
