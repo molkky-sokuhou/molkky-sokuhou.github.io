@@ -36,10 +36,16 @@ with sync_playwright() as p:
     v.click('[data-pick="1"]')
     button=v.locator('.next .row [data-report="m1"]')
     assert button.text_content()=='結果を入力'
+    assert '前の試合' in v.inner_text('.last-result') and '第1ラウンド' in v.inner_text('.last-result')
+    assert '次の試合' in v.inner_text('.next') and '結果入力済み' not in v.inner_text('.next')
     for width in [320,375,390,430]:
         v.set_viewport_size({'width':width,'height':800})
         for big in [False,True]:
             v.evaluate("big=>document.documentElement.classList.toggle('bigtext',big)",big)
+            previous=v.locator('.last-result').bounding_box()
+            upcoming=v.locator('.next').bounding_box()
+            assert previous['y']+previous['height']<upcoming['y']
+            assert v.evaluate("['.last-result','.next'].every(s=>{const e=document.querySelector(s);return parseFloat(getComputedStyle(e).borderWidth)>0 && e.scrollWidth<=e.clientWidth})")
             box=button.bounding_box()
             info=v.locator('.next .when').bounding_box()
             assert box['x']+box['width']<=width and box['height']>=44
