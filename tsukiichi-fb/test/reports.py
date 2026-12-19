@@ -34,7 +34,19 @@ with sync_playwright() as p:
     v=page('')
     v.click('#t-team')
     v.click('[data-pick="1"]')
-    v.click('[data-report="m1"]')
+    button=v.locator('.next .row [data-report="m1"]')
+    assert button.text_content()=='結果を入力'
+    for width in [320,375,390,430]:
+        v.set_viewport_size({'width':width,'height':800})
+        for big in [False,True]:
+            v.evaluate("big=>document.documentElement.classList.toggle('bigtext',big)",big)
+            box=button.bounding_box()
+            info=v.locator('.next .when').bounding_box()
+            assert box['x']+box['width']<=width and box['height']>=44
+            if width>=375 and not big:
+                assert box['x']>=info['x']+info['width'] and box['y']<info['y']+info['height']
+    v.click('#fontSwitch')
+    button.click()
     assert '2試合目' in v.inner_text('#sheetTitle') and '第3ラウンド' in v.inner_text('#sheet')
     assert v.locator('#sheet .memberline').all_text_contents()==['はる','ゆい・りく']
     v.fill('#reportA','101')
@@ -42,7 +54,7 @@ with sync_playwright() as p:
     v.click('#reportSend')
     assert '整数' in v.inner_text('#reportMsg')
     v.fill('#reportA','１００')
-    v.click('#reportSend')
+    assert v.inner_text('#reportSend')=='結果を送信'
     assert path+'/reports/m1' not in docs()
     v.click('#reportSend')
     v.wait_for_selector('#reportSend',state='hidden')
@@ -56,7 +68,7 @@ with sync_playwright() as p:
     v.click('[data-report="m1"]')
     v.fill('#reportA','42')
     v.fill('#reportB','89')
-    v.click('#reportSend')
+    assert v.inner_text('#reportSend')=='訂正を送信'
     v.click('#reportSend')
     a.wait_for_function("window.__tk.S.events.e1.mt.m1.ta===42")
     a.wait_for_timeout(2400)

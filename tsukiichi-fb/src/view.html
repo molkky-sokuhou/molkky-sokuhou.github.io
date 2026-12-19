@@ -511,6 +511,17 @@ body,.btn,.box .h,h1,h2,h3,.chip,.num{font-family:system-ui,-apple-system,"Hirag
 #sampleBanner,#demoBar{background:var(--ink);color:var(--paper);text-align:center;padding:5px 12px;font-weight:700}
 #sampleDemo{color:var(--blue);margin-left:8px}#fee,.stamp{font-size:14px}.whereLine{margin:8px 0}.ttl h1{font-size:20px}
 html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
+/* 次の試合のコート番号と入力操作を同じ行に置く。幅が足りない場合だけ折り返す。 */
+.next .row{flex-wrap:wrap;gap:10px}
+.next .row .btn[data-report]{margin-left:auto;min-height:60px;padding:8px 10px;font-size:17px;line-height:1.3;white-space:nowrap}
+.next .row .note{flex-basis:100%;margin:0}
+.next .row .note + .btn{margin-left:0}
+@media(max-width:380px){
+  .next .row .cn.big{width:66px;height:66px;font-size:36px}
+  .next .when{font-size:21px}
+  .next .what{font-size:14px}
+}
+html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
 /*@@MAPCSS@@*/
 </style></head><body>
 <script>
@@ -1186,14 +1197,15 @@ function mk_boardOrder(group, teamNos, courts) {
       (correction ? '<p>確定済みの点数は '+esc(a)+' '+m.totalA+'点 ／ '+esc(b)+' '+m.totalB+'点です。'+(S.autoScore?'訂正すると順位も自動更新されます。':'訂正は運営の確認後に反映されます。')+'</p>' : '')+
       (m.reported ? '<p>再送すると未反映の点数が置き換わります。</p>' : '')+
       field('reportA',m.a)+field('reportB',m.b)+'<p id="reportMsg" role="status"></p>'+
-      '<button class="btn primary" id="reportSend">内容を確認</button> <button class="btn" id="reportCancel">閉じる</button>';
+      '<button class="btn primary" id="reportSend">結果を送信</button> <button class="btn" id="reportCancel">閉じる</button>';
     $('ov').hidden=false;
     const send=$('reportSend'), cancel=$('reportCancel'), msg=$('reportMsg');
     const inputs=[$('reportA'),$('reportB')];
     if (correction) { inputs[0].value=m.totalA; inputs[1].value=m.totalB; }
-    let confirmed=false;
+    if (correction) send.textContent=S.autoScore?'訂正を送信':'訂正を依頼する';
+    else if (m.reported) send.textContent='点数を再送';
     cancel.onclick=()=>{ $('ov').hidden=true; };
-    inputs.forEach(el=>el.oninput=()=>{ confirmed=false; msg.textContent=''; send.textContent='内容を確認'; });
+    inputs.forEach(el=>el.oninput=()=>{ msg.textContent=''; });
     send.onclick=async()=>{
       const cur=S && S.matches.find(x=>x.id===mid);
       if (!cur || (!S.allowResend && (cur.reported || mk_hasResult(cur))) || S.reportEvent!==eventId || cur.base!==m.base || cur.a!==m.a || cur.b!==m.b) {
@@ -1205,11 +1217,6 @@ function mk_boardOrder(group, teamNos, courts) {
       }
       const [ta,tb]=values.map(Number);
       if (correction && ta===m.totalA && tb===m.totalB) { msg.textContent='確定済みと同じ点数です。'; return; }
-      if (!confirmed) {
-        confirmed=true;
-        msg.textContent=a+' '+ta+'点 ／ '+b+' '+tb+'点。'+(S.autoScore?'送信すると順位に反映されます。':S.allowResend?'最後に送信した点数を運営が確認します。':'訂正は運営にお知らせください。');
-        send.textContent=correction?(S.autoScore?'この点数に訂正':'訂正を依頼する'):m.reported?'この点数で再送':'この点数を送信'; return;
-      }
       inputs.forEach(el=>el.disabled=true);
       send.disabled=cancel.disabled=true;
       msg.textContent='送信中…';
@@ -1225,11 +1232,11 @@ function mk_boardOrder(group, teamNos, courts) {
       } finally { cancel.disabled=false; }
     };
   }
-  function reportButton(m) {
+  function reportButton(m,featured) {
     const done=mk_hasResult(m);
     const notice=m.reported && S.autoScore?'<p class="note">送信済み・反映待ち</p>':m.reported?'<p class="note">'+(done?'訂正依頼済み':'送信済み')+'・運営の確認待ち</p>':'';
     if (!S.reportEvent || (!S.allowResend && (done || m.reported))) return notice;
-    const label=m.reported?'点数を再送':done?(S.autoScore?'点数を訂正':'訂正を依頼'):'合計点を入力';
+    const label=m.reported?'点数を再送':done?(S.autoScore?'点数を訂正':'訂正を依頼'):featured?'結果を<br>入力':'合計点を入力';
     return notice+'<button class="btn '+(done || m.reported?'small':'primary')+'" type="button" data-report="'+esc(m.id)+'">'+label+'</button>';
   }
   function renderMine() {
@@ -1239,9 +1246,8 @@ function mk_boardOrder(group, teamNos, courts) {
     if (!no) { $('mineBody').innerHTML=mapPanel(); return; }
     var list=teamMatches(no), next=list.find(function(m){return !mk_hasResult(m);});
     var h='<div class="myhead"><div class="nm">'+teamLabel(no)+'</div><button class="btn" data-change>変更</button></div>';
-    if(next) h+='<div class="next"><div class="lbl">次の試合</div><div class="row">'+badge(next,true)+'<div><div class="when">'+next.court+'コート</div><div class="what">'+roundTitle(next)+wave(next)+'</div></div></div><div class="vs">対戦相手　'+teamLabel(opponent(next,no))+'</div></div>';
+    if(next) h+='<div class="next"><div class="lbl">次の試合</div><div class="row">'+badge(next,true)+'<div><div class="when">'+next.court+'コート</div><div class="what">'+roundTitle(next)+wave(next)+'</div></div>'+reportButton(next,true)+'</div><div class="vs">対戦相手　'+teamLabel(opponent(next,no))+'</div></div>';
     else h+='<p class="next">'+(list.length?'このチームの試合はすべて終了しました。':'対戦表を準備しています。')+'</p>';
-    if(next) h+=reportButton(next);
     h+=mapPanel();
     if(list.length) h+='<h2>自分の試合予定・結果</h2><ul class="plan">'+list.map(function(m,index){
       return '<li'+(m===next?' class="cur"':'')+'>'+badge(m,false)+'<div><div class="t">'+(index+1)+'試合目・'+roundTitle(m)+wave(m)+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div><div class="s">'+(mk_hasResult(m)?'自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点' :(m.reported?(S.autoScore?'反映待ち':'運営の確認待ち'):'結果待ち'))+'</div>'+(m===next?'':reportButton(m))+'</div></li>';
