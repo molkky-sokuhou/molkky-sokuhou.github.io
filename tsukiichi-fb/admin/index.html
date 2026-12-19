@@ -645,7 +645,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.19-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.19-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -910,7 +910,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.19-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.19-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1068,7 +1068,7 @@ if (typeof module !== 'undefined') module.exports = { fakeServerCommit, fakeAppl
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.19-1';
+const VER = '2026.12.19-2';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -1474,6 +1474,10 @@ async function verifyOps() {
 }
 
 /* ===== 保存先：Firebase ===== */
+/* Firebase の準備は1回だけ（2回目の initializeFirestore は failed-precondition で断られる。
+   開いたときの自動ログインで準備したあと、パスコードで入り直すと必ず失敗していた） */
+let FBP = null;
+function fireBackendOnce() { return FBP || (FBP = fireBackend().catch((e) => { FBP = null; throw e; })); }
 async function fireBackend() {
   const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
   const [A, F, U] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
@@ -1659,7 +1663,7 @@ async function boot() {
     if (!pass) { $('lockErr').textContent = 'パスコードを入れてください'; return; }
     setLockBusy(true, 'つないでいます…');
     try {
-      const b = (B && B.kind === 'fire') ? B : await fireBackend();
+      const b = (B && B.kind === 'fire') ? B : await fireBackendOnce();
       await b.login(pass);
       if (my !== bootToken) return;
       B = b; $('passIn').value = ''; enter('fire');
@@ -1679,7 +1683,7 @@ async function boot() {
   if (ls.get('mode', '') === 'fire') {
     const my = ++bootToken;
     setLockBusy(true, '前回のログインを確かめています…');
-    try { const b = await fireBackend(); const u = await b.waitUser(); if (my === bootToken && u) { B = b; enter('fire'); return; } } catch (e) {}
+    try { const b = await fireBackendOnce(); const u = await b.waitUser(); if (my === bootToken && u) { B = b; enter('fire'); return; } } catch (e) {}
     if (my === bootToken) setLockBusy(false, '');
   }
 }

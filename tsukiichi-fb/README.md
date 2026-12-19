@@ -118,3 +118,5 @@
   - システムタブに「運営パスコードを変える」：今のパスコードで入り直し（reauthenticateWithCredential）てから updatePassword。運営アカウントのUIDは変わらないので、ルールはそのまま。練習モード・自動試験では変えない（本番の運営モードだけ）
   - iPhone のパスワード保存に乗るよう、隠しの username（unei@tsukiichi.example）と current-password / new-password を付けた
   - 今のパスコードがわからないときは、Cloud Shell（パソコン）から Identity Toolkit の accounts:update で書き換える（スマホのアプリでは画面を切り替えるとログインが切れるため不向き）
+- 2026.12.19-2（ルールは変わらない）
+  - 不具合：開いたときの自動ログインが「ログインなし」だった端末で、パスコードを入れると必ず「うまくいきませんでした（failed-precondition）」になっていた。Firebase の準備（initializeFirestore）を2回していたため。fireBackendOnce() で1回だけにした（パスコード変更でほかの端末のログインが切れたときに表面化）

@@ -414,6 +414,10 @@ async function verifyOps() {
 }
 
 /* ===== 保存先：Firebase ===== */
+/* Firebase の準備は1回だけ（2回目の initializeFirestore は failed-precondition で断られる。
+   開いたときの自動ログインで準備したあと、パスコードで入り直すと必ず失敗していた） */
+let FBP = null;
+function fireBackendOnce() { return FBP || (FBP = fireBackend().catch((e) => { FBP = null; throw e; })); }
 async function fireBackend() {
   const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
   const [A, F, U] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
@@ -599,7 +603,7 @@ async function boot() {
     if (!pass) { $('lockErr').textContent = 'パスコードを入れてください'; return; }
     setLockBusy(true, 'つないでいます…');
     try {
-      const b = (B && B.kind === 'fire') ? B : await fireBackend();
+      const b = (B && B.kind === 'fire') ? B : await fireBackendOnce();
       await b.login(pass);
       if (my !== bootToken) return;
       B = b; $('passIn').value = ''; enter('fire');
@@ -619,7 +623,7 @@ async function boot() {
   if (ls.get('mode', '') === 'fire') {
     const my = ++bootToken;
     setLockBusy(true, '前回のログインを確かめています…');
-    try { const b = await fireBackend(); const u = await b.waitUser(); if (my === bootToken && u) { B = b; enter('fire'); return; } } catch (e) {}
+    try { const b = await fireBackendOnce(); const u = await b.waitUser(); if (my === bootToken && u) { B = b; enter('fire'); return; } } catch (e) {}
     if (my === bootToken) setLockBusy(false, '');
   }
 }
