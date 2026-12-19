@@ -61,19 +61,14 @@ with sync_playwright() as p:
     a.click('[data-ph=game]')
     a.wait_for_function("document.querySelector('#rankHeading').textContent==='最終順位'")
     assert not a.locator('#finishGame').is_visible()
-    a.evaluate("navigator.canShare=()=>true; navigator.share=async ({files})=>{window.sent=files[0].size}; true")
+    # 共有が使える端末（iPhone など）：「写真に保存・LINEに送る」で共有のメニューを開く
+    a.evaluate("navigator.canShare=()=>true; navigator.share=async ({files})=>{window.sent=files[0].size; window.sentName=files[0].name}; true")
     a.locator('.makeCard:visible').click()
-    a.wait_for_function("document.querySelector('#cardPreview').naturalWidth===1080")
-    height=a.locator('#cardPreview').evaluate('el=>el.naturalHeight')
-    with a.expect_download() as download:
-        a.click('#cardSave')
-    png=download.value.path().read_bytes()
-    assert png.startswith(b'\x89PNG')
-    a.click('#cardShare')
-    assert a.evaluate('window.sent')==len(png)
-    a.uncheck('#withNames')
-    a.wait_for_function("h=>document.querySelector('#cardPreview').naturalHeight<h",arg=height)
-    assert a.locator('#cardPreview').get_attribute('src')==a.locator('#cardSave').get_attribute('href')
+    a.wait_for_function("!document.querySelector('#cardSave').disabled")
+    assert '写真に保存' in a.inner_text('#cardSave')
+    a.click('#cardSave')
+    a.wait_for_function('window.sent>0')
+    assert a.evaluate('window.sentName').endswith('.png')
     assert a.evaluate("document.querySelector('#sheet').scrollWidth<=document.querySelector('#sheet').clientWidth")
     a.click('#cardClose')
     a.locator('[data-ph]').filter(has_text='設定').first.click()
@@ -85,19 +80,23 @@ with sync_playwright() as p:
     assert a.evaluate("window.__tk.publicData().state.previousResult.standings[0].total")==60
     assert a.input_value('#cardEvent')=='e1'
     assert '2026/12/19' in a.inner_text('#cardEvent')
+    a.evaluate("delete navigator.canShare; delete navigator.share; Object.defineProperty(navigator,'canShare',{value:undefined,configurable:true}); true")
     a.click('#pastCard')
+    a.wait_for_function("!document.querySelector('#cardSave').disabled")
     with a.expect_download() as saved:
         a.click('#cardSave')
-    assert saved.value.path().read_bytes()==png
-    for kind in ['grid','round','team']:
+    assert saved.value.path().read_bytes().startswith(b'\x89PNG')
+    for kind in ['grid','round','team','league']:
         a.select_option('#cardType',kind)
-        a.wait_for_function("document.querySelector('#cardPreview').naturalWidth>=1080")
+        a.wait_for_function("!document.querySelector('#cardSave').disabled && document.querySelector('#cardPreview').naturalWidth>=1080")
         assert a.locator('#cardSave').is_visible()
         with a.expect_download() as export:
             a.click('#cardSave')
         assert export.value.path().read_bytes().startswith(b'\x89PNG')
     assert a.locator('#cardTeam option').count()==2
+    a.select_option('#cardType','team')
     a.select_option('#cardTeam','3')
+    a.wait_for_function("!document.querySelector('#cardSave').disabled")
     assert a.evaluate("document.querySelector('#sheet').scrollWidth<=document.querySelector('#sheet').clientWidth")
     a.click('#cardClose')
     a.evaluate('''()=>{
@@ -112,8 +111,9 @@ with sync_playwright() as p:
       document.querySelector('#pastCard').click();
       delete tk.S.events.fixture;
     }''')
-    for kind in ['round','team','grid']:
+    for kind in ['round','team','grid','league']:
         a.select_option('#cardType',kind)
+        a.wait_for_function("!document.querySelector('#cardSave').disabled")
         with a.expect_download() as image:
             a.click('#cardSave')
         image.value.save_as('/tmp/fixture-'+kind+'.png')

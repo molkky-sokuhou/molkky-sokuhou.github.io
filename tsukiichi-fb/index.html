@@ -531,6 +531,33 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
 #rankBody td:nth-child(2){width:100%;overflow-wrap:anywhere}
 #rankBody .gap{display:inline-block;margin-left:5px;font-size:13px;font-weight:700;color:var(--blue)}
 #rankBody .gap.leader{color:var(--ok)}
+/* 大会結果 */
+.rseg{display:flex;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden;margin:8px 0 10px}
+.rseg button{flex:1;min-height:42px;border:0;background:var(--card);color:var(--ink);font:inherit;font-size:16px;font-weight:700}
+.rseg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.rchips{display:flex;gap:5px;margin:0 0 10px;flex-wrap:wrap}
+.rchips button{flex:1 0 34px;min-height:40px;border:0;border-radius:6px;background:var(--soft);color:var(--ink);font:inherit;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.rchips button[aria-pressed="true"]{background:var(--ok);color:var(--paper)}
+.rz-nm{white-space:nowrap}
+.rm{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:9px 10px;margin:0 0 7px;background:var(--card);border:1px solid var(--soft);border-radius:6px;font-size:14px;line-height:1.4}
+.rm.mine{box-shadow:inset 4px 0 0 var(--red)}
+.rm b{font-size:16px;margin-right:4px}.rm .rz-tm.r{text-align:right}.rm .rz-tm.r b{margin:0 0 0 4px}
+.rm .rz-sc{font-size:22px;font-weight:800;white-space:nowrap;color:var(--sub);font-variant-numeric:tabular-nums}
+.rm .rz-sc .w{color:var(--ok)}.rm .rz-sc i{font-style:normal;font-size:12px;margin:0 4px}
+.rlist{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.rlist li{border-bottom:1px solid var(--soft)}
+.rlist li.top>button{background:color-mix(in srgb,var(--mark) 30%,transparent)}
+.rlist li.mine>button{box-shadow:inset 4px 0 0 var(--red)}
+.rlist button{width:100%;display:grid;grid-template-columns:26px 28px 1fr auto;gap:8px;align-items:center;min-height:50px;padding:6px 4px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left}
+.rlist .rk{font-weight:800;font-size:18px;text-align:center;font-variant-numeric:tabular-nums}
+.rlist .bd{width:28px;height:28px;border-radius:6px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-weight:800}
+.rlist .mb{font-size:14px;line-height:1.35}
+.rlist .tt{text-align:right;font-weight:800;font-size:18px;line-height:1.15;font-variant-numeric:tabular-nums}
+.rlist .tt small{display:block;font-size:12px;color:var(--sub);font-weight:700}
+.rlist .rg{padding:0 4px 8px 42px}
+.rlist .g{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:5px 0;border-top:1px dashed var(--soft);font-size:14px;line-height:1.4}
+.rlist .g:first-child{border-top:0}.rlist .g .r{color:var(--sub);font-weight:700;min-width:2.2em}
+.rlist .g .p{font-weight:800;font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}.rlist .g.w .p{color:var(--ok)}
 .cm-plan{display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr)) 44px;grid-template-rows:auto repeat(3,minmax(44px,auto)) auto;align-items:center;gap:3px;margin:10px auto 4px;max-width:740px}
 .cm-fields{grid-area:2/2/5/5;display:flex;gap:6px;align-items:stretch}
 .cm-field{flex:1;min-width:0}
@@ -699,7 +726,7 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-16　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-18　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -955,7 +982,7 @@ function courtDiagram(m, edit = false) {
       matches: arr(st.matches).map(function (m) { m = m || {}; return { id: str(m.id), base:str(m.base), reported:m.reported===true, cycle: int(m.cycle, 1), round: int(m.round, 1), a: int(m.a), b: int(m.b), totalA: score(m.totalA), totalB: score(m.totalB), court: int(m.court, 1), wave: int(m.wave, 1) }; }),
       standings: arr(st.standings).map(function (x) { x = x || {}; return { no: int(x.no), name: str(x.name), rank: int(x.rank), played: int(x.played), total: int(x.total), avg: numOrNull(x.avg) || 0, members: str(x.members) }; }),
       champions: arr(st.champions).map(function (c) { c = c || {}; return { date: str(c.date), members: str(c.members), name: str(c.name), total: numOrNull(c.total) }; }),
-      previousResult: st.previousResult && typeof st.previousResult === 'object' ? { date: str(st.previousResult.date), standings: arr(st.previousResult.standings).map(function (r) { r = r || {}; return { name: str(r.name), total: numOrNull(r.total), members: str(r.members), rank: int(r.rank), played: r.played === '―' ? '―' : int(r.played) }; }) } : null
+      previousResult: st.previousResult && typeof st.previousResult === 'object' ? { date: str(st.previousResult.date), standings: arr(st.previousResult.standings).map(function (r) { r = r || {}; return { no: int(r.no), name: str(r.name), total: numOrNull(r.total), members: str(r.members), rank: int(r.rank), played: r.played === '―' ? '―' : int(r.played) }; }), matches: arr(st.previousResult.matches).map(function (m) { m = m || {}; return { c: int(m.c, 1), r: int(m.r, 1), a: int(m.a), b: int(m.b), ta: int(m.ta), tb: int(m.tb) }; }) } : null
     };
     var rc = d.records && typeof d.records === 'object' ? d.records : {};
     var records = {
@@ -1454,8 +1481,14 @@ function mk_boardOrder(group, teamNos, courts) {
   function renderStandings() {
     const gap=gapLabels(S.standings);
     $('rankBody').innerHTML=S.standings.length?'<table><thead><tr><th>順位</th><th>チーム・メンバー</th><th>試合</th><th>合計点</th></tr></thead><tbody>'+S.standings.map(function(row){return '<tr'+(row.no===ui.myTeam?' class="mine"':'')+'><td>'+(row.played && row.rank ? row.rank : '―')+'</td><td>'+teamLabel(row.no,gap(row))+'</td><td>'+row.played+'</td><td><strong>'+row.total+'</strong><small class="memberline">平均 '+row.avg+'</small></td></tr>';}).join('')+'</tbody></table>':'<p>抽選後に順位が表示されます。</p>';
-    if (S.finished && !S.standings.length) {
+    var finBlock = S.finished && S.standings.length ? resultBlock(S.standings, S.matches.filter(mk_hasResult).map(function (m) { return { c: m.cycle, r: m.round, a: m.a, b: m.b, ta: Number(m.totalA), tb: Number(m.totalB) }; }), ui.myTeam) : '';
+    var prevBlock = !S.teams.length && S.previousResult ? resultBlock(S.previousResult.standings, S.previousResult.matches, 0) : '';
+    if (finBlock) {
+      $('rankBody').innerHTML = '<h3>最終順位　'+esc(fmtDate(S.settings['開催日']))+'</h3>' + finBlock;
+    } else if (S.finished && !S.standings.length) {
       $('rankBody').innerHTML='<h3>大会終了</h3><p>試合結果はありません。</p>';
+    } else if (prevBlock) {
+      $('rankBody').innerHTML = '<h3>前回の大会結果　'+esc(fmtDate(S.previousResult.date))+'</h3>' + prevBlock;
     } else if (!S.teams.length && S.previousResult) {
       var prev = S.previousResult;
       const prevGap=gapLabels(prev.standings);
@@ -1467,6 +1500,60 @@ function mk_boardOrder(group, teamNos, courts) {
     }
     $('champBox').innerHTML=(S.champions||[]).length?'<h3>これまでの優勝チーム</h3><ul class="plan">'+S.champions.map(function(c){return '<li>'+esc(fmtDate(c.date))+'　'+esc(c.members || c.name)+(c.total!=null?'　'+Number(c.total)+'点':'')+'</li>';}).join('')+'</ul>':'';
   }
+  /* 大会結果（終わった回・前回）：順位の行を押すとそのチームの全試合、ラウンド別は全試合に両チームのメンバー。
+     試合と順位の合計点が合わないときは、古い表（順位だけ）を出す */
+  ui.res = ui.res || { view: 'rank', round: '', open: 0 };
+  function resultBlock(st, ms, mine) {
+    st = (st || []).filter(function (t) { return t.no; });
+    ms = ms || [];
+    if (!st.length || !ms.length) return '';
+    var by = {}; st.forEach(function (t) { by[t.no] = t; });
+    var ok = ms.every(function (m) { return by[m.a] && by[m.b]; }) && st.every(function (t) {
+      var mine2 = ms.filter(function (m) { return m.a === t.no || m.b === t.no; });
+      return t.played === '―' || (mine2.length === t.played && mine2.reduce(function (s, m) { return s + (m.a === t.no ? m.ta : m.tb); }, 0) === t.total);
+    });
+    if (!ok) return '';
+    var multi = ms.some(function (m) { return m.c !== ms[0].c; });
+    var key = function (m) { return m.c + '-' + m.r; };
+    var rl = function (m) { return (multi ? m.c + '巡' : '') + m.r + 'R'; };
+    var rounds = []; ms.slice().sort(function (x, y) { return x.c - y.c || x.r - y.r; }).forEach(function (m) { if (rounds.indexOf(key(m)) < 0) rounds.push(key(m)); });
+    var R = ui.res; if (rounds.indexOf(R.round) < 0) R.round = rounds[0];
+    var mem = function (t) { return esc(t.members).split('・').map(function (n) { return '<span class="rz-nm">' + n + '</span>'; }).join('・'); };
+    var top = st.reduce(function (a, t) { return t.played && t.total > a ? t.total : a; }, -Infinity);
+    var h = '<div class="rseg" role="group" aria-label="結果の見方"><button type="button" data-rv="rank" aria-pressed="' + (R.view === 'rank') + '">順位</button><button type="button" data-rv="round" aria-pressed="' + (R.view === 'round') + '">ラウンド別</button></div>';
+    if (R.view === 'round') {
+      h += '<div class="rchips">' + rounds.map(function (k) { var m = ms.find(function (x) { return key(x) === k; }); return '<button type="button" data-rr="' + k + '" aria-pressed="' + (k === R.round) + '">' + (multi ? m.c + '巡' + m.r : m.r) + '</button>'; }).join('') + '</div>';
+      ms.filter(function (m) { return key(m) === R.round; }).sort(function (x, y) { return x.a - y.a; }).forEach(function (m) {
+        var A = by[m.a], B = by[m.b];
+        h += '<div class="rm' + (m.a === mine || m.b === mine ? ' mine' : '') + '"><div class="rz-tm"><b>' + esc(A.name) + '</b>' + mem(A) + '</div><div class="rz-sc"><span' + (m.ta > m.tb ? ' class="w"' : '') + '>' + m.ta + '</span><i>対</i><span' + (m.tb > m.ta ? ' class="w"' : '') + '>' + m.tb + '</span></div><div class="rz-tm r">' + mem(B) + '<b>' + esc(B.name) + '</b></div></div>';
+      });
+      return h + '<p class="note">点の高い方を緑で表示しています</p>';
+    }
+    h += '<ul class="rlist">';
+    st.forEach(function (t) {
+      var open = R.open === t.no, gap = t.played && t.played !== '―' ? (t.total === top ? '首位' : '首位と' + (top - t.total) + '点差') : '';
+      h += '<li class="' + (t.rank === 1 && t.played ? 'top ' : '') + (t.no === mine ? 'mine' : '') + '"><button type="button" data-ro="' + t.no + '" aria-expanded="' + open + '"><span class="rk">' + (t.played && t.rank ? t.rank : '―') + '</span><span class="bd">' + esc(t.name) + '</span><span class="mb">' + mem(t) + '</span><span class="tt">' + (t.played ? t.total : '―') + '<small>' + gap + '</small></span></button>';
+      if (open) {
+        h += '<div class="rg">';
+        ms.filter(function (m) { return m.a === t.no || m.b === t.no; }).sort(function (x, y) { return x.c - y.c || x.r - y.r; }).forEach(function (m) {
+          var own = m.a === t.no ? m.ta : m.tb, opp = m.a === t.no ? m.tb : m.ta, o = by[m.a === t.no ? m.b : m.a];
+          h += '<div class="g' + (own > opp ? ' w' : '') + '"><span class="r">' + rl(m) + '</span><span><b>' + esc(o.name) + '</b> ' + mem(o) + '</span><span class="p">' + own + ' - ' + opp + '</span></div>';
+        });
+        h += '</div>';
+      }
+      h += '</li>';
+    });
+    return h + '</ul><p class="note">チームを押すと、全試合の相手と点数が出ます</p>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#rankBody [data-rv],#rankBody [data-rr],#rankBody [data-ro]');
+    if (!b) return;
+    var R = ui.res;
+    if (b.dataset.rv) R.view = b.dataset.rv;
+    if (b.dataset.rr) R.round = b.dataset.rr;
+    if (b.dataset.ro) R.open = R.open === Number(b.dataset.ro) ? 0 : Number(b.dataset.ro);
+    renderStandings();
+  });
   function resultAvailable() {
     return S && (S.finished || (!S.teams.length && S.previousResult) || (S.matches.length && S.matches.every(mk_hasResult)));
   }
@@ -1590,7 +1677,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.19-16', verBusy = false;
+  var PAGE_VER = '2026.12.19-18', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {
