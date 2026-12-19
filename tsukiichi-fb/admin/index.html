@@ -494,7 +494,7 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 .tmrow .tg[aria-pressed="true"] { background: var(--yellow); color: var(--yellow-ink); border-color: var(--yellow); }
 /* 小さな直し：取消の送信待ちが枠からはみ出さない／消去の知らせは成功の色 */
 .prow .st.wait, .prow .st.err { white-space: normal; max-width: 9em; line-height: 1.35; padding: 2px 6px; }
-#lockErr.okmsg { color: var(--good); }
+#lockErr.okmsg, #upMsg.okmsg { color: var(--good); }
 .tag.beg { background: var(--good-soft); color: var(--good); }
 .tag.top { background: var(--warn-soft); color: var(--ink); }
 /* 受付の印（受付済みの人を押したとき・はじめての人） */
@@ -580,6 +580,8 @@ html.kbopen .bnav { display: none; }
 /* 画面の端で引っぱったときに、ページ全体が伸び縮みしてメニューや上の帯が動くのを止める */
 html, body { overscroll-behavior-y: none; }
 
+#upBox .upnote, #upMsg { word-break: keep-all; overflow-wrap: anywhere; }
+
 </style>
 </head>
 <body>
@@ -643,7 +645,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.14-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.19-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -828,6 +830,18 @@ html, body { overscroll-behavior-y: none; }
         </div>
         <div id="sysBody" hidden>
         <div class="box plain"><div class="actions" style="margin:0"><button class="btn small ghost" id="sysOut" type="button">システムを閉じる（鍵をかける）</button><button class="btn small ghost" id="sysPwChange" type="button">パスワードを変える</button></div></div>
+        <div class="box" id="upBox">
+          <h2 class="h">運営パスコードを変える</h2>
+          <p class="muted upnote" style="margin-top:0">運営画面に<wbr>入るときの<wbr>パスコードです<wbr>（この<wbr>システムの<wbr>パスワードとは<wbr>別）。<wbr>今の<wbr>パスコードが<wbr>わかるときに<wbr>変えられます。</p>
+          <form id="upForm" onsubmit="return false">
+          <input type="text" autocomplete="username" value="unei@tsukiichi.example" hidden readonly>
+          <div class="field"><label for="upCur">今のパスコード</label><input class="input" id="upCur" type="password" autocomplete="current-password"></div>
+          <div class="field"><label for="upNew">新しいパスコード（6文字以上）</label><input class="input" id="upNew" type="password" autocomplete="new-password"></div>
+          <div class="field"><label for="upNew2">新しいパスコード（もう一度）</label><input class="input" id="upNew2" type="password" autocomplete="new-password"></div>
+          <button class="btn" id="upGo" type="button">変える</button>
+          </form>
+          <p class="err" id="upMsg" aria-live="polite"></p>
+        </div>
         <div class="box">
           <h2 class="h">この端末の名前</h2>
           <p class="muted" style="margin-top:0">計測の表で、どの端末の記録かを見分けるのに使います。</p>
@@ -896,7 +910,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.14-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.19-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1054,7 +1068,7 @@ if (typeof module !== 'undefined') module.exports = { fakeServerCommit, fakeAppl
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.14-1';
+const VER = '2026.12.19-1';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -1475,6 +1489,13 @@ async function fireBackend() {
     kind: 'fire', persistent, F, A, app,
     waitUser() { return new Promise((res) => { const off = U.onAuthStateChanged(auth, (u) => { off(); res(u); }); }); },
     login(pass) { return U.signInWithEmailAndPassword(auth, STAFF_EMAIL, pass); },
+    /* 運営パスコードを変える。Firebase は「さっきログインした」状態を求めるので、今のパスコードで入り直してから変える（UIDは変わらない） */
+    async changePass(cur, next) {
+      const u = auth.currentUser;
+      if (!u || u.email !== STAFF_EMAIL) throw { code: 'no-user' };
+      await U.reauthenticateWithCredential(u, U.EmailAuthProvider.credential(STAFF_EMAIL, cur));
+      await U.updatePassword(u, next);
+    },
     logout() { return U.signOut(auth); },
     sub(path, cb, err) {
       return F.onSnapshot(F.collection(db, path), { includeMetadataChanges: true }, (s) => cb(docs(s), s.metadata.fromCache, s.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.id), s.metadata.hasPendingWrites), err);
@@ -4515,6 +4536,31 @@ $('sysGo').onclick = sysGo;
 $('sysPw').onkeydown = (e) => { if (e.key === 'Enter' && $('sysPw2F').hidden) sysGo(); };
 $('sysOut').onclick = () => { try { sessionStorage.removeItem(SYSKEY); } catch (e) {} dropToken(); renderSys(); }; // 閉じたら、ルールを公開する Google の許可も捨てる
 $('sysPwChange').onclick = () => { sysMode = 'change'; renderSys(); };
+/* 運営パスコードを変える（運営アカウントのパスワード。システムのパスワードとは別） */
+$('upGo').onclick = async () => {
+  const cur = $('upCur').value, nx = $('upNew').value, nx2 = $('upNew2').value, msg = $('upMsg');
+  msg.classList.remove('okmsg'); msg.textContent = '';
+  if (!B || B.kind !== 'fire' || !B.changePass) { msg.textContent = '本番の運営モード（運営パスコードで入った画面）でだけ変えられます'; return; }
+  if (!sysOk()) { msg.textContent = 'システムのパスワードを入れ直してください'; return; }
+  if (!cur) { msg.textContent = '今のパスコードを入れてください'; return; }
+  if (nx.length < 6) { msg.textContent = '新しいパスコードは6文字以上にしてください'; return; }
+  if (nx !== nx2) { msg.textContent = '新しいパスコードの2回の入力が違います'; return; }
+  if (nx === cur) { msg.textContent = '今と同じパスコードです'; return; }
+  $('upGo').disabled = true; msg.textContent = '変えています…';
+  try {
+    await B.changePass(cur, nx);
+    $('upCur').value = ''; $('upNew').value = ''; $('upNew2').value = '';
+    msg.classList.add('okmsg'); msg.innerHTML = '運営パスコードを<wbr>変えました。<wbr>ほかの<wbr>運営の端末で<wbr>入り直しを<wbr>求められたら、<wbr>新しい<wbr>パスコードで<wbr>入ってください';
+  } catch (e) {
+    const c = (e && e.code) || '';
+    msg.textContent = /invalid-credential|wrong-password|invalid-login/.test(c) ? '今のパスコードが違います'
+      : /too-many-requests/.test(c) ? '続けて間違えたため、しばらく試せません。時間をおいてください'
+      : /weak-password/.test(c) ? '新しいパスコードが短すぎます（6文字以上）'
+      : /no-user|user-mismatch|user-token-expired/.test(c) ? 'ログインが切れています。一度運営画面を開き直して、今のパスコードで入ってから変えてください'
+      : /network/.test(c) ? '通信できませんでした。電波の良い場所でもう一度押してください'
+      : '変えられませんでした（' + (c || (e && e.message) || '不明') + '）';
+  } finally { $('upGo').disabled = false; }
+};
 $('clUndo').onclick = clUndo;
 $('clScan').onclick = clScan; $('clUndo').onclick = clUndo;
 

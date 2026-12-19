@@ -429,6 +429,13 @@ async function fireBackend() {
     kind: 'fire', persistent, F, A, app,
     waitUser() { return new Promise((res) => { const off = U.onAuthStateChanged(auth, (u) => { off(); res(u); }); }); },
     login(pass) { return U.signInWithEmailAndPassword(auth, STAFF_EMAIL, pass); },
+    /* 運営パスコードを変える。Firebase は「さっきログインした」状態を求めるので、今のパスコードで入り直してから変える（UIDは変わらない） */
+    async changePass(cur, next) {
+      const u = auth.currentUser;
+      if (!u || u.email !== STAFF_EMAIL) throw { code: 'no-user' };
+      await U.reauthenticateWithCredential(u, U.EmailAuthProvider.credential(STAFF_EMAIL, cur));
+      await U.updatePassword(u, next);
+    },
     logout() { return U.signOut(auth); },
     sub(path, cb, err) {
       return F.onSnapshot(F.collection(db, path), { includeMetadataChanges: true }, (s) => cb(docs(s), s.metadata.fromCache, s.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.id), s.metadata.hasPendingWrites), err);
@@ -3019,6 +3026,31 @@ $('sysGo').onclick = sysGo;
 $('sysPw').onkeydown = (e) => { if (e.key === 'Enter' && $('sysPw2F').hidden) sysGo(); };
 $('sysOut').onclick = () => { try { sessionStorage.removeItem(SYSKEY); } catch (e) {} dropToken(); renderSys(); }; // 閉じたら、ルールを公開する Google の許可も捨てる
 $('sysPwChange').onclick = () => { sysMode = 'change'; renderSys(); };
+/* 運営パスコードを変える（運営アカウントのパスワード。システムのパスワードとは別） */
+$('upGo').onclick = async () => {
+  const cur = $('upCur').value, nx = $('upNew').value, nx2 = $('upNew2').value, msg = $('upMsg');
+  msg.classList.remove('okmsg'); msg.textContent = '';
+  if (!B || B.kind !== 'fire' || !B.changePass) { msg.textContent = '本番の運営モード（運営パスコードで入った画面）でだけ変えられます'; return; }
+  if (!sysOk()) { msg.textContent = 'システムのパスワードを入れ直してください'; return; }
+  if (!cur) { msg.textContent = '今のパスコードを入れてください'; return; }
+  if (nx.length < 6) { msg.textContent = '新しいパスコードは6文字以上にしてください'; return; }
+  if (nx !== nx2) { msg.textContent = '新しいパスコードの2回の入力が違います'; return; }
+  if (nx === cur) { msg.textContent = '今と同じパスコードです'; return; }
+  $('upGo').disabled = true; msg.textContent = '変えています…';
+  try {
+    await B.changePass(cur, nx);
+    $('upCur').value = ''; $('upNew').value = ''; $('upNew2').value = '';
+    msg.classList.add('okmsg'); msg.innerHTML = '運営パスコードを<wbr>変えました。<wbr>ほかの<wbr>運営の端末で<wbr>入り直しを<wbr>求められたら、<wbr>新しい<wbr>パスコードで<wbr>入ってください';
+  } catch (e) {
+    const c = (e && e.code) || '';
+    msg.textContent = /invalid-credential|wrong-password|invalid-login/.test(c) ? '今のパスコードが違います'
+      : /too-many-requests/.test(c) ? '続けて間違えたため、しばらく試せません。時間をおいてください'
+      : /weak-password/.test(c) ? '新しいパスコードが短すぎます（6文字以上）'
+      : /no-user|user-mismatch|user-token-expired/.test(c) ? 'ログインが切れています。一度運営画面を開き直して、今のパスコードで入ってから変えてください'
+      : /network/.test(c) ? '通信できませんでした。電波の良い場所でもう一度押してください'
+      : '変えられませんでした（' + (c || (e && e.message) || '不明') + '）';
+  } finally { $('upGo').disabled = false; }
+};
 $('clUndo').onclick = clUndo;
 $('clScan').onclick = clScan; $('clUndo').onclick = clUndo;
 

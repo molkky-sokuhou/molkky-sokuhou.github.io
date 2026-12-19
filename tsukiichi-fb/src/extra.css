@@ -73,7 +73,7 @@
 .tmrow .tg[aria-pressed="true"] { background: var(--yellow); color: var(--yellow-ink); border-color: var(--yellow); }
 /* 小さな直し：取消の送信待ちが枠からはみ出さない／消去の知らせは成功の色 */
 .prow .st.wait, .prow .st.err { white-space: normal; max-width: 9em; line-height: 1.35; padding: 2px 6px; }
-#lockErr.okmsg { color: var(--good); }
+#lockErr.okmsg, #upMsg.okmsg { color: var(--good); }
 .tag.beg { background: var(--good-soft); color: var(--good); }
 .tag.top { background: var(--warn-soft); color: var(--ink); }
 /* 受付の印（受付済みの人を押したとき・はじめての人） */
@@ -158,3 +158,5 @@ html, body { max-width: 100%; overflow-x: clip; }
 html.kbopen .bnav { display: none; }
 /* 画面の端で引っぱったときに、ページ全体が伸び縮みしてメニューや上の帯が動くのを止める */
 html, body { overscroll-behavior-y: none; }
+
+#upBox .upnote, #upMsg { word-break: keep-all; overflow-wrap: anywhere; }

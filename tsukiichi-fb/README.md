@@ -113,3 +113,8 @@
   - 参加者画面：前に受け取った速報をこの端末に覚え（tkv_cache_）、開いた直後に出す（「○時点の内容です。最新を読み込んでいます…」）。最新が届いたら差し替える。通し番号は覚えた内容で決めない
   - 版の確認は version.json（build.py が tsukiichi-fb/・admin/・tsukiichi/ に書く）。ページ全体を取り直さない。運営画面の文字（Webフォント）は画面を出したあとに読む
   - 試験 test/view_cache.py
+
+- 2026.12.19-1（ルールは変わらない）
+  - システムタブに「運営パスコードを変える」：今のパスコードで入り直し（reauthenticateWithCredential）てから updatePassword。運営アカウントのUIDは変わらないので、ルールはそのまま。練習モード・自動試験では変えない（本番の運営モードだけ）
+  - iPhone のパスワード保存に乗るよう、隠しの username（unei@tsukiichi.example）と current-password / new-password を付けた
+  - 今のパスコードがわからないときは、Cloud Shell（パソコン）から Identity Toolkit の accounts:update で書き換える（スマホのアプリでは画面を切り替えるとログインが切れるため不向き）

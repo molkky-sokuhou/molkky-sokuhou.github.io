@@ -201,6 +201,18 @@
         </div>
         <div id="sysBody" hidden>
         <div class="box plain"><div class="actions" style="margin:0"><button class="btn small ghost" id="sysOut" type="button">システムを閉じる（鍵をかける）</button><button class="btn small ghost" id="sysPwChange" type="button">パスワードを変える</button></div></div>
+        <div class="box" id="upBox">
+          <h2 class="h">運営パスコードを変える</h2>
+          <p class="muted upnote" style="margin-top:0">運営画面に<wbr>入るときの<wbr>パスコードです<wbr>（この<wbr>システムの<wbr>パスワードとは<wbr>別）。<wbr>今の<wbr>パスコードが<wbr>わかるときに<wbr>変えられます。</p>
+          <form id="upForm" onsubmit="return false">
+          <input type="text" autocomplete="username" value="unei@tsukiichi.example" hidden readonly>
+          <div class="field"><label for="upCur">今のパスコード</label><input class="input" id="upCur" type="password" autocomplete="current-password"></div>
+          <div class="field"><label for="upNew">新しいパスコード（6文字以上）</label><input class="input" id="upNew" type="password" autocomplete="new-password"></div>
+          <div class="field"><label for="upNew2">新しいパスコード（もう一度）</label><input class="input" id="upNew2" type="password" autocomplete="new-password"></div>
+          <button class="btn" id="upGo" type="button">変える</button>
+          </form>
+          <p class="err" id="upMsg" aria-live="polite"></p>
+        </div>
         <div class="box">
           <h2 class="h">この端末の名前</h2>
           <p class="muted" style="margin-top:0">計測の表で、どの端末の記録かを見分けるのに使います。</p>
