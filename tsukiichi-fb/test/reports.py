@@ -7,7 +7,7 @@ with sync_playwright() as p:
     errors = []
     def page(path):
         tab = browser.new_page(viewport={'width':375,'height':800})
-        tab.on('pageerror', lambda e: errors.append(str(e)))
+        tab.on('pageerror', lambda e: errors.append(e.stack))
         tab.set_default_timeout(9000)
         tab.add_init_script("window.__FAKE_URL='http://localhost:8765';localStorage.setItem('tk_devName','test')")
         tab.goto('http://127.0.0.1:8766/'+path)
@@ -47,55 +47,59 @@ with sync_playwright() as p:
     v.click('#reportSend')
     v.wait_for_selector('#reportSend',state='hidden')
     assert not attempt(ta=101)
-    assert docs()[path]['mt']['m1']['ta'] is None
-    other=page('')
-    other.click('#t-team')
-    other.click('[data-pick="2"]')
-    a.wait_for_timeout(2000)
-    other.click('#headReload')
-    other.wait_for_selector('text=送信済み・運営の確認待ち')
-    assert other.inner_text('[data-report="m1"]')=='点数を再送'
-    a.click('[data-review="m1"]')
-    assert '赤（2試合目）' in a.inner_text('#sheet') and '青（1試合目）' in a.inner_text('#sheet')
-    assert a.input_value('#sc_a')=='100' and a.input_value('#sc_b')=='0'
-    def resend(tab,ta,tb):
-        tab.click('[data-report="m1"]')
-        tab.fill('#reportA',str(ta))
-        tab.fill('#reportB',str(tb))
-        tab.click('#reportSend')
-        tab.click('#reportSend')
-        tab.wait_for_selector('#reportSend',state='hidden')
-        tab.click('#reportCancel')
-    resend(other,92,21)
-    a.wait_for_function("window.__tk.S.reports.get('m1')?.ta===92")
-    a.click('#scSave')
-    assert '更新' in a.inner_text('#scErr')
-    a.click('#scCancel')
-    a.click('[data-review="m1"]')
-    assert a.input_value('#sc_a')=='92' and a.input_value('#sc_b')=='21'
-    a.click('#scSave')
-    a.wait_for_function("window.__tk.S.events.e1.mt.m1.ta===92 && !window.__tk.unsent().length")
-    assert not attempt() and path+'/reports/m1' not in docs()
     v.click('#reportCancel')
-    a.wait_for_timeout(2200)
+    a.wait_for_function("window.__tk.S.events.e1.mt.m1.ta===100")
+    a.wait_for_timeout(2400)
     v.click('#headReload')
-    v.wait_for_selector('#mineBody .plan >> text=92点')
-    assert '92点' in v.inner_text('#mineBody')
-    resend(v,89,42)
-    a.wait_for_selector('[data-review="m1"]')
-    assert docs()[path]['mt']['m1']['ta']==92
-    a.click('[data-review="m1"]')
-    assert '訂正依頼' in a.inner_text('#scErr')
-    a.click('#scSave')
-    a.wait_for_function("window.__tk.S.events.e1.mt.m1.ta===89 && !window.__tk.unsent().length")
-    assert docs()[path]['mt']['m1']['tb']==42
-    current=docs()[path]['mt']['m1']
-    assert not attempt(base=current['version'],ta=89,tb=42)
-    assert attempt(base=current['version'],ta=60,tb=32)
-    a.click('[data-review="m1"]')
-    a.click('#scKeep')
-    a.wait_for_function("!window.__tk.S.reports.has('m1') && !window.__tk.unsent().length")
-    assert docs()[path]['mt']['m1']['ta']==89
+    v.wait_for_selector('#mineBody .plan >> text=100点')
+    assert not attempt()
+    v.click('[data-report="m1"]')
+    v.fill('#reportA','42')
+    v.fill('#reportB','89')
+    v.click('#reportSend')
+    v.click('#reportSend')
+    a.wait_for_function("window.__tk.S.events.e1.mt.m1.ta===42")
+    a.wait_for_timeout(2400)
+    assert docs()[path]['mt']['m1']['previous']=={'ta':100,'tb':0}
+    assert path+'/reports/m1' not in docs()
+    assert a.evaluate("window.__tk.publicData().state.standings[0].total")==92
+    assert a.evaluate("""()=>{
+        const t=__tk;
+        for (const n of [6,8,10,12,14,16]) for(const courts of [4,6]){
+          const ms=t.buildMatches(Array.from({length:n},(_,i)=>i+1),1);
+          const before=t.assignCourts(ms,courts), after=t.assignCourts(ms,courts,{c:1,r:3});
+          const seen=new Set(),last={};
+          for(const m of ms){
+            const p=after[m.id], key=[m.r,p.court,p.wave].join('/');
+            if(seen.has(key)||p.court>courts||before[m.id].wave!==p.wave)return false;
+            seen.add(key);
+            if(m.r<3 && p.court!==before[m.id].court)return false;
+            for(const no of [m.a,m.b]){
+              if(m.r>=3 && last[no]===p.court)return false;
+              last[no]=p.court;
+            }
+          }
+        }
+        return true;
+    }"""
+    )
+    print('OK: initial score, auto correction, history, rankings, 4/6 courts, round boundaries')
+    ms=a.evaluate("window.__tk.buildMatches(Array.from({length:12},(_,i)=>i+1),1)")
+    event.update(courts=6,tm={'t'+str(i):{'name':str(i)} for i in range(1,13)},mt={})
+    for m in ms:
+        if m['r']==1 or m['r']==2 and m['k']<6: m.update(ta=60,tb=80)
+        event['mt'][m.pop('id')]=m
+    api.post(srv+'seed',data={path:event})
+    a.wait_for_function("window.__tk.publicData().state.matches.length===66")
+    before=a.evaluate("window.__tk.publicData().state.matches")
+    a.on('dialog',lambda d:d.accept())
+    assert a.locator('#rotateFrom option').nth(1).get_attribute('value')=='1-3'
+    a.select_option('#rotateFrom','1-3')
+    a.click('#rotateGo')
+    a.wait_for_function("window.__tk.S.events.e1.rotation && !window.__tk.unsent().length")
+    after=a.evaluate("window.__tk.publicData().state.matches")
+    assert before[:12]==after[:12] and before!=after
+    assert docs()[path]['mt']==event['mt']
+    print('OK: 12 teams, 11 results kept, round 3 rotation')
     assert not errors, errors
-    print('OK: opt-in, limits, members, game count, resend, stale review, correction, public result')
     browser.close()

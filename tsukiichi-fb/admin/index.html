@@ -672,7 +672,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.19-8　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.19-9　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -775,6 +775,14 @@ html, body { overscroll-behavior-y: none; }
           <div id="reportList"></div>
           <p id="reportStatus" class="muted"></p>
           <button type="button" class="btn small" id="reportToggle"></button>
+        </div>
+        <div class="box" id="rotationBox" hidden>
+          <h2 class="h">残り試合のコート交代</h2>
+          <p id="rotationHint"></p>
+          <div id="rotateControls">
+            <select class="input" aria-label="開始ラウンド" id="rotateFrom"></select>
+            <button class="btn small primary" type="button" id="rotateGo">コートを変更する</button>
+          </div>
         </div>
         <div id="gBody" class="panel"></div>
         <div class="box">
@@ -957,7 +965,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.19-8　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.19-9　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1160,7 +1168,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.19-8';
+const VER = '2026.12.19-9';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -1619,6 +1627,21 @@ async function fireBackend() {
       return F.onSnapshot(F.collection(db, path), { includeMetadataChanges: true }, (s) => cb(docs(s), s.metadata.fromCache, s.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.id), s.metadata.hasPendingWrites), err);
     },
     subDoc(path, cb, err) { return F.onSnapshot(F.doc(db, path), { includeMetadataChanges: true }, (d) => cb(d.exists() ? plain(d.data({ serverTimestamps: 'estimate' })) : null, d.metadata.fromCache), err); },
+    autoScore(eid,id) {
+      const path=ROOT+'/events/'+eid;
+      return F.runTransaction(db,async tx=>{
+        const report=await tx.get(F.doc(db,path+'/reports/'+id));
+        if (!report.exists()) return;
+        const ev=await tx.get(F.doc(db,path));
+        if (eid!==S.cur) return;
+        for (const w of autoWrites(eid,id,ev.data(),report.data())) {
+          const ref=F.doc(db,w.path);
+          if (w.op==='delete') tx.delete(ref);
+          else if (w.op==='update') tx.update(ref,conv(w.data));
+          else tx.set(ref,conv(w.data));
+        }
+      });
+    },
     commit(writes) {
       const b = F.writeBatch(db);
       writes.forEach((w) => {
@@ -1864,7 +1887,7 @@ function refreshConfirmedCount() {
 }
 function switchEvent(cur) {
   unsubCur.forEach((f) => f()); unsubCur = [];
-  S.reports = new Map(); S.watchingReports = false;
+  S.reportReady=false; S.reports = new Map(); S.watchingReports = false;
   S.cur = cur; S.checkins = []; applyHide(); S.devices = []; S.sync.checkins = null; S.firstSnap = true; S.seen = {}; S.sel = {}; S.lastServer = null; S.liveServer = false;
   if (!cur) return;
   watchScores();
@@ -2849,7 +2872,7 @@ function renderTeamAdjust(ps, ev, saved) {
 function teamOp(label, data, hint) {
   if (needEvent()) return;
   const op = { id: rid('o'), type: 'edit', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: [{ id: 'team', name: label }], tapAt: now(), hint: hint || '' };
-  if ('courtMap' in data || Object.keys(data).some((k) => k.startsWith('mt.'))) {
+  if ('rotation' in data || 'courtMap' in data || Object.keys(data).some((k) => k.startsWith('mt.'))) {
     op.guard = true;
     data.chk = { base: S.events[S.cur].rev || '', op: op.id };
   }
@@ -2944,7 +2967,7 @@ function saveTeams() {
   const op = { id: rid('o'), type: 'draw', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: T.preview.map((t) => ({ id: t.name, name: t.name + '（' + t.members.length + '人）' })), tapAt: now(), guard: true };
   /* 抽選と同時に総当たりの対戦表を作る（11/22版と同じ）。やり直しのときは前の対戦表と結果を置き換える */
   const mt = {}; buildMatches(T.preview.map((t, i) => i + 1), 1).forEach((m) => { const { id, ...d } = m; mt[id] = d; });
-  runOp(op, [{ op: 'update', path: ROOT + '/events/' + S.cur, data: { tm, assign, mt, teams: null, shown: false, drawId: op.id, date: jstDate(srvNow()), drawnAt: TS, drawBy: devName, drawCount: T.preview.length, chk: { base: T.base, op: op.id } } }]);
+  runOp(op, [{ op: 'update', path: ROOT + '/events/' + S.cur, data: { tm, assign, mt, rotation:{c:1,r:1}, teams: null, shown: false, drawId: op.id, date: jstDate(srvNow()), drawnAt: TS, drawBy: devName, drawCount: T.preview.length, chk: { base: T.base, op: op.id } } }]);
   const bad = checkTeams(T.preview, ps).filter((c) => c[2] === 'warn' && !c[0]).map((c) => c[1]);
   T.preview = null; T.msg = ''; T.rm = 0;
   renderTeam();
@@ -3055,13 +3078,100 @@ function boardOrder(group, nos, courts) {
   for (let c = 0; c < 4; c++) { const a = ring[c], b = ring[7 - c]; const m = group.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a)); if (!m) return null; ordered.push(m); }
   return ordered;
 }
-function assignCourts(ms, courts) {
+// 組内でコートが重複しない最小費用割り当て（ハンガリアン法）。
+function courtMatching(costs) {
+  const n=costs[0].length, zeros=()=>Array(n+1).fill(0);
+  const u=zeros(),v=zeros(),owner=zeros(),via=zeros(),result=[];
+  for(let i=1;i<=costs.length;i++){
+    owner[0]=i;
+    const used=zeros(),dist=zeros().fill(Infinity);
+    let j=0;
+    do {
+      used[j]=1;
+      const row=owner[j];
+      let delta=Infinity,next=0;
+      for(let k=1;k<=n;k++) if(!used[k]){
+        const d=costs[row-1][k-1]-u[row]-v[k];
+        if(d<dist[k]) {dist[k]=d; via[k]=j;}
+        if(dist[k]<delta) {delta=dist[k];next=k;}
+      }
+      for(let k=0;k<=n;k++) {
+        if(used[k]) {u[owner[k]]+=delta;v[k]-=delta;}
+        else dist[k]-=delta;
+      }
+      j=next;
+    } while(owner[j]);
+    while(j) {owner[j]=owner[via[j]];j=via[j];}
+  }
+  for(let k=1;k<=n;k++) if(owner[k]) result[owner[k]-1]=k;
+  return result;
+}
+function rotateCourts(ms,courts,from,out) {
+  const history=new Map(), waves=new Map();
+  for(const m of ms) {
+    const key=m.c+'-'+m.r+'-'+out[m.id].wave;
+    if(!waves.has(key)) waves.set(key,[]);
+    waves.get(key).push(m);
+  }
+  const team=no=>{
+    if(!history.has(no)) history.set(no,{last:0,run:0,used:Array(courts+1).fill(0)});
+    return history.get(no);
+  };
+  for(const group of waves.values()) {
+    const {c,r}=group[0];
+    if(c>from.c || (c===from.c && r>=from.r)) {
+      // 連続使用を最優先で減らし、同じ回数なら長い連続と使用の偏りを避ける。
+      const costs=group.map(m=>Array.from({length:courts},(_,i)=>{
+        const k=i+1;
+        return [team(m.a),team(m.b)].reduce((cost,t)=>cost+
+          (t.last===k ? 1e9+Math.min(100,t.run)*10000 : 0)+Math.min(999,t.used[k])*2, (k+m.k+r)%courts);
+      }));
+      courtMatching(costs).forEach((k,i)=>{out[group[i].id].court=k;});
+    }
+    for(const m of group) for(const no of [m.a,m.b]) {
+      const t=team(no),k=out[m.id].court;
+      t.run=t.last===k?t.run+1:1;
+      t.last=k; t.used[k]++;
+    }
+  }
+}
+function rotationChoices(ms) {
+  const keys=[...new Set(ms.map(m=>m.c+'-'+m.r))];
+  let start=0;
+  for(const m of ms) if(hasRes(m)||hasReport(m)) start=Math.max(start,keys.indexOf(m.c+'-'+m.r)+1);
+  return keys.slice(start);
+}
+function renderRotation(ev,ms,courts) {
+  const el=$('rotateFrom'),from=ev.rotation;
+  $('rotationBox').hidden=!ms.length || courts<2;
+  $('rotateControls').hidden=!!from;
+  $('rotationHint').textContent=from ? from.c+'巡目・第'+from.r+'ラウンドからコート交代中です。' :
+    'まだ始まっていないラウンドを選んでください。対戦相手と試合順は変えません。';
+  if(from) return;
+  const choices=rotationChoices(ms), sig=S.cur+':'+choices.join(',');
+  if(el.dataset.sig===sig) return;
+  const old=el.dataset.event===S.cur?el.value:'';
+  el.dataset.event=S.cur; el.dataset.sig=sig;
+  el.innerHTML='<option value="">'+(choices.length?'開始ラウンドを選択':'変更できるラウンドがありません')+'</option>'+
+    choices.map(key=>{const [c,r]=key.split('-');return '<option value="'+key+'">'+c+'巡目・第'+r+'ラウンドから</option>';}).join('');
+  if(choices.includes(old)) el.value=old;
+}
+$('rotateGo').onclick=()=>{
+  const ev=S.events[S.cur],key=$('rotateFrom').value;
+  if(needEvent() || ev.rotation) return;
+  if(!rotationChoices(evMatches(ev)).includes(key)) return toast('未開始のラウンドを選んでください',true);
+  const [c,r]=key.split('-').map(Number);
+  if(!confirm(c+'巡目・第'+r+'ラウンド以降のコートを変更します。まだ試合を始めていないことを確認してください。')) return;
+  teamOp('残り試合のコート交代',{rotation:{c,r}})?.then(()=>toast('コートを変更しました'),()=>toast('得点などが更新されました。再確認してください',true));
+};
+function assignCourts(ms, courts, from) {
   const groups = {}, sets = {}, out = {};
   ms.forEach((m) => { (groups[m.c + '-' + m.r] = groups[m.c + '-' + m.r] || []).push(m); (sets[m.c] = sets[m.c] || new Set()).add(m.a).add(m.b); });
   Object.values(groups).forEach((g) => {
     const ordered = boardOrder(g, Array.from(sets[g[0].c]), courts) || g.slice().sort((x, y) => x.k - y.k);
     ordered.forEach((m, i) => { out[m.id] = { court: (i % courts) + 1, wave: Math.floor(i / courts) + 1 }; });
   });
+  if(from && courts>1) rotateCourts(ms,courts,from,out);
   return out;
 }
 /* 順位：合計点の多い順。同点は同じ順位にして、次の番号を飛ばす（100・100・90 → 1・1・3位） */
@@ -3076,12 +3186,47 @@ function standings(teams, ms, ps) {
 /* 名前の途中で改行しない（区切りの「・」でだけ折り返す） */
 const nameList = (arr) => arr.map((n) => '<span class="nm1">' + esc(n) + '</span>').join('・');
 const mtFields = (list) => { const o = {}; list.forEach((m) => { const { id, ...d } = m; o['mt.' + id] = d; }); return o; };
+// 参加者には申告の権限だけを付与し、運営端末が同じ試合の申告と結果を一緒に更新する。
+function autoWrites(eid,id,ev,d) {
+  const m=ev?.mt?.[id];
+  if (!m || !d || !ev.reportOpen || !ev.shown || ev.status!=='open' || ev.recovering ||
+      d.a!==m.a || d.b!==m.b || d.base!==(m.version||'') || !okTotal(d.ta) || !okTotal(d.tb)) return [];
+  const op={id:rid('o'),type:'edit',eid,tapAt:now(),items:[{id,name:'参加者入力 '+d.ta+'対'+d.tb}]};
+  const data=scoreData({...m,id},op,d.ta,d.tb);
+  data.scoreCheck.report=d;
+  data['mt.'+id+'.by']='参加者';
+  const path=ROOT+'/events/'+eid;
+  const log=W.opDoc(ROOT,op);
+  log.data.devName='参加者（自動反映）';
+  return W.rev(ROOT,eid,[{op:'update',path,data},{op:'delete',path:path+'/reports/'+id},log]);
+}
+const processing=new Map();
+function processReports(ev,pending) {
+  if (!ev.reportOpen || !ev.shown || ev.status!=='open' || ev.recovering || BK.restoring ||
+      !S.reportReady || (S.mode==='fire' && !RS.verified && !RS.compat28)) return;
+  const eid=S.cur;
+  for (const m of pending) {
+    const key=eid+'/'+m.id;
+    if (processing.has(key)) continue;
+    processing.set(key,true);
+    const task=B.autoScore ? B.autoScore(eid,m.id) : B.commit(autoWrites(eid,m.id,ev,S.reports.get(m.id)));
+    task.catch(()=>{
+      if (S.cur===eid && hasReport(m)) toast('得点の自動反映を再試行します。通信状態を確認してください',true);
+    }).finally(()=>{
+      setTimeout(()=>{
+        processing.delete(key);
+        if (S.cur===eid && S.reports?.has(m.id)) renderReports();
+      },3000);
+    });
+  }
+}
 function watchScores() {
   const cur = S.cur;
   if (!cur || S.watchingReports || (S.mode === 'fire' && !RS.verified && !RS.compat28)) return;
   S.watchingReports = true;
-  unsubCur.push(B.sub(ROOT+'/events/'+cur+'/reports', list => {
+  unsubCur.push(B.sub(ROOT+'/events/'+cur+'/reports', (list,cache) => {
     if (cur !== S.cur) return;
+    S.reportReady=!cache;
     S.reports = new Map(list.map(x=>[x.id,x.data]));
     renderReports();
     schedulePublish();
@@ -3100,12 +3245,13 @@ function renderReports() {
   $('bd-game').hidden=!pending.length;
   $('bd-game').textContent=pending.length;
   $('reportToggle').textContent=ev.reportOpen?'参加者の入力を停止':'参加者の入力を開始';
-  $('reportStatus').textContent=ev.reportOpen?'受付中。チーム公開中は参加者画面から送信できます。':'停止中。開始すると、参加者画面を開いた人が両チームの合計点を送信できます。';
-  $('reportList').innerHTML=pending.length ? '<b>確認待ち '+pending.length+'件</b>'+pending.map(m=>{
+  $('reportStatus').textContent=ev.reportOpen?'受付中。参加者の得点と訂正を自動反映します。運営画面を1台以上、通信できる状態で開いてください。':'停止中。開始すると、参加者画面を開いた人の得点入力・訂正が自動反映されます。';
+  $('reportList').innerHTML=pending.length ? '<b>未反映 '+pending.length+'件</b>'+pending.map(m=>{
     const d=S.reports.get(m.id);
     return '<div class="actions"><button type="button" class="btn small" data-review="'+esc(m.id)+'">'+
-      (hasRes(m)?'訂正依頼　':'')+m.c+'巡 第'+m.r+'R　'+esc(teamName(m.a))+' '+d.ta+' 対 '+d.tb+' '+esc(teamName(m.b))+'　確認する</button></div>';
+      (hasRes(m)?'訂正依頼　':'')+m.c+'巡 第'+m.r+'R　'+esc(teamName(m.a))+' '+d.ta+' 対 '+d.tb+' '+esc(teamName(m.b))+'　手動で確認</button></div>';
   }).join('') : '';
+  processReports(ev,pending);
 }
 $('reportToggle').onclick=async()=>{
   if (needEvent()) return;
@@ -3144,7 +3290,8 @@ $('reportList').onclick=e=>{
 function renderGame() {
   if (!S.mode) return;
   const ev = S.events[S.cur] || {}, teams = evTeams(ev), ms = evMatches(ev), ps = people(), courts = courtsOf(ev);
-  const pos = assignCourts(ms, courts), done = ms.filter(hasRes).length;
+  renderRotation(ev,ms,courts);
+  const pos = assignCourts(ms, courts, ev.rotation), done = ms.filter(hasRes).length;
   const mem = (no) => nameList(ps.filter((p) => p.team === no).map((p) => p.name));
   const waiting = unsent().filter((o) => o.eid === S.cur && o.score).length;
   const failed = rejected().filter((o) => o.eid === S.cur && o.score).length;
@@ -3210,7 +3357,7 @@ function openScore(id) {
     const d = S.reports?.get(id);
     return d?.ta !== reportAtOpen?.ta || d?.tb !== reportAtOpen?.tb || d?.base !== reportAtOpen?.base;
   };
-  const prev = resKey(m), ps = people(), pos = assignCourts(evMatches(ev), courtsOf(ev))[id] || { court: 1 };
+  const prev = resKey(m), ps = people(), pos = assignCourts(evMatches(ev), courtsOf(ev), ev.rotation)[id] || { court: 1 };
   const games = evMatches(ev);
   const gameNo = no => games.filter(x=>x.a===no || x.b===no).findIndex(x=>x.id===id)+1;
   const field = (side, no) => '<label class="field"><strong>' + esc(teamName(no)) + '（'+gameNo(no)+'試合目）</strong><small>' + nameList(ps.filter((p) => p.team === no).map((p) => p.name)) +
@@ -3654,12 +3801,13 @@ function lastResult(evs) {
 }
 function publicData() {
   const ev = S.events[S.cur] || {}, shown = !!ev.shown, teams = shown ? evTeams(ev) : [], ms = shown ? evMatches(ev) : [], ps = people();
-  const pos = assignCourts(ms, courtsOf(ev)), rm = rosterById();
+  const pos = assignCourts(ms, courtsOf(ev), ev.rotation), rm = rosterById();
   const evs = histEvents();
   const reportOpen = shown && ev.status === 'open' && ev.reportOpen === true;
   const courtMap = cleanCourtMap(ev.courtMap, courtsOf(ev));
   const state = {
-    ...(reportOpen ? { reportEvent:S.cur, allowResend:S.mode!=='fire' || RS.verified } : {}),
+    ...(ev.rotation ? {rotated:true} : {}),
+    ...(reportOpen ? { reportEvent:S.cur, autoScore:true, allowResend:S.mode!=='fire' || RS.verified } : {}),
     /* 開催日：チームを出している回（当日）はその回の日、それ以外は案内に書いた次回の開催日 */
     settings: { ...infoNow(), '開催日': shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev), ...(courtMap ? { courtMap } : {}),
     players: shown ? ps.filter((p) => p.team).map((p) => ({ name: p.name, team: p.team })) : [],

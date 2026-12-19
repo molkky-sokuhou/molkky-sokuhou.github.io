@@ -648,7 +648,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
         <ol class="flow">
           <li><div><b>「対戦・結果」を開く</b>自分のチームを選ぶと、自分の試合だけ見やすくなります。</div></li>
           <li><div><b>自分のコートで試合</b>試合後、代表者1人が「自分の試合」で両チームの2セット合計点を入力します。入力ボタンがない場合は運営へ伝えてください。</div></li>
-          <li><div><b>「順位」で確認</b>運営が登録すると合計点と順位に反映されます。点数を直すときは「自分の試合」から再送・訂正依頼をしてください。ボタンがない場合は運営へお知らせください。</div></li>
+          <li><div><b>「順位」で確認</b>送信した得点は運営端末を通じて合計点と順位に自動反映されます。点数を直すときは「自分の試合」から再送・訂正してください。ボタンがない場合は運営へお知らせください。</div></li>
         </ol>
         <div class="actions" style="margin-top:10px"><button class="btn cyan" data-go="match">対戦・結果へ</button><button class="btn" data-go="rank">順位を見る</button></div>
       </div>
@@ -679,7 +679,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="../tsukiichi-fb/admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-8　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-9　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -887,7 +887,7 @@ function courtDiagram(m, edit = false) {
     var st = d.state && typeof d.state === 'object' ? d.state : {}, set = st.settings && typeof st.settings === 'object' ? st.settings : {}, s2 = {};
     Object.keys(set).forEach(function (k) { s2[k] = str(set[k]); });
     var state = {
-      allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
+      rotated:st.rotated===true, autoScore:st.autoScore===true, allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
       players: arr(st.players).map(function (p) { return { name: str(p && p.name), team: int(p && p.team) }; }),
       teams: arr(st.teams).map(function (t) { return { no: int(t && t.no), name: str(t && t.name) }; }),
       matches: arr(st.matches).map(function (m) { m = m || {}; return { id: str(m.id), base:str(m.base), reported:m.reported===true, cycle: int(m.cycle, 1), round: int(m.round, 1), a: int(m.a), b: int(m.b), totalA: score(m.totalA), totalB: score(m.totalB), court: int(m.court, 1), wave: int(m.wave, 1) }; }),
@@ -1199,7 +1199,7 @@ function mk_boardOrder(group, teamNos, courts) {
 
 
   function alignVenue(state) {
-    if(!state || Number(state.courts)<4 || !Array.isArray(state.matches))return;
+    if(!state || state.rotated || Number(state.courts)<4 || !Array.isArray(state.matches))return;
     var groups = new Map(), cycles = new Map();
     state.matches.forEach(function(m){
       if(!cycles.has(m.cycle))cycles.set(m.cycle,new Set());
@@ -1244,8 +1244,8 @@ function mk_boardOrder(group, teamNos, courts) {
     $('sheet').innerHTML = '<h2 id="sheetTitle">自分の'+gameNo+'試合目</h2>'+
       '<b>'+esc(roundTitle(m)+wave(m))+'・'+m.court+'コート</b>'+
       '<p>両チームで点数を確認し、代表者1人が各チームの2セット合計を入力してください。</p>'+
-      (correction ? '<p>確定済みの点数は '+esc(a)+' '+m.totalA+'点 ／ '+esc(b)+' '+m.totalB+'点です。訂正は運営の確認後に反映されます。</p>' : '')+
-      (m.reported ? '<p>再送すると確認待ちの点数が置き換わります。</p>' : '')+
+      (correction ? '<p>確定済みの点数は '+esc(a)+' '+m.totalA+'点 ／ '+esc(b)+' '+m.totalB+'点です。'+(S.autoScore?'訂正すると順位も自動更新されます。':'訂正は運営の確認後に反映されます。')+'</p>' : '')+
+      (m.reported ? '<p>再送すると未反映の点数が置き換わります。</p>' : '')+
       field('reportA',m.a)+field('reportB',m.b)+'<p id="reportMsg" role="status"></p>'+
       '<button class="btn primary" id="reportSend">内容を確認</button> <button class="btn" id="reportCancel">閉じる</button>';
     $('ov').hidden=false;
@@ -1268,15 +1268,15 @@ function mk_boardOrder(group, teamNos, courts) {
       if (correction && ta===m.totalA && tb===m.totalB) { msg.textContent='確定済みと同じ点数です。'; return; }
       if (!confirmed) {
         confirmed=true;
-        msg.textContent=a+' '+ta+'点 ／ '+b+' '+tb+'点。'+(S.allowResend?'最後に送信した点数を運営が確認します。':'訂正は運営にお知らせください。');
-        send.textContent=correction?'訂正を依頼する':m.reported?'この点数で再送':'この点数を送信'; return;
+        msg.textContent=a+' '+ta+'点 ／ '+b+' '+tb+'点。'+(S.autoScore?'送信すると順位に反映されます。':S.allowResend?'最後に送信した点数を運営が確認します。':'訂正は運営にお知らせください。');
+        send.textContent=correction?(S.autoScore?'この点数に訂正':'訂正を依頼する'):m.reported?'この点数で再送':'この点数を送信'; return;
       }
       inputs.forEach(el=>el.disabled=true);
       send.disabled=cancel.disabled=true;
       msg.textContent='送信中…';
       try {
         await sendReport(eventId,mid,{a:m.a,b:m.b,ta,tb,base:m.base});
-        msg.textContent=correction?'訂正を依頼しました。運営が確認するまで順位は変わりません。':'送信しました。運営の確認後に順位に反映されます。';
+        msg.textContent=S.autoScore?'送信しました。反映後に結果と順位が自動で更新されます。':correction?'訂正を依頼しました。運営が確認するまで順位は変わりません。':'送信しました。運営の確認後に順位に反映されます。';
         send.hidden=true;
         refresh(true);
       } catch (err) {
@@ -1288,9 +1288,9 @@ function mk_boardOrder(group, teamNos, courts) {
   }
   function reportButton(m) {
     const done=mk_hasResult(m);
-    const notice=m.reported?'<p class="note">'+(done?'訂正依頼済み':'送信済み')+'・運営の確認待ち</p>':'';
+    const notice=m.reported && S.autoScore?'<p class="note">送信済み・反映待ち</p>':m.reported?'<p class="note">'+(done?'訂正依頼済み':'送信済み')+'・運営の確認待ち</p>':'';
     if (!S.reportEvent || (!S.allowResend && (done || m.reported))) return notice;
-    const label=m.reported?'点数を再送':done?'訂正を依頼':'合計点を入力';
+    const label=m.reported?'点数を再送':done?(S.autoScore?'点数を訂正':'訂正を依頼'):'合計点を入力';
     return notice+'<button class="btn '+(done || m.reported?'small':'primary')+'" type="button" data-report="'+esc(m.id)+'">'+label+'</button>';
   }
   function renderMine() {
@@ -1305,7 +1305,7 @@ function mk_boardOrder(group, teamNos, courts) {
     if(next) h+=reportButton(next);
     h+=mapPanel();
     if(list.length) h+='<h2>自分の試合予定・結果</h2><ul class="plan">'+list.map(function(m,index){
-      return '<li'+(m===next?' class="cur"':'')+'>'+badge(m,false)+'<div><div class="t">'+(index+1)+'試合目・'+roundTitle(m)+wave(m)+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div><div class="s">'+(mk_hasResult(m)?'自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点' :(m.reported?'運営の確認待ち':'結果待ち'))+'</div>'+(m===next?'':reportButton(m))+'</div></li>';
+      return '<li'+(m===next?' class="cur"':'')+'>'+badge(m,false)+'<div><div class="t">'+(index+1)+'試合目・'+roundTitle(m)+wave(m)+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div><div class="s">'+(mk_hasResult(m)?'自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点' :(m.reported?(S.autoScore?'反映待ち':'運営の確認待ち'):'結果待ち'))+'</div>'+(m===next?'':reportButton(m))+'</div></li>';
     }).join('')+'</ul>';
     var peers=S.teams.filter(function(t){return t.no!==no;});
     if(peers.length) h+='<h2>仲間のチーム</h2><ul class="favs">'+peers.filter(function(t){return favourites.includes(t.no);}).map(function(t){
@@ -1467,7 +1467,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.19-8', verBusy = false;
+  var PAGE_VER = '2026.12.19-9', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {

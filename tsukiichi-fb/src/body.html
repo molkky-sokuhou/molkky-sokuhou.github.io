@@ -120,6 +120,14 @@
           <p id="reportStatus" class="muted"></p>
           <button type="button" class="btn small" id="reportToggle"></button>
         </div>
+        <div class="box" id="rotationBox" hidden>
+          <h2 class="h">残り試合のコート交代</h2>
+          <p id="rotationHint"></p>
+          <div id="rotateControls">
+            <select class="input" aria-label="開始ラウンド" id="rotateFrom"></select>
+            <button class="btn small primary" type="button" id="rotateGo">コートを変更する</button>
+          </div>
+        </div>
         <div id="gBody" class="panel"></div>
         <div class="box">
           <h2 class="h">いまの順位</h2>
