@@ -34,7 +34,7 @@ const W = {
     const w = [];
     items.forEach((it) => {
       /* 経験豊富・評価・初心者は名簿に（次の回にも残る）。早帰り・目印はその回の受付に */
-      if (it.isNew) w.push({ op: 'set', path: root + '/roster/' + it.id, data: { name: it.name, norm: norm(it.name), exp: !!it.exp, level: it.exp ? (it.level || 5) : null, beg: !it.exp && !!it.beg, createdAt: TS, createdIn: eid } });
+      if (it.isNew) w.push({ op: 'set', path: root + '/roster/' + it.id, data: { name: it.name, norm: norm(it.name), exp: !!it.exp, level: it.exp ? (it.level || 5) : null, beg: !it.exp && !!it.beg, ...(it.pref ? { pref: it.pref } : {}), ...(it.memo ? { memo: it.memo } : {}), createdAt: TS, createdIn: eid } });
       else if (it.upd) w.push({ op: 'update', path: root + '/roster/' + it.id, data: it.upd });
       w.push({ op: 'set', path: root + '/events/' + eid + '/checkins/' + it.id, data: { name: it.name, isNew: !!it.isNew, early: !!it.early, pair: String(it.pair || '').trim(), at: TS, tapAt, tapSrv: tapSrv == null ? null : tapSrv, dev: DEV, devName, batch: opId, n: items.length, op: opId } });
     });
@@ -359,6 +359,26 @@ const hm = (t) => { if (!t) return ''; const d = new Date(t); return pad(d.getHo
 const ago = (ms) => (ms == null || !isFinite(ms)) ? '（時刻不明）' : ms < 60000 ? 'いま' : Math.floor(ms / 60000) + '分前';
 /* 名前の比べ方：全角半角・空白・カタカナひらがなの違いをそろえる */
 const norm = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, '').replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase();
+/* ===== 名前の見分け（運営の画面だけ。参加者画面のデータには入れない）：県の印と見分けメモ、似た名前 ===== */
+const PREFS = [['kagawa', '香', '香川'], ['tokushima', '徳', '徳島'], ['kochi', '高', '高知'], ['ehime', '愛', '愛媛'], ['okayama', '岡', '岡山'], ['other', '他', 'その他']];
+function prefBadge(r) { const p = PREFS.find((x) => x[0] === (r && r.pref)); return p ? '<i class="pf pf-' + p[0] + '" title="' + p[2] + '" aria-label="' + p[2] + '">' + p[1] + '</i>' : ''; }
+function prefOptions(v) { return '<option value="">県（なし）</option>' + PREFS.map((p) => '<option value="' + p[0] + '"' + (v === p[0] ? ' selected' : '') + '>' + p[2] + '</option>').join(''); }
+const cleanMemo = (v) => String(v || '').normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, 20);
+/* 似た名前：のばす音・小さい字・記号をそろえてから、1文字（5文字以上は2文字）違いまで */
+const simKey = (s) => norm(s).replace(/[ー〜~\-・.。、,]/g, '').replace(/[ぁぃぅぇぉっゃゅょゎ]/g, (c) => 'あいうえおつやゆよわ'['ぁぃぅぇぉっゃゅょゎ'.indexOf(c)]);
+function editDist(a, b) {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+  return d[b.length];
+}
+function similarNames(q, skip) {
+  const k = simKey(q); if (k.length < 2) return [];
+  return S.roster.filter((r) => !r.mergedInto && !(skip && skip.has(r.id))).filter((r) => {
+    const t = simKey(r.name); if (t === k) return true;
+    if (Math.abs(t.length - k.length) > 2) return false;
+    return editDist(t, k) <= (Math.min(t.length, k.length) >= 5 ? 2 : 1);
+  }).slice(0, 4);
+}
 
 let DEV = ls.get('dev', '');
 if (!DEV) { DEV = rid('d'); ls.set('dev', DEV); }
@@ -915,12 +935,19 @@ $('newAdd').onclick = () => {
   if (!name) { $('eq').focus(); return; }
   if (S.roster.some((r) => !r.mergedInto && r.name === name)) { toast('「' + name + '」さんは名簿にいます。上の候補から選んでください', true); return; }
   const exp = $('pExp').checked;
-  doCheckin([{ id: rid('n'), name, isNew: true, exp, level: exp ? +$('pLv').value : null, beg: !exp && $('pBeg').checked, early: $('pEarly').checked, pair: $('pPair').value.trim() }], 'new');
-  $('eq').value = ''; $('pExp').checked = false; $('pBeg').checked = false; $('pEarly').checked = false; $('pPair').value = ''; $('pLv').value = String(LV_DEFAULT); syncNewFlags();
+  doCheckin([{ id: rid('n'), name, isNew: true, exp, level: exp ? +$('pLv').value : null, beg: !exp && $('pBeg').checked, early: $('pEarly').checked, pair: $('pPair').value.trim(), pref: $('pPref').value, memo: cleanMemo($('pMemo').value) }], 'new');
+  $('eq').value = ''; $('pExp').checked = false; $('pBeg').checked = false; $('pEarly').checked = false; $('pPair').value = ''; $('pPref').value = ''; $('pMemo').value = ''; $('pLv').value = String(LV_DEFAULT); syncNewFlags();
   renderAll(); $('eq').focus();
   toast(name + ' さんを受付（はじめて）');
 };
 $('eq').addEventListener('input', renderRoster);
+$('pPref').innerHTML = prefOptions('');
+/* 似た名前の人を押すと、その人を受付の候補に選ぶ（はじめての人としては入れない） */
+$('simBox').onclick = (e) => {
+  const b = e.target.closest('[data-sim]'); if (!b || b.disabled) return;
+  const r = rosterById()[b.dataset.sim]; if (!r || r.mergedInto) return;
+  S.sel[r.id] = 1; $('eq').value = ''; renderRoster(); toast(r.name + ' さんを選びました。下の「受付」で受付します');
+};
 /* はじめての人の印：経験豊富と初心者はどちらか一方。経験豊富なら評価を選ぶ */
 function syncNewFlags() { $('pLvBox').hidden = !$('pExp').checked; }
 $('pExp').addEventListener('change', () => { if ($('pExp').checked) $('pBeg').checked = false; syncNewFlags(); });
@@ -1055,12 +1082,20 @@ function renderRoster() {
   $('newMsg').innerHTML = sameIn ? '<b>「' + esc(sameIn.name) + '」さんは受付済みです。</b>別の人なら、名前を区別できるように入れて受付してください。'
     : sameRoster ? '名簿に<b>「' + esc(sameRoster.name) + '」</b>さんがいます。同じ人なら上の候補から選んでください。別の人のときだけ、下のボタンで受付します。'
     : shown.length ? '上の候補に当てはまる人がいなければ、<b>「' + esc(q) + '」</b>さんを、はじめての人として受付できます。名前を最後まで入れてから押してください。'
-    : '<b>「' + esc(q) + '」</b>さんは名簿にいません。はじめての人として受付します。';
-  $('newAdd').textContent = (sameIn || sameRoster ? '別の人として「' : '「') + q + '」さんを、はじめての人として受付';
-  $('newAdd').classList.toggle('primary', !shown.length && !sameIn && !sameRoster && nq.length >= 2);
+    : '<b>「' + esc(q) + '」</b>さんと同じ名前の人は名簿にいません。下の「似た名前の人」でなければ、はじめての人として受付します。';
+  const inList = new Set(shown.map((r) => r.id)); if (sameRoster) inList.add(sameRoster.id);
+  const sim = q && !$('newBox').hidden ? similarNames(q, inList) : [];
+  $('simBox').hidden = !sim.length;
+  if (!sim.length && !sameIn && !sameRoster && !shown.length) $('newMsg').innerHTML = '<b>「' + esc(q) + '」</b>さんは名簿にいません。はじめての人として受付します。';
+  $('simBox').innerHTML = sim.length ? '<b>似た名前の人が名簿にいます。</b>同じ人なら押して選んでください。<div class="simlist">' + sim.map((r) => {
+    const n = (cnt[r.id] || {}).n || 0, inNow = !!done[r.id];
+    return '<button type="button" class="btn small" data-sim="' + esc(r.id) + '"' + (inNow ? ' disabled' : '') + '>' + prefBadge(r) + esc(r.name) + '<small>' + (r.memo ? esc(r.memo) + '・' : '') + (inNow ? '受付済み' : '参加' + n + '回') + '</small></button>';
+  }).join('') + '</div>' : '';
+  $('newAdd').textContent = (sameIn || sameRoster || sim.length ? '別の人として「' : '「') + q + '」さんを、はじめての人として受付';
+  $('newAdd').classList.toggle('primary', !shown.length && !sameIn && !sameRoster && !sim.length && nq.length >= 2);
   const evOk = !!(S.cur && S.events[S.cur] && S.events[S.cur].status === 'open');
-  $('rList').innerHTML = !evOk ? '' : shown.map((r) => '<label class="rc"><input type="checkbox" data-q="' + esc(r.id) + '"' + (S.sel[r.id] ? ' checked' : '') + '><span>' + esc(r.name) +
-      '<small>' + (r.exp ? '経験豊富' : r.beg ? '初心者' : '名簿') + ((cnt[r.id] || {}).n ? '・参加' + cnt[r.id].n + '回' : '') + '</small></span></label>').join('')
+  $('rList').innerHTML = !evOk ? '' : shown.map((r) => '<label class="rc"><input type="checkbox" data-q="' + esc(r.id) + '"' + (S.sel[r.id] ? ' checked' : '') + '><span><b class="rcn">' + prefBadge(r) + esc(r.name) + '</b>' +
+      '<small>' + (r.memo ? esc(r.memo) + '・' : '') + (r.exp ? '経験豊富' : r.beg ? '初心者' : '名簿') + ((cnt[r.id] || {}).n ? '・参加' + cnt[r.id].n + '回' : '') + '</small></span></label>').join('')
     || '<span class="muted">' + (q ? (sameIn ? '「' + esc(sameIn.name) + '」さんは受付済みです' : '名簿に「' + esc(q) + '」に当てはまる人はいません')
       : S.roster.length ? '名簿の人は全員受付済みです' : S.sync.roster && !S.sync.roster.cache ? 'まだ名簿がありません。設定タブの「架空の名簿24人を入れる」で入れられます' : '名簿を読み込んでいます…') + '</span>';
   $('rList').querySelectorAll('[data-q]').forEach((c) => { c.onchange = () => { if (c.checked) S.sel[c.dataset.q] = 1; else delete S.sel[c.dataset.q]; updateQ(); }; });
@@ -1167,7 +1202,7 @@ function renderList() {
   $('plist').innerHTML = (cs.length ? cs.map((c) => {
     const r = rm[c.id] || {};
     const st = c.pending ? '<span class="st wait">送信待ち</span>' : '<span class="st ok">確認済み ' + hms(c.at) + '</span>';
-    return '<li><button class="prow" data-c="' + esc(c.id) + '"><span class="pname">' + esc(c.name) + '</span>' +
+    return '<li><button class="prow" data-c="' + esc(c.id) + '"><span class="pname">' + prefBadge(r) + esc(c.name) + (r.memo ? '<small class="pmemo">' + esc(r.memo) + '</small>' : '') + '</span>' +
       (c.isNew ? '<span class="tag cy">はじめて</span>' : '') + (r.exp ? '<span class="tag">経験豊富</span>' : r.beg ? '<span class="tag beg">初心者</span>' : '') + (c.early ? '<span class="tag early">早帰り</span>' : '') + (c.pair ? '<span class="tag pod">目印 ' + esc(c.pair) + '</span>' : '') + (c.team ? '<span class="tag cy">チーム ' + esc(teamName(c.team)) + '</span>' : '') +
       (c.dev && c.dev !== DEV ? '<span class="by">' + esc(c.devName || '別の端末') + '</span>' : '') + st + '</button></li>';
   }).join('') : '<li class="muted">' + (S.sync.checkins && !S.sync.checkins.cache ? 'まだ誰も受付していません' : '受付を読み込んでいます…') + '</li>') +
@@ -2189,7 +2224,7 @@ function renderTeamPeople(ps) {
   const a = document.activeElement, keep = a && a.dataset && a.dataset.pair ? { id: a.dataset.pair, s: a.selectionStart, e: a.selectionEnd } : null;
   setTimeout(() => { if (!keep) return; const n = $('tmPeople').querySelector('[data-pair="' + keep.id + '"]'); if (n && document.activeElement !== n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch (e) {} } }, 0);
   $('tmPeople').innerHTML = ps.length ? ps.slice().sort((a, b) => (b.exp - a.exp) || b.level - a.level || (a.name < b.name ? -1 : 1)).map((p) =>
-    '<li class="tmrow"><span class="nm">' + esc(p.name) + (p.pending ? ' <small class="muted">送信待ち</small>' : '') + '</span><span class="ctl">' +
+    '<li class="tmrow"><span class="nm">' + prefBadge(rosterById()[p.id]) + esc(p.name) + (p.pending ? ' <small class="muted">送信待ち</small>' : '') + '</span><span class="ctl">' +
     '<button type="button" class="tg" data-exp="' + esc(p.id) + '" aria-pressed="' + p.exp + '">経験豊富</button>' +
     (p.exp ? '<select data-lv="' + esc(p.id) + '" aria-label="' + esc(p.name) + 'の評価">' + LV.map((v) => '<option' + (v === p.level ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' : '') +
     '<button type="button" class="tg" data-beg="' + esc(p.id) + '" aria-pressed="' + p.beg + '">初心者</button>' +
@@ -2910,11 +2945,11 @@ function renderRec() {
   if (!S.mode) return;
   const st = personStats(REC.scope === 'season'), rm = rosterById(), q = norm(REC.q);
   const mergedBy = {}; S.roster.forEach((r) => { if (r.mergedInto) (mergedBy[resolveId(r.id, rm)] = mergedBy[resolveId(r.id, rm)] || []).push(r.name); });
-  const list = liveRoster().filter((r) => !q || norm(r.name).includes(q) || (mergedBy[r.id] || []).some((n) => norm(n).includes(q)))
+  const list = liveRoster().filter((r) => !q || norm(r.name).includes(q) || norm(r.memo).includes(q) || (mergedBy[r.id] || []).some((n) => norm(n).includes(q)))
     .map((r) => ({ r, s: st[r.id] || { n: 0, win: 0, top3: 0 } })).sort((a, b) => b.s.n - a.s.n || b.s.win - a.s.win || (a.r.name < b.r.name ? -1 : 1));
   document.querySelectorAll('#recScope [data-sc]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sc === REC.scope ? 'true' : 'false'));
   $('recCount').textContent = '記録 ' + new Set(S.hist.map((h) => h.date)).size + '大会・' + liveRoster().length + '人';
-  $('recList').innerHTML = list.length ? list.map((x) => '<li><button type="button" class="prow" data-pp="' + esc(x.r.id) + '"><span class="pname">' + esc(x.r.name) + '</span>' +
+  $('recList').innerHTML = list.length ? list.map((x) => '<li><button type="button" class="prow" data-pp="' + esc(x.r.id) + '"><span class="pname">' + prefBadge(x.r) + esc(x.r.name) + (x.r.memo ? '<small class="pmemo">' + esc(x.r.memo) + '</small>' : '') + '</span>' +
     (mergedBy[x.r.id] ? '<span class="tag cy">' + esc('まとめた人：' + mergedBy[x.r.id].join('・')) + '</span>' : '') + ((x.s.dup || []).length ? '<span class="tag early">要確認</span>' : '') +
     '<span class="rstat"><span>参加 ' + x.s.n + '回</span>' + (x.s.win ? '<span>優勝 ' + x.s.win + '</span>' : '') + (x.s.top3 ? '<span>3位以内 ' + x.s.top3 + '</span>' : '') + '</span></button></li>').join('')
     : '<li class="muted">' + (q ? '「' + esc(REC.q) + '」に当てはまる人はいません' : 'まだ名簿がありません') + '</li>';
@@ -2939,6 +2974,11 @@ function openPerson(pid) {
   const ngSet = ngMap(rm)[pid] || new Set(), ngList = [...ngSet].map((id) => rm[id]).filter(Boolean).sort((a, b) => (a.name < b.name ? -1 : 1));
   $('sheet').innerHTML = '<h2 id="sheetTitle">' + esc(me.name) + 'さんの記録</h2>' +
     '<p>参加 ' + s.n + '回・優勝 ' + s.win + '回・3位以内 ' + s.top3 + '回（通算）</p>' +
+    '<details class="subbox"' + (me.pref || me.memo ? '' : ' open') + '><summary><b>県と見分けメモ</b>' + (me.pref || me.memo ? '　' + prefBadge(me) + esc(me.memo || '') : '') + '</summary>' +
+    '<p class="muted">似た名前の人と見分けるための印です。運営の画面だけに出ます。</p>' +
+    '<div class="actions"><select class="input" id="ppPref" aria-label="県" style="flex:0 1 9em">' + prefOptions(me.pref || '') + '</select>' +
+    '<input class="input" id="ppMemo" maxlength="20" autocomplete="off" placeholder="例：GODの友達" aria-label="見分けメモ" style="flex:1 1 10em" value="' + esc(me.memo || '') + '"></div>' +
+    '<p class="err" id="ppMsg" role="status"></p><button class="btn small" id="ppSave" type="button">保存する</button></details>' +
     '<details class="subbox"><summary><b>名前の変更</b></summary>' +
     '<p class="muted">参加履歴と成績はそのまま残ります。別の人の記録とは合算しません。</p>' +
     '<label for="renameInput">新しい名前（30文字まで）</label><input class="input" id="renameInput" maxlength="30" autocomplete="off" value="' + esc(me.name) + '">' +
@@ -2965,6 +3005,13 @@ function openPerson(pid) {
     '<div class="actions"><button class="btn ghost" id="ppClose" type="button">閉じる</button></div>';
   $('ov').hidden = false;
   $('ppClose').onclick = closeSheet;
+  $('ppSave').onclick = () => {
+    const live = rosterById()[pid], pref = $('ppPref').value, memo = cleanMemo($('ppMemo').value);
+    if (!live || live.mergedInto || (live.pref || '') !== (me.pref || '') || (live.memo || '') !== (me.memo || '')) { $('ppMsg').textContent = 'ほかの端末で直されました。閉じて開き直してください。'; return; }
+    if (pref === (me.pref || '') && memo === (me.memo || '')) { $('ppMsg').textContent = '直したところはありません。'; return; }
+    const p = recOp(me.name + 'さんの県・見分けメモ', [{ op: 'update', path: ROOT + '/roster/' + pid, data: { pref, memo } }]);
+    if (p) { closeSheet(); p.then(() => toast('保存しました'), () => toast('保存できませんでした', true)); }
+  };
   const input = $('renameInput'), go = $('renameGo'), error = $('renameErr');
   let confirmedName = '';
   input.oninput = () => {

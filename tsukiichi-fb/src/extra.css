@@ -177,3 +177,19 @@ html, body { overscroll-behavior-y: none; }
 .actions.pair { align-items: stretch; }
 ol.mini li.muted { display: block; }
 .linkbtn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* ===== 名前の見分け（県の印・見分けメモ・似た名前） ===== */
+.pf { font-style: normal; display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; margin-right: 4px; border-radius: 5px; font-size: .78em; font-weight: 900; line-height: 1; vertical-align: .1em; color: #fff; flex: none; }
+.pf-kagawa { background: #2f6fb3; }
+.pf-tokushima { background: #2f7d4f; }
+.pf-kochi { background: #c2492c; }
+.pf-ehime { background: #d98a12; }
+.pf-okayama { background: #7a4aa8; }
+.pf-other { background: #6b6f78; }
+.pmemo { margin-left: 6px; font-size: .78em; font-weight: 700; color: var(--muted, #777); }
+.simbox { margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--yellow, #e0b400); background: var(--warn-soft, #fff1c9); line-height: 1.6; }
+.simlist { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.simlist .btn { display: inline-flex; align-items: center; gap: 2px; }
+.simlist .btn small { margin-left: 6px; font-weight: 700; opacity: .8; }
+.rc .rcn { display: block; font-weight: 900; }
+.rc .rcn .pf { vertical-align: .08em; }

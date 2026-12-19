@@ -737,7 +737,7 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.20-2　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.20-3　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -1764,7 +1764,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.20-2', verBusy = false;
+  var PAGE_VER = '2026.12.20-3', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {

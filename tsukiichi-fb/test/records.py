@@ -31,7 +31,7 @@ async def main():
         previous = hist()
         before_stats = await stats(A,'ゆい')
         await person(A,'ゆい')
-        await A.click('#sheet summary')
+        await A.click('#sheet summary:has-text("名前の変更")')
         for bad in ['　', 'ゆい', ' ソウタ ']:
             await A.fill('#renameInput',bad)
             await A.click('#renameGo')

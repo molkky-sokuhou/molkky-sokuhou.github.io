@@ -44,7 +44,7 @@ async def main():
         evd=[v for k,v in docs().items() if k.count('/')==3 and '/events/' in k and v.get('status')=='open'][0]
         ok(evd.get('reportOpen') is True and len(evd.get('pin') or '')==4 and d['state'].get('pinOn') is True,'チームを出すと、参加者の結果入力が始まり、PINもできる（ボタンを押さなくてよい）')
         body=docs()['public/tsukiichi_proto']['body']
-        bad=[k for k in ('"exp"','"level"','"beg"','"early"','"pair"','"rid"','"dev"','"uid"','8wvI','mergedInto','keepName') if k in body]
+        bad=[k for k in ('"exp"','"level"','"beg"','"early"','"pair"','"rid"','"dev"','"uid"','8wvI','mergedInto','keepName','"pref"','"memo"','"pin"') if k in body]
         ok(not bad,'公開データに運営だけの印（経験豊富・評価・初心者・早帰り・目印・端末・UID・まとめ）が入っていない '+str(bad))
         await reload(V); await V.click('#t-match'); await V.wait_for_timeout(300)
         mt=await V.inner_text('#p-match'); ok('第1ラウンド' in mt and '1コート' in mt,'参加者画面の「試合・コート」にラウンドとコートが出る')
