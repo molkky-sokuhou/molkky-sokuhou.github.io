@@ -27,6 +27,24 @@ async def main():
         ok(len(hist())==48,'架空の過去の記録 3大会×16人')
         ok(await stats(A,'はると')==[2,0,0] or (await stats(A,'はると'))[0]==2,'まとめる前：はると 参加2回 '+str(await stats(A,'はると')))
         ok((await stats(A,'ハルト'))[0]==1,'まとめる前：ハルト（間違えて登録）参加1回')
+        # 名前の変更は同じ名簿IDを維持する
+        previous = hist()
+        before_stats = await stats(A,'ゆい')
+        await person(A,'ゆい')
+        await A.click('#sheet summary')
+        for bad in ['　', 'ゆい', ' ソウタ ']:
+            await A.fill('#renameInput',bad)
+            await A.click('#renameGo')
+            assert await A.inner_text('#renameErr')
+        await A.fill('#renameInput','ゆいこ')
+        await A.click('#renameGo')
+        await A.fill('#renameInput','ゆいちゃん')
+        await A.click('#renameGo')
+        assert roster('r02')['name']=='ゆい'
+        await A.click('#renameGo')
+        await B.wait_for_function("window.__tk.S.roster.some(r=>r.id==='r02' && r.name==='ゆいちゃん')")
+        assert hist()==previous and await stats(B,'ゆいちゃん')==before_stats
+        ok(True,'名前の変更・空欄と重複の防止・再確認・別端末への反映・成績維持')
         # 受付の名簿は参加回数の多い順・回数つき
         await A.click('.nb[data-ph=entry]'); await A.wait_for_timeout(300)
         first=(await A.locator('#rList .rc span').first.inner_text()).replace('\n',' ')
@@ -90,6 +108,7 @@ async def main():
         await A.wait_for_timeout(1500); n0=len(hist()); before=(await stats(A,'はると'))[0]
         await A.click('.nb[data-ph=set]'); await A.click('#evNew'); await A.wait_for_timeout(300)
         sm=await A.inner_text('#sheet'); ok('12人の参加の記録を残します' in sm and '1位' in sm,'締める前に、残す記録の人数と1位が出る：'+[l for l in sm.split('\n') if '記録を残します' in l][0][:60])
+        if await A.is_visible('#evAck'): await A.check('#evAck')
         await A.click('#evYes'); await A.wait_for_timeout(3000)
         ok(len(hist())==n0+12,'新しい回を始めると、前の回の12人の記録が残る')
         e_old=[v for k,v in docs().items() if k.count('/')==3 and '/events/' in k and v.get('status')=='closed'][0]

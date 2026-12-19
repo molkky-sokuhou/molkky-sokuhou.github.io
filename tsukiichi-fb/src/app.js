@@ -2094,6 +2094,10 @@ function openPerson(pid) {
   const ngSet = ngMap(rm)[pid] || new Set(), ngList = [...ngSet].map((id) => rm[id]).filter(Boolean).sort((a, b) => (a.name < b.name ? -1 : 1));
   $('sheet').innerHTML = '<h2 id="sheetTitle">' + esc(me.name) + 'さんの記録</h2>' +
     '<p>参加 ' + s.n + '回・優勝 ' + s.win + '回・3位以内 ' + s.top3 + '回（通算）</p>' +
+    '<details class="subbox"><summary><b>名前の変更</b></summary>' +
+    '<p class="muted">参加履歴と成績はそのまま残ります。別の人の記録とは合算しません。</p>' +
+    '<label for="renameInput">新しい名前（30文字まで）</label><input class="input" id="renameInput" maxlength="30" autocomplete="off" value="' + esc(me.name) + '">' +
+    '<p class="err" id="renameErr" role="alert"></p><button class="btn small" id="renameGo" type="button">変更内容を確認</button></details>' +
     ((s.dup || []).length ? '<p class="warnline">同じ日の記録が2件あります（' + esc(s.dup.map(fmtDate).join('・')) + '）。いまは良い方の順位で数えています。別の人の記録なら、チェックして別の人へ移してください。</p>' : '') +
     (rows.length ? '<ul class="hrows">' + rows.map((h) => '<li><label><input type="checkbox" data-hr="' + esc(h.id) + '"><span><b>' + esc(fmtDate(h.date)) + '</b> ' + esc(h.ename || '') +
       '<br><small>' + esc(h.team || '') + '・' + (h.rank ? h.rank + '位' : '順位対象外') + (h.teams ? '／' + h.teams + 'チーム' : '') + (h.total != null ? '・' + h.total + '点' : '') + (h.rid !== pid ? '・記録の名前「' + esc((rm[h.rid] || {}).name || h.name) + '」' : '') + '</small></span></label></li>').join('') + '</ul>'
@@ -2116,6 +2120,48 @@ function openPerson(pid) {
     '<div class="actions"><button class="btn ghost" id="ppClose" type="button">閉じる</button></div>';
   $('ov').hidden = false;
   $('ppClose').onclick = closeSheet;
+  const input = $('renameInput'), go = $('renameGo'), error = $('renameErr');
+  let confirmedName = '';
+  input.oninput = () => {
+    confirmedName = '';
+    error.textContent = '';
+    go.textContent = '変更内容を確認';
+    go.classList.remove('primary');
+  };
+  go.onclick = () => {
+    const name = input.value.trim().replace(/\s+/g, ' ');
+    const live = rosterById()[pid];
+    if (!live || live.mergedInto || live.name !== me.name) {
+      error.textContent = '名簿が変更されました。閉じて開き直してください。';
+      return;
+    }
+    if (!norm(name) || name === me.name) {
+      error.textContent = '現在と違う名前を入力してください。';
+      return;
+    }
+    if (liveRoster().some((r) => r.id !== pid && norm(r.name) === norm(name))) {
+      error.textContent = '名簿に同じ名前の人がいます。区別できる名前にしてください。';
+      return;
+    }
+    if (confirmedName !== name) {
+      confirmedName = name;
+      go.textContent = '「' + me.name + '」を「' + name + '」に変更する';
+      go.classList.add('primary');
+      return;
+    }
+    const data = { name, norm: norm(name), nameChk: { v: me.name, op: rid('o') } };
+    const pending = recOp(me.name + 'さんの名前を「' + name + '」に変更', [
+      { op: 'update', path: ROOT + '/roster/' + pid, data }
+    ]);
+    if (!pending) return;
+    closeSheet();
+    if (REC.q) {
+      $('recQ').value = REC.q = name;
+      renderRec();
+    }
+    pending.then(() => toast('名前を「' + name + '」に変更しました'),
+      () => toast('名前を変更できませんでした。名簿と通信状態を確認してください。', true));
+  };
   /* 同じチームにしない人：両方の名簿に書く（いまの回があれば rev も変え、ほかの端末で開いている抽選案の「決める」を断る） */
   const ngWrite = (w, label) => B.commit(S.cur ? W.rev(ROOT, S.cur, w) : w).then(() => { toast(label); openPerson(pid); }, (e) => toast('保存できませんでした（' + ((e && e.code) || '') + '）。電波を確かめてください', true));
   $('ngAdd').onclick = () => {
