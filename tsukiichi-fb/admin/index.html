@@ -672,7 +672,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.19-7　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.19-8　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -957,7 +957,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.19-7　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.19-8　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1091,8 +1091,9 @@ function fakeServerCommit(db, writes, now) {
       else if (kind === 'reports') {
         const ev = docs['staff/'+box+'/events/'+e], m = ev?.mt?.[id];
         const total = n => Number.isInteger(n) && n >= 0 && n <= 100;
-        ok = del || (!before && ev?.status === 'open' && ev.shown === true && ev.reportOpen === true &&
-          docs['staff/'+box]?.currentEvent === e && m && m.ta === null && m.tb === null &&
+        const check = after['staff/'+box+'/events/'+e]?.scoreCheck;
+        ok = del ? (!before || (check?.id===id && same(check.report,before))) : (ev?.status === 'open' && ev.shown === true && ev.reportOpen === true &&
+          docs['staff/'+box]?.currentEvent === e && m && (m.ta !== next.ta || m.tb !== next.tb) &&
           next.a === m.a && next.b === m.b && next.base === (m.version || '') &&
           Object.keys(next).every(k => ['a','b','ta','tb','base'].includes(k)) && total(next.ta) && total(next.tb));
       }
@@ -1159,7 +1160,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.19-7';
+const VER = '2026.12.19-8';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -1233,7 +1234,7 @@ const chunks = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 /* ===== Firestore のルール（運営アカウントの番号＝UIDで判定）。設定タブでUID入りの全文をコピーできる ===== */
 /* ルールの版：ルールの中身を変えたときだけ上げる（アプリの版とは別）。
    本番のルールは rulesVer/N（N は自分の版以下）だけ読ませる。この画面の版 N が読めなければ本番が古い。N+1 が読めれば、この画面の方が古い */
-const RULES_NO = 28, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
+const RULES_NO = 29, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
 const RULES = `rules_version = '2';
 // 月いちモルック Firebase版のルール：ルールの版 ${RULES_VER}（システムタブで、本番のルールが最新か分かります）
 service cloud.firestore {
@@ -1398,7 +1399,7 @@ service cloud.firestore {
       allow read: if isStaff();
       allow create: if isStaff() && isOpen(box, e);
     }
-    // 参加者が送れるのは公開中の未確定試合への申告だけ。確定・訂正は運営のみ。
+    // 参加者が送れるのは公開中の試合への申告・訂正依頼だけ。確定・訂正は運営のみ。
     match /staff/{box}/events/{e}/reports/{mid} {
       function validReport() {
         let ev = get(pathOf(box,'events',e)).data;
@@ -1406,13 +1407,19 @@ service cloud.firestore {
         let d = request.resource.data;
         return ev.status == 'open' && ev.shown == true && ev.reportOpen == true
           && get(/databases/$(database)/documents/staff/$(box)).data.currentEvent == e
-          && m.ta == null && m.tb == null && m.a == d.a && m.b == d.b
+          && m.a == d.a && m.b == d.b && (m.ta != d.ta || m.tb != d.tb)
           && d.base == m.get('version','')
           && d.keys().hasOnly(['a','b','ta','tb','base'])
           && d.ta is int && d.tb is int && d.ta >= 0 && d.tb >= 0 && d.ta <= 100 && d.tb <= 100;
       }
-      allow create: if validReport();
-      allow read, delete: if isStaff();
+      // 運営が確認した後に届いた再送を、古い確認画面の確定で消さない。
+      function reviewed() {
+        let check = getAfter(pathOf(box,'events',e)).data.scoreCheck;
+        return check.id == mid && check.get('report',null) == resource.data;
+      }
+      allow create, update: if validReport();
+      allow read: if isStaff();
+      allow delete: if isStaff() && (resource == null || reviewed());
     }
     match /staff/{box}/events/{e}/devices/{d} {
       allow read, create, update: if isStaff();
@@ -3071,7 +3078,7 @@ const nameList = (arr) => arr.map((n) => '<span class="nm1">' + esc(n) + '</span
 const mtFields = (list) => { const o = {}; list.forEach((m) => { const { id, ...d } = m; o['mt.' + id] = d; }); return o; };
 function watchScores() {
   const cur = S.cur;
-  if (!cur || S.watchingReports || (S.mode === 'fire' && !RS.verified)) return;
+  if (!cur || S.watchingReports || (S.mode === 'fire' && !RS.verified && !RS.compat28)) return;
   S.watchingReports = true;
   unsubCur.push(B.sub(ROOT+'/events/'+cur+'/reports', list => {
     if (cur !== S.cur) return;
@@ -3085,7 +3092,7 @@ function watchScores() {
 }
 function hasReport(m) {
   const d=S.reports?.get(m.id);
-  return !!d && !hasRes(m) && d.a===m.a && d.b===m.b && d.base===(m.version||'');
+  return !!d && d.a===m.a && d.b===m.b && d.base===(m.version||'');
 }
 function renderReports() {
   const ev = S.events[S.cur] || {};
@@ -3097,15 +3104,15 @@ function renderReports() {
   $('reportList').innerHTML=pending.length ? '<b>確認待ち '+pending.length+'件</b>'+pending.map(m=>{
     const d=S.reports.get(m.id);
     return '<div class="actions"><button type="button" class="btn small" data-review="'+esc(m.id)+'">'+
-      m.c+'巡 第'+m.r+'R　'+esc(teamName(m.a))+' '+d.ta+' 対 '+d.tb+' '+esc(teamName(m.b))+'　確認する</button></div>';
+      (hasRes(m)?'訂正依頼　':'')+m.c+'巡 第'+m.r+'R　'+esc(teamName(m.a))+' '+d.ta+' 対 '+d.tb+' '+esc(teamName(m.b))+'　確認する</button></div>';
   }).join('') : '';
 }
 $('reportToggle').onclick=async()=>{
   if (needEvent()) return;
   const cur=S.cur, open=!S.events[cur].reportOpen;
   if (open && S.mode==='demo') return toast('参加者からの送信は本番で使えます',true);
-  if (open && S.mode==='fire' && !RS.verified && await checkRules()!=='ok')
-    return toast('システムでルール R28 を公開してください',true);
+  if (open && S.mode==='fire' && !RS.verified && await checkRules()!=='ok' && !RS.compat28)
+    return toast('システムでルール R29 を公開してください',true);
   if (cur!==S.cur || needEvent()) return;
   teamOp(open?'参加者の入力を開始':'参加者の入力を停止',{reportOpen:open});
 };
@@ -3118,7 +3125,21 @@ $('reportList').onclick=e=>{
   $('sc_a').value=d.ta;
   $('sc_b').value=d.tb;
   $('scSave').textContent='確認して確定';
-  $('scErr').textContent='参加者の申告です。点数を確認し、必要なら修正してください。';
+  const m=S.events[S.cur].mt[id];
+  if (hasRes(m)) {
+    const keep = document.createElement('button');
+    keep.type = 'button';
+    keep.className = 'btn small ghost';
+    keep.id = 'scKeep';
+    keep.textContent = '訂正せず現在の点数を維持（'+m.ta+'対'+m.tb+'）';
+    keep.onclick = () => {
+      $('sc_a').value = m.ta;
+      $('sc_b').value = m.tb;
+      $('scSave').click();
+    };
+    $('scCancel').after(keep);
+  }
+  $('scErr').textContent=hasRes(m) ? '訂正依頼です。現在の確定点は '+m.ta+' 対 '+m.tb+' です。' : '参加者の申告です。点数を確認し、必要なら修正してください。';
 };
 function renderGame() {
   if (!S.mode) return;
@@ -3168,11 +3189,12 @@ function submitScore(op, m, ta, tb) {
   const issue = ruleWarning(true);
   if (issue) { $('scErr').textContent = issue; return; }
   const data = scoreData(m, op, ta, tb);
+  if (S.reports?.has(m.id)) data.scoreCheck.report = S.reports.get(m.id);
   // R26 でのみ、開催回の変更も含めて古い書き込みを拒否する。
   if (S.mode === 'fire' && RS.compat26) data.chk = { base: S.events[op.eid].rev || '', op: op.id };
   const path = ROOT + '/events/' + op.eid;
   const writes = [{ op:'update', path, data }];
-  if (S.reports?.has(m.id) || S.events[op.eid].reportOpen && (S.mode!=='fire' || RS.verified))
+  if (S.reports?.has(m.id) || S.events[op.eid].reportOpen && (S.mode!=='fire' || RS.verified || RS.compat28))
     writes.push({op:'delete',path:path+'/reports/'+m.id});
   const pending = runOp(op, writes);
   closeSheet();
@@ -3183,8 +3205,15 @@ function openScore(id) {
   const ev = S.events[S.cur] || {}, m = evMatches(ev).find((x) => x.id === id); if (!m) return;
   const eid = S.cur;
   let warned = null;
+  const reportAtOpen = S.reports?.get(id);
+  const reportChanged = () => {
+    const d = S.reports?.get(id);
+    return d?.ta !== reportAtOpen?.ta || d?.tb !== reportAtOpen?.tb || d?.base !== reportAtOpen?.base;
+  };
   const prev = resKey(m), ps = people(), pos = assignCourts(evMatches(ev), courtsOf(ev))[id] || { court: 1 };
-  const field = (side, no) => '<label class="field"><strong>' + esc(teamName(no)) + '</strong><small>' + nameList(ps.filter((p) => p.team === no).map((p) => p.name)) +
+  const games = evMatches(ev);
+  const gameNo = no => games.filter(x=>x.a===no || x.b===no).findIndex(x=>x.id===id)+1;
+  const field = (side, no) => '<label class="field"><strong>' + esc(teamName(no)) + '（'+gameNo(no)+'試合目）</strong><small>' + nameList(ps.filter((p) => p.team === no).map((p) => p.name)) +
     '</small><input class="input" id="sc_' + side + '" inputmode="numeric" autocomplete="off" aria-label="' + esc(teamName(no)) + 'の2セット合計点" placeholder="0〜100" value="' + (prev ? m['t' + side] : '') + '"></label>';
   $('sheet').innerHTML = '<h2 id="sheetTitle">第' + m.r + 'ラウンド・コート' + pos.court + '</h2><p>各チームの2セット合計点を入力してください。</p>' + field('a', m.a) + field('b', m.b) +
     '<div class="err" id="scErr" role="alert"></div><div class="actions"><button class="btn primary" id="scSave" type="button">保存する</button><button class="btn ghost" id="scCancel" type="button">閉じる</button></div>' +
@@ -3219,6 +3248,7 @@ function openScore(id) {
     if (needEvent()) return;
     const cur = evMatches(S.events[S.cur]).find((x) => x.id === id);
     if (S.cur !== eid || !cur || cur.a !== m.a || cur.b !== m.b) { $('scErr').textContent = '対戦表が作り直されたため保存しませんでした。最新の対戦表から入れ直してください'; return; }
+    if (reportChanged()) { $('scErr').textContent='申告が更新されました。閉じて最新の点数を確認してください。'; return; }
     /* 画面を開いたあとに、ほかの端末がこの試合の結果を入れた・取り消したとき */
     if (scoreVersion(cur) !== scoreVersion(m) && (!force || warned !== scoreVersion(cur))) {
       warned = scoreVersion(cur);
@@ -3226,7 +3256,7 @@ function openScore(id) {
       if (!$('scForce')) { const b = document.createElement('button'); b.className = 'btn small'; b.id = 'scForce'; b.type = 'button'; b.textContent = '今のマスの数字で上書きする'; b.onclick = () => send(true); $('scErr').after(b); }
       return;
     }
-    if (resKey(cur) === v.a + ',' + v.b) { closeSheet(); toast('同じ結果が入っています'); return; }
+    if (!reportAtOpen && resKey(cur) === v.a + ',' + v.b) { closeSheet(); toast('同じ結果が入っています'); return; }
     const op = { id: rid('o'), type: 'edit', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: [{ id, name: teamName(m.a) + ' 対 ' + teamName(m.b) + '（' + v.a + '対' + v.b + '）' }], tapAt: now() };
     submitScore(op, cur, v.a, v.b);
   };
@@ -3234,6 +3264,7 @@ function openScore(id) {
   if ($('scClear')) {
     let armed = false;
     $('scClear').onclick = () => {
+      if (reportChanged()) { $('scErr').textContent='申告が更新されました。閉じて確認してください。'; return; }
       if (!armed) { armed = true; $('scClear').textContent = 'もう一度押すと取り消します'; $('scClear').classList.remove('ghost'); $('scClear').classList.add('primary'); return; }
       if (needEvent()) return;
       const cur = evMatches(S.events[S.cur]).find((x) => x.id === id);
@@ -3628,7 +3659,7 @@ function publicData() {
   const reportOpen = shown && ev.status === 'open' && ev.reportOpen === true;
   const courtMap = cleanCourtMap(ev.courtMap, courtsOf(ev));
   const state = {
-    ...(reportOpen ? { reportEvent:S.cur } : {}),
+    ...(reportOpen ? { reportEvent:S.cur, allowResend:S.mode!=='fire' || RS.verified } : {}),
     /* 開催日：チームを出している回（当日）はその回の日、それ以外は案内に書いた次回の開催日 */
     settings: { ...infoNow(), '開催日': shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev), ...(courtMap ? { courtMap } : {}),
     players: shown ? ps.filter((p) => p.team).map((p) => ({ name: p.name, team: p.team })) : [],
@@ -4997,7 +5028,7 @@ function realUid() {
 }
 /* ===== ルールの公開（システムタブのボタン。Firebase の持ち主の Google アカウントでログインして、Firebase Rules API で公開する） =====
    OAuth のクライアントID は conf/deploy に置く（公開して困る値ではない）。ログインの許可（アクセストークン）はこの画面のメモリにだけ持つ */
-const RS = { compat27:false, compat26: false, verified: false, state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
+const RS = { compat28:false, compat27:false, compat26: false, verified: false, state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
 /* Google の許可（アクセストークン）は、この閉じた変数にだけ置く（window.__tk からも見えない）。システムを閉じたら捨てる */
 let GT = { token: '', exp: 0, pick: false }, GTE = 0; // GTE：システムを閉じるたびに増える。閉じる前に頼んだログインの返事は捨てる
 function dropToken(pick) { GT = { token: '', exp: 0, pick: !!pick }; if (!pick) GTE++; }
@@ -5006,7 +5037,7 @@ function rulesUid() { return realUid() || (B && B.kind !== 'fire' && window.__RU
 const denied = (e) => (e && e.code) === 'permission-denied';
 // 起動ごとにサーバーで確認する。一度確認できた後の一時的な圏外では得点を送信待ちにできる。
 function ruleWarning(score = false) {
-  if (S.mode !== 'fire' || RS.verified || RS.compat27 || (score && RS.compat26)) return '';
+  if (S.mode !== 'fire' || RS.verified || RS.compat28 || RS.compat27 || (score && RS.compat26)) return '';
   if (RS.state === 'old') return '競合防止にはルール ' + RULES_VER + ' が必要です。システムタブで更新してください';
   if (RS.state === 'newer') return '運営画面を再読み込みして、最新版を開いてください';
   if (RS.state === 'err') checkRules();
@@ -5021,18 +5052,21 @@ async function checkRules() {
         RS.verified = false;
         RS.compat26 = false;
         RS.compat27 = false;
-        try { await RS.probe('rulesVer/27'); RS.compat27 = true; }
+        RS.compat28 = false;
+        try { await RS.probe('rulesVer/28'); RS.compat28 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
-        if (!RS.compat27) try { await RS.probe('rulesVer/26'); RS.compat26 = true; }
+        if (!RS.compat28) try { await RS.probe('rulesVer/27'); RS.compat27 = true; }
+        catch (older) { if (!denied(older)) RS.state = 'err'; }
+        if (!RS.compat28 && !RS.compat27) try { await RS.probe('rulesVer/26'); RS.compat26 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
       }
       throw 0;
     }
-    RS.compat27 = RS.compat26 = false;
+    RS.compat28 = RS.compat27 = RS.compat26 = false;
     try { await RS.probe('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = denied(e) ? 'ok' : 'err'; }
   } catch (e) {}
   if (RS.state !== 'err') RS.verified = RS.state === 'ok';
-  if (RS.verified) watchScores();
+  if (RS.verified || RS.compat28) { watchScores(); schedulePublish(); }
   RS.at = now(); renderRules(); return RS.state;
 }
 let gsiP = null;

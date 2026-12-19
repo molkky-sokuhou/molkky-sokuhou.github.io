@@ -110,8 +110,9 @@ function fakeServerCommit(db, writes, now) {
       else if (kind === 'reports') {
         const ev = docs['staff/'+box+'/events/'+e], m = ev?.mt?.[id];
         const total = n => Number.isInteger(n) && n >= 0 && n <= 100;
-        ok = del || (!before && ev?.status === 'open' && ev.shown === true && ev.reportOpen === true &&
-          docs['staff/'+box]?.currentEvent === e && m && m.ta === null && m.tb === null &&
+        const check = after['staff/'+box+'/events/'+e]?.scoreCheck;
+        ok = del ? (!before || (check?.id===id && same(check.report,before))) : (ev?.status === 'open' && ev.shown === true && ev.reportOpen === true &&
+          docs['staff/'+box]?.currentEvent === e && m && (m.ta !== next.ta || m.tb !== next.tb) &&
           next.a === m.a && next.b === m.b && next.base === (m.version || '') &&
           Object.keys(next).every(k => ['a','b','ta','tb','base'].includes(k)) && total(next.ta) && total(next.tb));
       }
