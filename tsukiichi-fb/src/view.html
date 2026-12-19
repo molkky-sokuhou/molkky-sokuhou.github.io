@@ -511,6 +511,7 @@ body,.btn,.box .h,h1,h2,h3,.chip,.num{font-family:system-ui,-apple-system,"Hirag
 #sampleBanner,#demoBar{background:var(--ink);color:var(--paper);text-align:center;padding:5px 12px;font-weight:700}
 #sampleDemo{color:var(--blue);margin-left:8px}#fee,.stamp{font-size:14px}.whereLine{margin:8px 0}.ttl h1{font-size:20px}
 html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
+/*@@MAPCSS@@*/
 </style></head><body>
 <script>
 /* 表示の切り替え：明るい・暗い／文字の大きさ。最初は端末の設定に合わせ、選んだらこの端末で覚える */
@@ -553,7 +554,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     <div id="netBar" class="netbar" hidden role="status"></div>
     <div id="pendBar" class="pendbar" hidden role="alert"></div>
     <!-- ===== ルール ===== -->
-    <section class="panel" id="p-rules" role="tabpanel" aria-labelledby="t-rules">
+    <section class="panel" id="p-rules" role="tabpanel" aria-labelledby="t-rules"><div id="venueMap"></div>
       <h2>会場・ルール</h2><div class="whereLine" id="where"></div><div>参加費　<span id="fee"></span></div><div class="callout" id="notice">指導員6名在籍なので初心者の方も大歓迎！</div>
       <nav class="toc" aria-label="ルールの目次">
         <a href="#r-flow">大会のながれ</a><a href="#r-team">チームの決め方</a><a href="#r-score">試合と得点</a><a href="#r-basic">モルックの基本</a><a href="#r-input">対戦と結果の見方</a><a href="#r-faq">よくある質問</a>
@@ -639,7 +640,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     </section>
 
 <section id="p-team" role="tabpanel" aria-labelledby="t-team"><div id="pickBox"><h2>自分のチームを選ぶ</h2><label for="teamQuery">チーム名・メンバー名で探す</label><input id="teamQuery" type="search" placeholder="名前を入力" autocomplete="off"><ul class="pick" id="teamPickList"></ul></div><div id="mineBody"></div></section>
-<section id="p-match" role="tabpanel" aria-labelledby="t-match" hidden><div id="gamesBody"></div></section>
+<section id="p-match" role="tabpanel" aria-labelledby="t-match" hidden><div id="gameMap"></div><div id="gamesBody"></div></section>
 <section id="p-rank" role="tabpanel" aria-labelledby="t-rank" hidden><h2>順位・記録</h2><div id="rankBody"></div><div id="champBox"></div><details id="recordsPanel"><summary>過去の個人成績・覇王戦を見る</summary>
       <div class="box plain" style="display:grid;gap:10px">
         <div class="recsum" id="recSum"></div>
@@ -733,6 +734,7 @@ function mk_haohStatus(rows, haoh, roster) {
   };
   var MEM = {};
   /* 読み込み先：Firebase の公開データ（ログインなしで読める public/ の1件）。運営の端末が書き込む */
+  /*@@MAPJS@@*/
   var QS = new URLSearchParams(location.search);
   var BOX = (QS.get('box') || 'proto').replace(/[^a-zA-Z0-9_-]/g, '');
   var PUB = 'public/tsukiichi_' + BOX;
@@ -824,7 +826,7 @@ function mk_haohStatus(rows, haoh, roster) {
     var st = d.state && typeof d.state === 'object' ? d.state : {}, set = st.settings && typeof st.settings === 'object' ? st.settings : {}, s2 = {};
     Object.keys(set).forEach(function (k) { s2[k] = str(set[k]); });
     var state = {
-      settings: s2, courts: int(st.courts, 6),
+      settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
       players: arr(st.players).map(function (p) { return { name: str(p && p.name), team: int(p && p.team) }; }),
       teams: arr(st.teams).map(function (t) { return { no: int(t && t.no), name: str(t && t.name) }; }),
       matches: arr(st.matches).map(function (m) { m = m || {}; return { id: str(m.id), cycle: int(m.cycle, 1), round: int(m.round, 1), a: int(m.a), b: int(m.b), totalA: score(m.totalA), totalB: score(m.totalB), court: int(m.court, 1), wave: int(m.wave, 1) }; }),
@@ -1241,6 +1243,8 @@ function mk_boardOrder(group, teamNos, courts) {
     if (!S) return;
     if(ui.myTeam && !S.teams.some(function(t){return t.no===ui.myTeam;})) {ui.myTeam=0;store.set('myTeam','0');}
     alignVenue(S);
+    const diagram = S.courtMap ? '<h2>コート図</h2>'+courtDiagram(S.courtMap) : '';
+    $('gameMap').innerHTML = $('venueMap').innerHTML = diagram;
     renderInfo();renderMine();renderGames();renderStandings();
     $('progressLine').textContent=S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length+'試合' : (S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
   }

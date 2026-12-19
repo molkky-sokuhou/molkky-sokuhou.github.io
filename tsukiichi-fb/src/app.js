@@ -66,12 +66,12 @@ const W = {
     return writes;
   },
   distinct(root, a, b) { return [{ op: 'update', path: root + '/roster/' + a.id, data: { ['notSame.' + b.id]: true } }, { op: 'update', path: root + '/roster/' + b.id, data: { ['notSame.' + a.id]: true } }]; },
-  newEvent(root, curId, curOpen, newId, name, courts, close) {
+  newEvent(root, curId, curOpen, newId, name, courts, close, courtMap) {
     const w = [];
     /* 締めるときは、その回の順位（final）と、1人1件の大会の記録（hist）を同じまとめ書きで残す（11/22版のリセットと同じ中身） */
     if (curId && curOpen) w.push({ op: 'update', path: root + '/events/' + curId, data: { status: 'closed', closedAt: TS, ...((close && close.ev) || {}) } });
     ((close && close.hist) || []).forEach((h) => w.push({ op: 'set', path: root + '/hist/' + h.id, data: h.data }));
-    w.push({ op: 'set', path: root + '/events/' + newId, data: { name, status: 'open', createdAt: TS, date: jstDate(Date.now()), ...(courts ? { courts } : {}) } });
+    w.push({ op: 'set', path: root + '/events/' + newId, data: { name, status: 'open', createdAt: TS, date: jstDate(Date.now()), ...(courts ? { courts } : {}), ...(courtMap ? { courtMap } : {}) } });
     /* prevEvent：押した端末が見ていた「いまの回」。ルールでサーバーの値と同じときだけ通す（2台が同時に始めても1つだけ） */
     w.push({ op: 'merge', path: root, data: { currentEvent: newId, prevEvent: curId || '', updatedAt: TS } });
     return w;
@@ -1168,10 +1168,59 @@ function closeSheet() { $('ov').hidden = true; clearInterval(revealTimer); }
 $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeSheet(); });
 
 /* ===== 開催回 ===== */
+let mapDraft = null, mapBase = '';
+function mapSignature() {
+  const ev = S.events[S.cur] || {};
+  return JSON.stringify([S.cur, courtsOf(ev), cleanCourtMap(ev.courtMap, courtsOf(ev))]);
+}
+function resetMapEditor() {
+  const ev = S.events[S.cur] || {}, n = courtsOf(ev);
+  mapBase = mapSignature();
+  mapDraft = cleanCourtMap(ev.courtMap,n) || { slots:[], hq:0,wc:0 };
+  for (const key of ['hq','wc']) {
+    const select = $('map'+key);
+    select.innerHTML = mapPositions.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('');
+    select.value = mapDraft[key];
+    select.onchange = () => { mapDraft[key] = +select.value; drawMapEditor(); };
+  }
+  drawMapEditor();
+}
+function drawMapEditor() {
+  $('mapPreview').innerHTML = courtDiagram(mapDraft,true);
+  $('mapCount').textContent = '使用するコート　'+mapDraft.slots.length+'面';
+  $('mapSave').disabled = !mapDraft.slots.length;
+}
+$('mapEdit').ontoggle = () => { if ($('mapEdit').open) resetMapEditor(); };
+$('mapPreview').onclick = e => {
+  const cell = e.target.closest('[data-slot]');
+  if (!cell) return;
+  const i = +cell.dataset.slot, slots = mapDraft.slots;
+  if (slots.includes(i)) slots.splice(slots.indexOf(i),1);
+  else slots.push(i);
+  drawMapEditor();
+  $('mapPreview').querySelector('[data-slot="'+i+'"]').focus({preventScroll:true});
+};
+$('mapClear').onclick = () => { mapDraft.slots = []; drawMapEditor(); };
+$('mapAll').onclick = () => { mapDraft.slots = Array.from({length:6},(_,i)=>i); drawMapEditor(); };
+$('mapReset').onclick = resetMapEditor;
+$('mapSave').onclick = () => {
+  if (mapSignature() !== mapBase) return toast('開催回か配置が変わりました。「読み直す」を押してください', true);
+  const courts = mapDraft.slots.length, courtMap = cleanCourtMap(mapDraft,courts);
+  if (!courtMap || needEvent()) return;
+  if (courts !== courtsOf(S.events[S.cur]) && evMatches(S.events[S.cur]).length &&
+      !confirm('コート数を変えると対戦表のコート番号と組分けも変わります。保存しますか？')) return;
+  const sent = teamOp('コート図 '+courts+'面', { courts, courtMap });
+  if (!sent) return;
+  $('mapEdit').open = false;
+  sent.then(()=>toast('コート図を保存しました'),()=>toast('保存できませんでした。最新の配置を確認してください', true));
+};
 $('courtSave').onclick = () => {
   const n = Math.floor(Number($('courtIn').value.normalize('NFKC')));
   if (!(n >= 1 && n <= 50)) { toast('コート数は1〜50の数字で入れてください', true); return; }
-  teamOp('コート数 ' + n + '面', { courts: n }); toast('コート数を' + n + '面にしました');
+  const ev = S.events[S.cur];
+  if (n !== courtsOf(ev) && ev?.courtMap && !confirm('コート図を非表示にして数だけ変えますか？')) return;
+  const sent = teamOp('コート数 ' + n + '面', { courts: n, courtMap: n === courtsOf(ev) ? cleanCourtMap(ev?.courtMap,n) : null });
+  if (sent) sent.then(()=>toast('コート数を' + n + '面にしました'),()=>toast('コート数を保存できませんでした', true));
 };
 function renderEventBox() {
   if (document.activeElement !== $('courtIn')) $('courtIn').value = courtsOf(S.events[S.cur]);
@@ -1240,7 +1289,7 @@ function openNewEvent() {
     }
     newEvSheet = null;
     const d = new Date(), e = 'e' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6);
-    const writes = W.newEvent(ROOT, seen, Boolean(seen), e, name, seen && S.events[seen] ? courtsOf(S.events[seen]) : 0, close);
+    const writes = W.newEvent(ROOT, seen, Boolean(seen), e, name, seen && S.events[seen] ? courtsOf(S.events[seen]) : 0, close, cleanCourtMap(S.events[seen]?.courtMap, courtsOf(S.events[seen])));
     closeSheet();
     B.commit(writes).then(() => { toast('「' + name + '」を始めました'); if (seen) setTimeout(() => saveBackup(true), 3000); }, async (err) => {
       if ((err && err.code) === 'permission-denied' && seen) {
@@ -1614,11 +1663,11 @@ function renderTeamAdjust(ps, ev, saved) {
 function teamOp(label, data, hint) {
   if (needEvent()) return;
   const op = { id: rid('o'), type: 'edit', eid: S.cur, ename: (S.events[S.cur] || {}).name || '', items: [{ id: 'team', name: label }], tapAt: now(), hint: hint || '' };
-  if (Object.keys(data).some((k) => k.startsWith('mt.'))) {
+  if ('courtMap' in data || Object.keys(data).some((k) => k.startsWith('mt.'))) {
     op.guard = true;
     data.chk = { base: S.events[S.cur].rev || '', op: op.id };
   }
-  runOp(op, [{ op: 'update', path: ROOT + '/events/' + S.cur, data }]);
+  return runOp(op, [{ op: 'update', path: ROOT + '/events/' + S.cur, data }]);
 }
 function renderTeamPeople(ps) {
   const LV = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -2340,9 +2389,10 @@ function publicData() {
   const ev = S.events[S.cur] || {}, shown = !!ev.shown, teams = shown ? evTeams(ev) : [], ms = shown ? evMatches(ev) : [], ps = people();
   const pos = assignCourts(ms, courtsOf(ev)), rm = rosterById();
   const evs = histEvents();
+  const courtMap = cleanCourtMap(ev.courtMap, courtsOf(ev));
   const state = {
     /* 開催日：チームを出している回（当日）はその回の日、それ以外は案内に書いた次回の開催日 */
-    settings: { ...infoNow(), '開催日': shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev),
+    settings: { ...infoNow(), '開催日': shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev), ...(courtMap ? { courtMap } : {}),
     players: shown ? ps.filter((p) => p.team).map((p) => ({ name: p.name, team: p.team })) : [],
     teams: teams.map((t) => ({ no: t.no, name: t.name })),
     matches: ms.map((m) => ({ id: m.id, cycle: m.c, round: m.r, a: m.a, b: m.b, totalA: hasRes(m) ? m.ta : '', totalB: hasRes(m) ? m.tb : '', court: (pos[m.id] || {}).court || 1, wave: (pos[m.id] || {}).wave || 1 })),

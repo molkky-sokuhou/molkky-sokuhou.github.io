@@ -21,6 +21,7 @@ html = f'''<!DOCTYPE html>
 <style>
 {r('base.css')}
 {r('extra.css')}
+{r('courtmap.css')}
 </style>
 </head>
 <body>
@@ -30,6 +31,7 @@ html = f'''<!DOCTYPE html>
 {body}
 <script type="module">
 {r('fakeserver.js')}
+{r('courtmap.js')}
 {r('app.js').replace('@@VER@@', VER).replace('/*@@PAST@@*/ { roster: [], events: [], haoh: [], info: {} }', r('past.json'))}
 </script>
 </body>
@@ -39,11 +41,12 @@ html = f'''<!DOCTYPE html>
 base = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else S.parent)
 (base / 'admin').mkdir(exist_ok=True)
 (base / 'admin' / 'index.html').write_text(html, encoding='utf8')
-(base / 'index.html').write_text(r('view.html').replace('@@VER@@', VER), encoding='utf8')
+view = r('view.html').replace('@@VER@@', VER).replace('/*@@MAPJS@@*/',r('courtmap.js')).replace('/*@@MAPCSS@@*/',r('courtmap.css'))
+(base / 'index.html').write_text(view, encoding='utf8')
 # 参加者に配るリンク（https://molkky-sokuhou.github.io/tsukiichi/）にも同じ参加者画面を置く。運営の画面へのリンクだけ tsukiichi-fb/admin/ を指す
 short = base.parent / 'tsukiichi'
 if short.is_dir():
-    (short / 'index.html').write_text(r('view.html').replace('@@VER@@', VER).replace('href="admin/"', 'href="../tsukiichi-fb/admin/"'), encoding='utf8')
+    (short / 'index.html').write_text(view.replace('href="admin/"', 'href="../tsukiichi-fb/admin/"'), encoding='utf8')
 # 版の確認用の小さなファイル（ページ全体を取り直さずに版を比べる）
 for d in [base, base / 'admin'] + ([short] if short.is_dir() else []):
     (d / 'version.json').write_text('{"v":"%s"}\n' % VER, encoding='utf8')

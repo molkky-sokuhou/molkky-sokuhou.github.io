@@ -511,6 +511,25 @@ body,.btn,.box .h,h1,h2,h3,.chip,.num{font-family:system-ui,-apple-system,"Hirag
 #sampleBanner,#demoBar{background:var(--ink);color:var(--paper);text-align:center;padding:5px 12px;font-weight:700}
 #sampleDemo{color:var(--blue);margin-left:8px}#fee,.stamp{font-size:14px}.whereLine{margin:8px 0}.ttl h1{font-size:20px}
 html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
+.cm-plan{display:grid;grid-template-columns:25px minmax(0,1fr) 25px;grid-template-rows:auto auto auto;align-items:center;gap:3px;margin:10px auto 4px;max-width:740px}
+.cm-fields{grid-area:2/2;display:flex;gap:6px;align-items:stretch}
+.cm-field{flex:1;min-width:0}
+.cm-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,1fr);gap:3px;row-gap:9px;padding:5px;background:#17634f;border-radius:7px;aspect-ratio:4/3;min-height:118px}
+.cm-grid .cm-cell{display:flex;position:relative;justify-content:center;align-items:center;flex-direction:column;gap:2px;border:1px dashed #91afa0;background:#205343;color:#d2e4dd;border-radius:4px;font:bold 16px/1 sans-serif;padding:0;min-width:0;min-height:44px;width:100%;margin:0;box-shadow:none}
+.cm-grid .cm-on{background:#dfefca;color:#103f32;border:1px solid white}
+.cm-cell:nth-child(-n+3){flex-direction:column-reverse}
+.cm-cell b{display:grid;place-items:center;font:bold 17px/1 sans-serif}
+.cm-on b{color:white;background:#bc2433;border-radius:50%;height:26px;width:26px}
+.cm-grid button{cursor:pointer}
+.cm-grid button.cm-on:after{content:'✓';position:absolute;right:1px;top:1px;font-size:12px}
+.cm-point{grid-area:1/2;display:flex;flex-direction:column;gap:2px;justify-self:start;font:700 12px/1.25 sans-serif}
+.cm-point span{background:#ffdc83;color:#392800;border-radius:4px;padding:4px}
+.cm-point .cm-wc{background:#cfe6ff;color:#143765}
+.cm-p2,.cm-p6{justify-self:center}.cm-p3,.cm-p5{justify-self:end}
+.cm-p5,.cm-p6,.cm-p7{grid-row:3}.cm-p4,.cm-p8{grid-area:2/3;justify-content:center}.cm-p8{grid-column:1}
+.cm-p4 span,.cm-p8 span{writing-mode:vertical-rl}
+.cm-caption{text-align:center;font-size:12px;margin:4px 0 10px}
+
 </style></head><body>
 <script>
 /* 表示の切り替え：明るい・暗い／文字の大きさ。最初は端末の設定に合わせ、選んだらこの端末で覚える */
@@ -553,7 +572,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     <div id="netBar" class="netbar" hidden role="status"></div>
     <div id="pendBar" class="pendbar" hidden role="alert"></div>
     <!-- ===== ルール ===== -->
-    <section class="panel" id="p-rules" role="tabpanel" aria-labelledby="t-rules">
+    <section class="panel" id="p-rules" role="tabpanel" aria-labelledby="t-rules"><div id="venueMap"></div>
       <h2>会場・ルール</h2><div class="whereLine" id="where"></div><div>参加費　<span id="fee"></span></div><div class="callout" id="notice">指導員6名在籍なので初心者の方も大歓迎！</div>
       <nav class="toc" aria-label="ルールの目次">
         <a href="#r-flow">大会のながれ</a><a href="#r-team">チームの決め方</a><a href="#r-score">試合と得点</a><a href="#r-basic">モルックの基本</a><a href="#r-input">対戦と結果の見方</a><a href="#r-faq">よくある質問</a>
@@ -639,7 +658,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     </section>
 
 <section id="p-team" role="tabpanel" aria-labelledby="t-team"><div id="pickBox"><h2>自分のチームを選ぶ</h2><label for="teamQuery">チーム名・メンバー名で探す</label><input id="teamQuery" type="search" placeholder="名前を入力" autocomplete="off"><ul class="pick" id="teamPickList"></ul></div><div id="mineBody"></div></section>
-<section id="p-match" role="tabpanel" aria-labelledby="t-match" hidden><div id="gamesBody"></div></section>
+<section id="p-match" role="tabpanel" aria-labelledby="t-match" hidden><div id="gameMap"></div><div id="gamesBody"></div></section>
 <section id="p-rank" role="tabpanel" aria-labelledby="t-rank" hidden><h2>順位・記録</h2><div id="rankBody"></div><div id="champBox"></div><details id="recordsPanel"><summary>過去の個人成績・覇王戦を見る</summary>
       <div class="box plain" style="display:grid;gap:10px">
         <div class="recsum" id="recSum"></div>
@@ -652,7 +671,7 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="../tsukiichi-fb/admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-3　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-4　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -733,6 +752,35 @@ function mk_haohStatus(rows, haoh, roster) {
   };
   var MEM = {};
   /* 読み込み先：Firebase の公開データ（ログインなしで読める public/ の1件）。運営の端末が書き込む */
+  // 運営のプレビューと参加者画面で同じ配置を使う。slots の添字＋1が対戦表の番号。
+const mapPositions = ['非表示','左上','上中央','右上','右側','右下','下中央','左下','左側'];
+function cleanCourtMap(m, count) {
+  if (!m || !Array.isArray(m.slots) ||
+      !count || m.slots.length !== count || count > 6 ||
+      new Set(m.slots).size !== count ||
+      !m.slots.every(i => Number.isInteger(i) && i >= 0 && i < 6)) return null;
+  const point = n => Number.isInteger(n) && n >= 0 && n < mapPositions.length ? n : 0;
+  return { slots:m.slots.slice(), hq:point(m.hq), wc:point(m.wc) };
+}
+function courtDiagram(m, edit = false) {
+  const marker = p => '<div class="cm-point cm-p' + p + '">' +
+    (m.hq === p ? '<span class="cm-hq">本部</span>' : '') + (m.wc === p ? '<span class="cm-wc">トイレ</span>' : '') + '</div>';
+  const field = () => {
+    const cells = Array.from({ length:6 }, (_, i) => {
+      const no = m.slots.indexOf(i)+1;
+      const label = (i<3?'上段':'下段')+'左から'+(i%3+1)+'番目 '+(no?'コート'+no:'未使用');
+      const attrs = ' class="cm-cell'+(no?' cm-on':'')+'" aria-label="'+label+'"';
+      const content = '<span aria-hidden="true">'+(no ? (i<3?'↓':'↑') : '')+'</span><b>'+(no||'–')+'</b>';
+      return edit ? '<button type="button" role="checkbox" aria-checked="'+!!no+'" data-slot="'+i+'"'+attrs+'>'+content+'</button>'
+        : '<div role="img"'+attrs+'>'+content+'</div>';
+    }).join('');
+    return '<div class="cm-field"><div class="cm-grid">'+cells+'</div></div>';
+  };
+  return '<div class="cm-plan">'+[1,2,3,4,5,6,7,8].map(marker).join('')+
+    '<div class="cm-fields">'+field()+'</div></div>'+
+    '<div class="cm-caption">ゲートボール場 20 m × 15 m　– 未使用</div>';
+}
+
   var QS = new URLSearchParams(location.search);
   var BOX = (QS.get('box') || 'proto').replace(/[^a-zA-Z0-9_-]/g, '');
   var PUB = 'public/tsukiichi_' + BOX;
@@ -824,7 +872,7 @@ function mk_haohStatus(rows, haoh, roster) {
     var st = d.state && typeof d.state === 'object' ? d.state : {}, set = st.settings && typeof st.settings === 'object' ? st.settings : {}, s2 = {};
     Object.keys(set).forEach(function (k) { s2[k] = str(set[k]); });
     var state = {
-      settings: s2, courts: int(st.courts, 6),
+      settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
       players: arr(st.players).map(function (p) { return { name: str(p && p.name), team: int(p && p.team) }; }),
       teams: arr(st.teams).map(function (t) { return { no: int(t && t.no), name: str(t && t.name) }; }),
       matches: arr(st.matches).map(function (m) { m = m || {}; return { id: str(m.id), cycle: int(m.cycle, 1), round: int(m.round, 1), a: int(m.a), b: int(m.b), totalA: score(m.totalA), totalB: score(m.totalB), court: int(m.court, 1), wave: int(m.wave, 1) }; }),
@@ -1241,6 +1289,8 @@ function mk_boardOrder(group, teamNos, courts) {
     if (!S) return;
     if(ui.myTeam && !S.teams.some(function(t){return t.no===ui.myTeam;})) {ui.myTeam=0;store.set('myTeam','0');}
     alignVenue(S);
+    const diagram = S.courtMap ? '<h2>コート図</h2>'+courtDiagram(S.courtMap) : '';
+    $('gameMap').innerHTML = $('venueMap').innerHTML = diagram;
     renderInfo();renderMine();renderGames();renderStandings();
     $('progressLine').textContent=S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length+'試合' : (S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
   }
@@ -1318,7 +1368,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.19-3', verBusy = false;
+  var PAGE_VER = '2026.12.19-4', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {

@@ -1,0 +1,50 @@
+# node test/server.js と python3 -m http.server 8766 を tsukiichi-fb から起動
+import shutil
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=shutil.which('chromium'))
+    errors = []
+    def page(path):
+        tab = browser.new_page(viewport={'width':375,'height':800})
+        tab.on('pageerror', lambda e: errors.append(str(e)))
+        tab.set_default_timeout(9000)
+        tab.add_init_script("window.__FAKE_URL='http://localhost:8765';localStorage.setItem('tk_devName','test')")
+        tab.goto('http://127.0.0.1:8766/'+path)
+        return tab
+    browser.new_context().request.get('http://localhost:8765/reset')
+    a = page('admin/')
+    for sel in ['#evGate [data-newev]','#evYes','.nb[data-ph=set]','#mapEdit summary']:
+        a.click(sel)
+    assert a.is_disabled('#mapSave')
+    for i in [5,3,0,2,3,1]:
+        a.click('[data-slot="%s"]'%i)
+    a.select_option('#maphq','6')
+    a.select_option('#mapwc','8')
+    expected = ['2','4','3','–','–','1']
+    assert a.locator('.cm-cell b').all_text_contents()==expected
+    assert a.evaluate('document.documentElement.scrollWidth<=375')
+    a.click('#mapSave')
+    a.wait_for_function("window.__tk.publicData().state.courts===4 && window.__tk.unsent().length===0")
+    a.wait_for_timeout(2500)
+    v = page('')
+    v.click('#t-match')
+    v.wait_for_selector('#gameMap .cm-cell')
+    assert v.locator('#gameMap .cm-cell b').all_text_contents()==expected
+    assert v.inner_text('#gameMap .cm-p6')=='本部' and v.inner_text('#gameMap .cm-p8')=='トイレ'
+    assert v.evaluate('document.documentElement.scrollWidth<=375')
+    v.click('#t-rules')
+    assert v.locator('#venueMap .cm-on').count()==4
+    a.click('#mapEdit summary')
+    assert a.locator('.cm-cell b').all_text_contents()==expected
+    a.click('#mapClear')
+    assert a.is_disabled('#mapSave')
+    a.click('#mapAll')
+    a.click('#mapSave')
+    a.wait_for_function("window.__tk.publicData().state.courts===6 && window.__tk.unsent().length===0")
+    a.wait_for_timeout(2500)
+    v.click('#headReload')
+    v.wait_for_function("document.querySelectorAll('#venueMap .cm-on').length===6")
+    assert not errors, errors
+    print('OK 4 / 6 courts, order, locations, public pages, mobile')
+    browser.close()

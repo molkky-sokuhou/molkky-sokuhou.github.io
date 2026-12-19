@@ -181,7 +181,20 @@
           <p id="evNow" style="margin-top:0"></p>
           <p class="muted">受付は開催回ごとに分けて保存します。新しい回を始めると、いまの回は締められ（試合の結果があれば、順位と参加した人の記録を残します）、あとから圏外の端末の受付・取消が届いても受け付けません。</p>
           <button class="btn" id="evNew" type="button">新しい回を始める</button>
-          <div class="field" style="margin-top:12px"><label for="courtIn">コート数（この回）</label>
+          <details id="mapEdit" class="subbox">
+            <summary><b>コート図を設定する</b></summary>
+            <p>使う場所を押した順に番号が付きます。もう一度押すと外れ、後の番号が詰まります。</p>
+            <div class="actions"><button type="button" class="btn small ghost" id="mapClear">全部外す</button><button type="button" class="btn small ghost" id="mapAll">全部使う（左上から）</button></div>
+            <div id="mapPreview"></div>
+            <b id="mapCount" role="status"></b>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
+              <label>本部<select id="maphq" class="input"></select></label>
+              <label>トイレ<select id="mapwc" class="input"></select></label>
+            </div>
+            <small>保存すると対戦表のコート数も変わり、参加者画面に図が出ます。次の回にも引き継ぎます。</small>
+            <div class="actions"><button type="button" id="mapSave" class="btn primary">図を保存する</button><button type="button" class="btn ghost" id="mapReset">読み直す</button></div>
+          </details>
+          <div class="field" style="margin-top:12px"><label for="courtIn">コート数のみ設定（変更すると図は非表示）</label>
             <div class="actions" style="margin-top:0"><input class="input" id="courtIn" inputmode="numeric" maxlength="2" style="flex:0 1 6em"><button class="btn" id="courtSave" type="button">決める</button></div>
             <small class="muted">1ラウンドの試合数よりコートが少ないときは、空いたコートに2組目が入ります。新しい回にも引き継ぎます。</small></div>
           <ul class="mini-list" id="evList"></ul>
