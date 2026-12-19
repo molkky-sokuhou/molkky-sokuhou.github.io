@@ -93,9 +93,8 @@ with sync_playwright() as p:
         with a.expect_download() as export:
             a.click('#cardSave')
         assert export.value.path().read_bytes().startswith(b'\x89PNG')
-    assert a.locator('#cardTeam option').count()==2
+    assert a.locator('#cardTeam').count()==0
     a.select_option('#cardType','team')
-    a.select_option('#cardTeam','3')
     a.wait_for_function("!document.querySelector('#cardSave').disabled")
     assert a.evaluate("document.querySelector('#sheet').scrollWidth<=document.querySelector('#sheet').clientWidth")
     a.click('#cardClose')

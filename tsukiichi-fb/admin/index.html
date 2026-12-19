@@ -672,7 +672,7 @@ html, body { overscroll-behavior-y: none; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.19-18　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.19-19　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -976,7 +976,7 @@ html, body { overscroll-behavior-y: none; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.19-18　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.19-19　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1179,7 +1179,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.19-18';
+const VER = '2026.12.19-19';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -2615,41 +2615,49 @@ function cardImgRound(ev,games) {
   k.text('点の高い方を緑で表示　／　月いちモルック',W/2,y+18,24,CK.sub,'center',600);
   return k.cv;
 }
-/* チーム別：1チームの全試合と、相手のメンバー */
-function cardImgTeam(ev,games,no) {
-  const teams=ev.final.standings, by=Object.fromEntries(teams.map(t=>[t.no,t])), t=by[no], multi=cardMulti(games);
-  const list=games.filter(m=>m.a===no||m.b===no), W=1080;
-  const mine=cardProbe.lines(cardMembers(t),30,W-80,600);
-  const rows=list.map(m=>{const o=by[m.a===no?m.b:m.a];const ls=cardProbe.lines(cardMembers(o),26,400);return {m,o,ls,h:Math.max(96,34+ls.length*32)};});
-  const headH=60+mine.length*42;
-  const H=172+headH+66+rows.reduce((s,r)=>s+r.h,0)+76;
-  const k=cardKit(W,H);
-  k.box(0,0,W,H,CK.cream);
-  cardHead(k,W,'チーム別結果',t.name+'チーム　'+(t.played&&t.rank?t.rank+'位':''),ev.final.date);
-  let y=172;
-  k.box(0,y,W,headH,CK.top);
-  k.badge(40,y+(headH-64)/2,64,t.name);
-  mine.forEach((s,i)=>k.text(s,124,y+headH/2-(mine.length-1)*21+i*42,30,CK.ink,'left',700,W-160));
-  y+=headH;
-  k.box(0,y,W,66,CK.ink);
-  [['ラウンド',80,'center'],['対戦相手',170,'left'],['自分',760,'center'],['相手',880,'center'],['累計',1000,'center']].forEach(([s,x,a])=>k.text(s,x,y+33,26,'#fff',a));
-  y+=66;
-  let sum=0;
-  rows.forEach(({m,o,ls,h},i)=>{
-    const own=m.a===no?m.ta:m.tb, opp=m.a===no?m.tb:m.ta, mid=y+h/2;
-    sum+=own;
-    k.box(0,y,W,h,own>opp?CK.win:'#fff');
-    k.text((multi?m.c+'巡 ':'')+m.r+'R',80,mid,30,CK.sub,'center',700,140);
-    k.badge(170,mid-23,46,o.name,CK.lose);
-    ls.forEach((s,j)=>k.text(s,232,mid-(ls.length-1)*16+j*32,26,CK.ink,'left',500,400));
-    k.text(own,760,mid,44,own>opp?CK.winInk:CK.ink,'center',800);
-    k.text(opp,880,mid,36,CK.sub,'center',700);
-    k.text(sum,1000,mid,36,CK.green,'center',800);
-    k.box(0,y+h-1.5,W,1.5,CK.line);
-    y+=h;
+/* チーム別：全チームを順位の順に縦に並べ、それぞれの全試合と相手のメンバー（1枚） */
+function cardImgTeam(ev,games) {
+  const teams=ev.final.standings.filter(t=>t.played), by=Object.fromEntries(ev.final.standings.map(t=>[t.no,t])), multi=cardMulti(games), W=1080;
+  const blocks=teams.map(t=>{
+    const head=cardProbe.lines(cardMembers(t),30,W-400,700);
+    const rows=games.filter(m=>m.a===t.no||m.b===t.no).map(m=>{const o=by[m.a===t.no?m.b:m.a];const ls=cardProbe.lines(cardMembers(o),25,480);return {m,o,ls,h:Math.max(70,24+ls.length*30)};});
+    return {t,head,headH:Math.max(96,40+head.length*40),rows};
   });
-  k.box(0,y,W,76,CK.green);
-  k.text('合計 '+t.total+'点　平均 '+t.avg+'点'+(t.played&&t.rank?'　最終順位 '+t.rank+'位':''),W/2,y+38,32,'#fff','center',700,W-60);
+  const H=172+18+blocks.reduce((s,b)=>s+b.headH+44+b.rows.reduce((a,r)=>a+r.h,0)+24,0)+40;
+  const k=cardKit(W,H), top=teams[0]?.total ?? 0;
+  k.box(0,0,W,H,CK.cream);
+  cardHead(k,W,'チーム別結果',teams.length+'チーム・'+games.length+'試合',ev.final.date);
+  let y=190;
+  for(const {t,head,headH,rows} of blocks){
+    const first=t.rank===1;
+    k.box(24,y,W-48,headH,first?CK.top:CK.ink);
+    const ink=first?CK.ink:'#fff', mid=y+headH/2;
+    k.text(t.rank+'位',96,mid,40,first?'#9b460b':CK.gold,'center',800);
+    k.badge(150,mid-28,56,t.name,CK.green);
+    head.forEach((s,i)=>k.text(s,226,mid-(head.length-1)*20+i*40,30,ink,'left',700,W-400));
+    k.text(t.total+'点',W-48,mid-(t.total===top?0:16),40,first?'#9b460b':'#fff','right',800);
+    if(t.total!==top) k.text('首位と'+(top-t.total)+'点差',W-48,mid+24,22,first?CK.sub:'#cfe0db','right',600);
+    y+=headH;
+    k.box(24,y,W-48,44,CK.pale);
+    [['ラウンド',96,'center'],['対戦相手',150,'left'],['自分',800,'center'],['相手',900,'center'],['累計',1000,'center']].forEach(([s,x,al])=>k.text(s,x,y+22,21,CK.sub,al,700));
+    y+=44;
+    let sum=0;
+    rows.forEach(({m,o,ls,h})=>{
+      const own=m.a===t.no?m.ta:m.tb, opp=m.a===t.no?m.tb:m.ta, rm=y+h/2;
+      sum+=own;
+      k.box(24,y,W-48,h,own>opp?CK.win:'#fff');
+      k.text((multi?m.c+'巡 ':'')+m.r+'R',96,rm,26,CK.sub,'center',700,120);
+      k.badge(150,rm-21,42,o.name,CK.lose);
+      ls.forEach((s,j)=>k.text(s,206,rm-(ls.length-1)*15+j*30,25,CK.ink,'left',500,480));
+      k.text(own,800,rm,38,own>opp?CK.winInk:CK.ink,'center',800);
+      k.text(opp,900,rm,30,CK.sub,'center',700);
+      k.text(sum,1000,rm,30,CK.green,'center',800);
+      k.box(24,y+h-1.5,W-48,1.5,CK.line);
+      y+=h;
+    });
+    y+=24;
+  }
+  k.text('緑の行は相手より高い点　／　月いちモルック',W/2,y+14,24,CK.sub,'center',600);
   return k.cv;
 }
 /* リーグ戦表：総当たりの表。下にチームとメンバーの一覧 */
@@ -2710,8 +2718,7 @@ function openResultCard(eid) {
   if(ev?.status!=='closed' || !ev.final?.standings.length) return;
   const games=cardGames(ev);
   $('sheet').innerHTML='<h2 id="sheetTitle">大会結果の画像　'+esc(ev.final.date.replace(/-/g,'/'))+'</h2>'+
-    '<label>画像の種類<select class="input" id="cardType"><option value="grid">大会成績表（1枚で全部）</option><option value="round">ラウンド別結果（全試合・メンバー入り）</option><option value="team">チーム別結果</option><option value="league">リーグ戦表</option></select></label>'+
-    '<label id="teamLabel" hidden>チーム<select class="input" id="cardTeam"></select></label>'+
+    '<label>画像の種類<select class="input" id="cardType"><option value="grid">大会成績表（1枚で全部）</option><option value="round">ラウンド別結果（全試合・メンバー入り）</option><option value="team">チーム別結果（全チーム）</option><option value="league">リーグ戦表</option></select></label>'+
     '<div class="actions"><button class="btn primary" type="button" id="cardSave" disabled>画像をつくっています…</button><button class="btn ghost" type="button" id="cardClose">閉じる</button></div>'+
     '<p class="muted" id="cardHelp"></p>'+
     '<img id="cardPreview" alt="大会結果のプレビュー" style="-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;display:block;width:100%;height:auto;border:1px solid var(--line)">';
@@ -2721,16 +2728,14 @@ function openResultCard(eid) {
     help.textContent='この回は、確定した順位と試合の点数が合わないため、画像を作れません。記録タブで試合の点数を確かめてください。';
     $('cardClose').onclick=closeSheet; $('ov').hidden=false; return;
   }
-  ev.final.standings.slice().sort((a,b)=>a.no-b.no).filter(t=>t.played).forEach(t=>$('cardTeam').add(new Option(t.name+'（'+t.members.join('・')+'）',t.no)));
   let file=null, gen=0;
   const canShare=f=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]}));}catch(e){return false;}};
   function draw() {
-    const kind=$('cardType').value, no=Number($('cardTeam').value), my=++gen;
-    $('teamLabel').hidden=kind!=='team';
+    const kind=$('cardType').value, my=++gen;
     save.disabled=true; save.textContent='画像をつくっています…'; file=null;
-    const name='月いちモルック_'+ev.final.date+'_'+{grid:'大会成績表',round:'ラウンド別',team:'チーム別_'+(ev.final.standings.find(t=>t.no===no)?.name||''),league:'リーグ戦表'}[kind]+'.png';
+    const name='月いちモルック_'+ev.final.date+'_'+{grid:'大会成績表',round:'ラウンド別',team:'チーム別',league:'リーグ戦表'}[kind]+'.png';
     let cv;
-    try { cv=kind==='round'?cardImgRound(ev,games):kind==='team'?cardImgTeam(ev,games,no):kind==='league'?cardImgLeague(ev,games):cardImgGrid(ev,games); }
+    try { cv=kind==='round'?cardImgRound(ev,games):kind==='team'?cardImgTeam(ev,games):kind==='league'?cardImgLeague(ev,games):cardImgGrid(ev,games); }
     catch(e) { cv=null; }
     const fail=()=>{ preview.hidden=true; save.textContent='画像を作れませんでした'; help.textContent='画面を閉じて、もう一度お試しください。'; };
     if(!cv||!cv.toBlob) return fail();
@@ -2757,7 +2762,7 @@ function openResultCard(eid) {
     },'image/png');
   }
   $('cardClose').onclick=closeSheet;
-  $('cardType').onchange=$('cardTeam').onchange=draw;
+  $('cardType').onchange=draw;
   $('ov').hidden=false;
   $('sheet').scrollTop=0;
   draw();
