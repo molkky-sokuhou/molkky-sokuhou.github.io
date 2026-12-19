@@ -89,6 +89,34 @@ with sync_playwright() as p:
     with a.expect_download() as saved:
         a.click('#cardSave')
     assert saved.value.path().read_bytes()==png
+    for kind in ['grid','round','team']:
+        a.select_option('#cardType',kind)
+        a.wait_for_function("document.querySelector('#cardPreview').naturalWidth>=1080")
+        assert a.locator('#cardSave').is_visible()
+        with a.expect_download() as export:
+            a.click('#cardSave')
+        assert export.value.path().read_bytes().startswith(b'\x89PNG')
+    assert a.locator('#cardTeam option').count()==2
+    a.select_option('#cardTeam','3')
+    assert a.evaluate("document.querySelector('#sheet').scrollWidth<=document.querySelector('#sheet').clientWidth")
+    a.click('#cardClose')
+    a.evaluate('''()=>{
+      const tk=window.__tk, numbers=Array.from({length:12},(_,i)=>i+1);
+      const teams=numbers.map(no=>({no,name:String.fromCharCode(64+no)}));
+      const games=tk.buildMatches(numbers,1).filter(m=>m.r<=8);
+      games.forEach((m,i)=>{m.ta=i===0?0:100-i%31; m.tb=i===0?100:86+i%15});
+      const ev={mt:Object.fromEntries(games.map(m=>[m.id,m])),final:{date:'2026-12-19',standings:tk.standings(teams,games,[])}};
+      tk.S.events.fixture={...ev,status:'closed'};
+      document.querySelector('#cardEvent').add(new Option('test','fixture'));
+      document.querySelector('#cardEvent').value='fixture';
+      document.querySelector('#pastCard').click();
+      delete tk.S.events.fixture;
+    }''')
+    for kind in ['round','team','grid']:
+        a.select_option('#cardType',kind)
+        with a.expect_download() as image:
+            a.click('#cardSave')
+        image.value.save_as('/tmp/fixture-'+kind+'.png')
     a.click('#cardClose')
     assert docs()[path]==d[path]
     a.click('#finishEvent')

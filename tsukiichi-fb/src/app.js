@@ -1385,19 +1385,131 @@ function resultCard(ev, names) {
   label('ご参加ありがとうございました！',540,y+32,31,'white','center');
   return canvas.toDataURL('image/png');
 }
+// 確定済みの2セット合計のみを表示。未消化と0点を区別する。
+function matchCard(ev,kind,choice) {
+  const teams=ev.final.standings.slice().sort((a,b)=>a.no-b.no);
+  const team=n=>teams.find(t=>t.no===n);
+  const all=evMatches(ev).filter(hasRes);
+  const single=kind==='team', grid=kind==='grid';
+  const games=all.filter(m=>single ? m.a===choice || m.b===choice : m.c===choice);
+  const rounds=new Map();
+  for(const m of games) {
+    if(!rounds.has(m.r)) rounds.set(m.r,[]);
+    rounds.get(m.r).push(m);
+  }
+  const multi=all.some(m=>m.c!==all[0].c);
+  const title=single?'チーム別結果':grid?'リーグ戦表':'ラウンド別結果';
+  const cell=116, left=155, row=83;
+  const groups=[...rounds.entries()];
+  const heights=groups.filter((_,i)=>i%2===0).map((g,i)=>90+Math.max(g[1].length,groups[2*i+1]?.[1].length||0)*62);
+  const w=grid?Math.max(1080,left+cell*teams.length+260):1080;
+  const h=grid?325+teams.length*row:single?329+games.length*90:221+heights.reduce((a,b)=>a+b,0);
+  const canvas=document.createElement('canvas');
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d'), green='#10584e', ink='#142f30', pale='#edf5f1', gold='#ffdd82';
+  const rect=(x,y,width,height,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,width,height);};
+  function label(txt,x,y,size,width,color=ink,align='center') {
+    ctx.font='700 '+size+'px "Hiragino Sans","Noto Sans CJK JP",sans-serif';
+    ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(String(txt),x,y,width);
+  }
+  rect(0,0,w,h,'#fffef9');rect(0,0,w,170,green);
+  label('月いちモルック　／　'+ev.final.date.replace(/-/g,'/'),36,44,32,w-70,gold,'left');
+  label(title,34,115,56,440,'white','left');
+  const t=single?team(choice):null;
+  const detail=single?t.name+'　'+t.played+'試合　'+t.total+'点':(multi?choice+'巡目　':'')+teams.length+'チーム　'+games.length+'試合';
+  label(detail,w-36,117,39,w-530,'white','right');
+  if(grid) {
+    const end=left+teams.length*cell;
+    label('各マスは「左のチームの点 − 上のチームの点」　空欄は結果なし　合計・順位は全試合分',w/2,209,30,w-50);
+    rect(0,246,w,69,ink);
+    label('チーム',left/2,280,30,left-12,'white');
+    label('合計点',end+74,280,30,130,'white');
+    label('順位',end+198,280,30,100,'white');
+    teams.forEach((a,i)=>{
+      const y=315+i*row;
+      rect(0,y,w,row,a.rank===1?'#fff2c9':i%2?pale:'white');
+      label(a.name,left/2,y+41,39,left-12,green);
+      label(a.played?a.total:'—',end+74,y+41,38,130);
+      label(a.rank||'—',end+198,y+41,38,100,green);
+      teams.forEach((b,j)=>{
+        const x=left+j*cell;
+        if(!i) label(b.name,x+cell/2,280,34,cell-10,'white');
+        rect(x,y,2,row,'#d1dfda');
+        if(i===j) {rect(x+2,y,cell-2,row,'#cad8d4');return;}
+        const m=games.find(m=>m.a===a.no&&m.b===b.no||m.b===a.no&&m.a===b.no);
+        if(m) label(m.a===a.no?m.ta+'−'+m.tb:m.tb+'−'+m.ta,x+cell/2,y+41,30,cell-10);
+      });
+      rect(0,y+row-2,w,2,'#d1dfda');
+    });
+  } else if(single) {
+    rect(0,170,w,72,ink);
+    ['ラウンド','対戦相手','自分','相手','累計点'].forEach((s,i)=>label(s,[133,387,625,785,972][i],206,32,202,'white'));
+    let sum=0;
+    games.forEach((m,i)=>{
+      const y=242+i*90, first=m.a===choice, own=first?m.ta:m.tb;
+      sum+=own;
+      rect(0,y,w,90,i%2?pale:'white');
+      label((multi?m.c+'巡目 ':'')+'第'+m.r+'R',133,y+45,34,243);
+      label(team(first?m.b:m.a).name,387,y+45,41,262);
+      label(own,625,y+45,48,145,green);
+      label(first?m.tb:m.ta,785,y+45,41,144);
+      label(sum,972,y+45,42,188,green);
+    });
+    label('最終順位　'+t.rank+'位　／　平均 '+t.avg+'点',540,h-43,36,990,green);
+  } else {
+    let y=192;
+    groups.forEach(([round,list],i)=>{
+      const x=22+i%2*528;
+      rect(x,y,508,62,ink);
+      label('第'+round+'ラウンド',x+254,y+31,35,488,'white');
+      list.forEach((m,j)=>{
+        const top=y+62+j*62;
+        rect(x,top,508,62,j%2?pale:'white');
+        label(team(m.a).name,x+67,top+31,37,120,green);
+        label(m.ta,x+195,top+31,39,99);
+        label('−',x+254,top+31,32,42);
+        label(m.tb,x+313,top+31,39,99);
+        label(team(m.b).name,x+441,top+31,37,120,green);
+      });
+      if(i%2) y+=heights[Math.floor(i/2)];
+    });
+  }
+  return canvas.toDataURL('image/png');
+}
+
 function openResultCard(eid) {
   const ev=S.events[eid];
   if(ev?.status!=='closed' || !ev.final?.standings.length) return;
   $('sheet').innerHTML='<h2 id="sheetTitle">大会結果の画像</h2>'+
-    '<label><input type="checkbox" id="withNames" checked> メンバー名を載せる</label>'+
+    '<label>画像の種類<select class="input" id="cardType"><option value="rank">最終順位</option><option value="round">ラウンド別結果</option><option value="grid">リーグ戦表</option><option value="team">チーム別結果</option></select></label>'+
+    '<label id="teamLabel" hidden>チーム<select class="input" id="cardTeam"></select></label>'+
+    '<label id="cycleLabel" hidden>巡<select class="input" id="cardCycle"></select></label>'+
+    '<p id="cardNotice" class="muted" hidden>確定順位と照合できる試合データがないため、最終順位のみ表示します。</p>'+
+    '<label id="namesLabel"><input type="checkbox" id="withNames"  checked> メンバー名を載せる</label>'+
     '<div class="actions"><a class="btn primary" id="cardSave">画像を保存</a><button class="btn" id="cardShare" hidden>共有する</button><button class="btn ghost" id="cardClose">閉じる</button></div>'+
     '<p class="muted" id="cardHelp">画像を長押しして写真に保存することもできます。投稿前に名前をご確認ください。</p>'+
     '<img id="cardPreview" alt="大会結果のプレビュー" style="-webkit-touch-callout:default;display:block;width:100%;height:auto">';
   const save=$('cardSave'), share=$('cardShare'), preview=$('cardPreview');
-  save.download='月いちモルック_'+ev.final.date+'.png';
+  const games=evMatches(ev).filter(hasRes), teams=ev.final.standings;
+  const cycles=[...new Set(games.map(m=>m.c))];
+  const valid=games.length && games.every(m=>teams.some(t=>t.no===m.a)&&teams.some(t=>t.no===m.b)) && teams.every(t=>{
+    const played=games.filter(m=>m.a===t.no||m.b===t.no);
+    return played.length===t.played && played.reduce((s,m)=>s+(m.a===t.no?m.ta:m.tb),0)===t.total;
+  });
+  $('cardNotice').hidden=!!valid;
+  $('cardType').disabled=!valid;
+  cycles.forEach(c=>$('cardCycle').add(new Option(c+'巡目',c)));
+  teams.slice().sort((a,b)=>a.no-b.no).filter(t=>t.played).forEach(t=>$('cardTeam').add(new Option(t.name,t.no)));
   function draw() {
+    const kind=$('cardType').value, single=kind==='team', rank=kind==='rank';
+    const choice=Number($(single?'cardTeam':'cardCycle').value);
+    $('namesLabel').hidden=!rank;
+    $('teamLabel').hidden=!single;
+    $('cycleLabel').hidden=rank||single||cycles.length<2;
+    const suffix=rank?'':'_'+$('cardType').selectedOptions[0].text+(single?'_'+choice:cycles.length>1?'_'+choice+'巡目':'');
+    save.download='月いちモルック_'+ev.final.date+suffix+'.png';
     try {
-      const url=resultCard(ev,$('withNames').checked);
+      const url=rank?resultCard(ev,$('withNames').checked):matchCard(ev,kind,choice);
       if(url==='data:,') throw Error();
       preview.src=save.href=url;
     } catch(e) {
@@ -1421,7 +1533,7 @@ function openResultCard(eid) {
     } catch(e) { share.hidden=true; }
   }
   $('cardClose').onclick=closeSheet;
-  $('withNames').onchange=draw;
+  $('cardType').onchange=$('cardCycle').onchange=$('cardTeam').onchange=$('withNames').onchange=draw;
   $('ov').hidden=false;
   $('sheet').scrollTop=0;
   draw();
