@@ -699,7 +699,7 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="../tsukiichi-fb/admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-12　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.19-13　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -949,7 +949,7 @@ function courtDiagram(m, edit = false) {
     var st = d.state && typeof d.state === 'object' ? d.state : {}, set = st.settings && typeof st.settings === 'object' ? st.settings : {}, s2 = {};
     Object.keys(set).forEach(function (k) { s2[k] = str(set[k]); });
     var state = {
-      directScore:st.directScore===true, rotated:st.rotated===true, autoScore:st.autoScore===true, allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
+      directScore:st.directScore===true, finished:st.finished===true, rotated:st.rotated===true, autoScore:st.autoScore===true, allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
       players: arr(st.players).map(function (p) { return { name: str(p && p.name), team: int(p && p.team) }; }),
       teams: arr(st.teams).map(function (t) { return { no: int(t && t.no), name: str(t && t.name) }; }),
       matches: arr(st.matches).map(function (m) { m = m || {}; return { id: str(m.id), base:str(m.base), reported:m.reported===true, cycle: int(m.cycle, 1), round: int(m.round, 1), a: int(m.a), b: int(m.b), totalA: score(m.totalA), totalB: score(m.totalB), court: int(m.court, 1), wave: int(m.wave, 1) }; }),
@@ -1349,6 +1349,7 @@ function mk_boardOrder(group, teamNos, courts) {
     else if (m.reported) send.textContent='点数を再送';
     cancel.onclick=()=>{ checkOpenReport=null; $('ov').hidden=true; };
     checkOpenReport=()=>{
+      if (S.finished) { cancel.onclick(); return; }
       if (send.disabled || m.reported || correction || S.reportEvent!==eventId) return;
       const updated=S.matches.find(x=>x.id===mid && x.a===m.a && x.b===m.b);
       if (!updated || (!updated.reported && !mk_hasResult(updated))) return;
@@ -1396,7 +1397,8 @@ function mk_boardOrder(group, teamNos, courts) {
     var no = ui.myTeam;
     $('pickBox').hidden = !!no && !choosing;
     if (!$('pickBox').hidden) teamPicker();
-    if (!no) { $('mineBody').innerHTML=mapPanel(); return; }
+    const finishedLink='<div class="next">大会終了　<button class="btn" data-go="rank">大会結果を見る</button></div>';
+    if (!no) { $('mineBody').innerHTML=S.finished?finishedLink:mapPanel(); return; }
     var list=teamMatches(no), next=list.find(function(m){return !mk_hasResult(m);});
     var h='<div class="myhead"><div class="nm">'+teamLabel(no)+'</div><button class="btn" data-change>変更</button></div>';
     const last=list.slice().reverse().find(mk_hasResult);
@@ -1406,6 +1408,7 @@ function mk_boardOrder(group, teamNos, courts) {
         '<strong>自分 '+sideScore(last,no)+'点 ／ 相手 '+sideScore(last,rival)+'点</strong></div>';
     }
     if(next) h+='<div class="next"><div class="lbl">次の試合</div><div class="row">'+badge(next,true)+'<div><div class="when">'+next.court+'コート</div><div class="what">'+roundTitle(next)+wave(next)+'</div></div>'+reportButton(next,true)+'</div><div class="vs">対戦相手　'+teamLabel(opponent(next,no))+'</div></div>';
+    else if(S.finished) h+=finishedLink;
     else h+='<p class="next">'+(list.length?'このチームの試合はすべて終了しました。':'対戦表を準備しています。')+'</p>';
     h+=mapPanel();
     if(list.length) h+='<h2>自分の試合予定・結果</h2><ul class="plan">'+list.map(function(m,index){
@@ -1420,7 +1423,7 @@ function mk_boardOrder(group, teamNos, courts) {
   function renderGames() {
     var list=sortedMatches(), groups=new Map();
     list.forEach(function(m){var k=roundKey(m);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);});
-    if(!list.length){$('gamesBody').innerHTML='<p class="empty">抽選後に対戦表が表示されます。</p>';return;}
+    if(!list.length){$('gamesBody').innerHTML=S.finished?'<p>試合結果はありません。</p>':'<p class="empty">抽選後に対戦表が表示されます。</p>';return;}
     var first=list.find(function(m){return !mk_hasResult(m);}) || list[list.length-1];
     var active=groups.has(selectedRound)?selectedRound:roundKey(first);
     var draw=groups.get(active);
@@ -1451,19 +1454,21 @@ function mk_boardOrder(group, teamNos, courts) {
   function renderStandings() {
     const gap=gapLabels(S.standings);
     $('rankBody').innerHTML=S.standings.length?'<table><thead><tr><th>順位</th><th>チーム・メンバー</th><th>試合</th><th>合計点</th></tr></thead><tbody>'+S.standings.map(function(row){return '<tr'+(row.no===ui.myTeam?' class="mine"':'')+'><td>'+(row.played && row.rank ? row.rank : '―')+'</td><td>'+teamLabel(row.no,gap(row))+'</td><td>'+row.played+'</td><td><strong>'+row.total+'</strong><small class="memberline">平均 '+row.avg+'</small></td></tr>';}).join('')+'</tbody></table>':'<p>抽選後に順位が表示されます。</p>';
-    if (!S.teams.length && S.previousResult) {
+    if (S.finished && !S.standings.length) {
+      $('rankBody').innerHTML='<h3>大会終了</h3><p>試合結果はありません。</p>';
+    } else if (!S.teams.length && S.previousResult) {
       var prev = S.previousResult;
       const prevGap=gapLabels(prev.standings);
       $('rankBody').innerHTML = '<h3>前回の大会結果　'+esc(fmtDate(prev.date))+'</h3><table><thead><tr><th>順位</th><th>チーム・メンバー</th><th>試合</th><th>合計点</th></tr></thead><tbody>'+prev.standings.map(function(r){
         return '<tr><td>'+(r.played === 0 || !r.rank ? '―' : esc(r.rank))+'</td><td>'+esc(r.name)+prevGap(r)+'<small class="memberline">'+esc(r.members)+'</small></td><td>'+esc(r.played)+'</td><td>'+esc(r.total)+'</td></tr>';
       }).join('')+'</tbody></table>';
     } else if (resultAvailable()) {
-      $('rankBody').insertAdjacentHTML('afterbegin','<h3>大会結果　'+esc(fmtDate(S.settings['開催日']))+'</h3>');
+      $('rankBody').insertAdjacentHTML('afterbegin','<h3>'+(S.finished?'最終順位':'大会結果')+'　'+esc(fmtDate(S.settings['開催日']))+'</h3>');
     }
     $('champBox').innerHTML=(S.champions||[]).length?'<h3>これまでの優勝チーム</h3><ul class="plan">'+S.champions.map(function(c){return '<li>'+esc(fmtDate(c.date))+'　'+esc(c.members || c.name)+(c.total!=null?'　'+Number(c.total)+'点':'')+'</li>';}).join('')+'</ul>':'';
   }
   function resultAvailable() {
-    return S && ((!S.teams.length && S.previousResult) || (S.matches.length && S.matches.every(mk_hasResult)));
+    return S && (S.finished || (!S.teams.length && S.previousResult) || (S.matches.length && S.matches.every(mk_hasResult)));
   }
   function showTab(name) {
     if(name==='rec'){name='rank';$('recordsPanel').open=true;}
@@ -1509,7 +1514,7 @@ function mk_boardOrder(group, teamNos, courts) {
     const diagram = mapPanel();
     $('gameMap').innerHTML = $('venueMap').innerHTML = diagram;
     renderInfo();renderMine();renderGames();renderStandings();
-    $('progressLine').textContent=S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length+'試合' : (S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
+    $('progressLine').textContent=S.finished ? '大会終了　'+S.matches.length+'試合'+(S.matches.length?'・結果確定':'') : S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length+'試合' : (S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
   }
 
   function refresh(silent) {
@@ -1585,7 +1590,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.19-12', verBusy = false;
+  var PAGE_VER = '2026.12.19-13', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {

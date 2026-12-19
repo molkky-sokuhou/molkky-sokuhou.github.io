@@ -66,11 +66,15 @@ const W = {
     return writes;
   },
   distinct(root, a, b) { return [{ op: 'update', path: root + '/roster/' + a.id, data: { ['notSame.' + b.id]: true } }, { op: 'update', path: root + '/roster/' + b.id, data: { ['notSame.' + a.id]: true } }]; },
+  finish(root, eid, close) {
+    const w = [{ op: 'update', path: root + '/events/' + eid, data: {
+      status:'closed', closedAt:TS, reportOpen:false, rev:rid('v'), ...close.ev
+    }}];
+    for (const h of close.hist) w.push({op:'set', path:root+'/hist/'+h.id, data:h.data});
+    return w;
+  },
   newEvent(root, curId, curOpen, newId, name, courts, close, courtMap) {
-    const w = [];
-    /* 締めるときは、その回の順位（final）と、1人1件の大会の記録（hist）を同じまとめ書きで残す（11/22版のリセットと同じ中身） */
-    if (curId && curOpen) w.push({ op: 'update', path: root + '/events/' + curId, data: { status: 'closed', closedAt: TS, ...((close && close.ev) || {}) } });
-    ((close && close.hist) || []).forEach((h) => w.push({ op: 'set', path: root + '/hist/' + h.id, data: h.data }));
+    const w = curId && curOpen ? W.finish(root,curId,{ev:close?.ev || {},hist:close?.hist || []}) : [];
     w.push({ op: 'set', path: root + '/events/' + newId, data: { name, status: 'open', createdAt: TS, date: jstDate(Date.now()), ...(courts ? { courts } : {}), ...(courtMap ? { courtMap } : {}) } });
     /* prevEvent：押した端末が見ていた「いまの回」。ルールでサーバーの値と同じときだけ通す（2台が同時に始めても1つだけ） */
     w.push({ op: 'merge', path: root, data: { currentEvent: newId, prevEvent: curId || '', updatedAt: TS } });
@@ -737,7 +741,7 @@ async function enter(mode) {
   B.sub(ROOT + '/events', (list, fc) => { mark('events', fc); RAW.events = {}; list.forEach((d) => { RAW.events[d.id] = d.data; }); applyHide(); renderAll(); }, onErr('events'));
   B.sub(ROOT + '/roster', (list, fc) => { mark('roster', fc); RAW.roster = list.map((d) => ({ id: d.id, ...d.data, pending: d.pending })); applyHide(); renderAll(); }, onErr('roster'));
   B.sub(ROOT + '/hide', (list) => { RAW.hide = new Set(list.map((d) => d.id)); applyHide(); renderAll(); renderHidden(); }, () => {});
-  B.subDoc(PUB, (d, fc) => { S.sync.pub = { cache: fc }; S.pub = d; renderReportStatus(S.events[S.cur] || {}); schedulePublish(); }, () => {});
+  B.subDoc(PUB, (d, fc) => { S.sync.pub = { cache: fc }; S.pub = d; renderFinishSync(); renderReportStatus(S.events[S.cur] || {}); schedulePublish(); }, () => {});
   B.sub(ROOT + '/hist', (list, fc) => { mark('hist', fc); RAW.hist = list.map((d) => ({ id: d.id, ...d.data })); applyHide(); renderAll(); }, onErr('hist'));
   B.subDoc(ROOT + '/conf/deploy', (d) => { S.deploy = d; renderRules(); }, () => {});
   B.subDoc(INFO, (d, fc) => { mark('info', fc); S.info = d; renderInfo(); schedulePublish(); }, onErr('info'));
@@ -1019,7 +1023,7 @@ function renderEventGate() {
   gate.innerHTML = S.cur && ev && ev.status === 'closed'
     ? '<b>「' + esc(ev.name) + '」は締められています。</b><p style="margin:4px 0 8px">受付するには新しい回を始めてください。</p><button class="btn primary" type="button" data-newev>新しい回を始める</button>'
     : '<b>開催回がまだありません。</b><p style="margin:4px 0 8px">受付は開催回ごとに分けて保存します。</p><button class="btn primary" type="button" data-newev>最初の回を始める</button>';
-  gate.querySelector('[data-newev]').onclick = openNewEvent;
+  gate.querySelector('[data-newev]').onclick = () => openNewEvent();
 }
 
 function renderRoster() {
@@ -1314,45 +1318,65 @@ $('courtSave').onclick = () => {
   const sent = teamOp('コート数 ' + n + '面', { courts: n, courtMap: n === courtsOf(ev) ? cleanCourtMap(ev?.courtMap,n) : null });
   if (sent) sent.then(()=>toast('コート数を' + n + '面にしました'),()=>toast('コート数を保存できませんでした', true));
 };
+function renderFinishSync() {
+  const ev=S.events[S.cur];
+  const finished=ev?.status==='closed';
+  const ready=finished && !pubBusy && !S.sync.pub?.cache && S.pub?.event===S.cur &&
+    S.pub.rev===ev.rev && S.pub.body?.includes('"finished":true');
+  document.querySelectorAll('.finishSync').forEach(el=>{
+    el.hidden=!finished;
+    el.textContent=!finished?'':ready?'参加者画面に大会終了を反映しました。':
+      '参加者画面への反映待ちです。通信を確認し、この画面を開いたままお待ちください。';
+  });
+}
 function renderEventBox() {
+  renderFinishSync();
   if (document.activeElement !== $('courtIn')) $('courtIn').value = courtsOf(S.events[S.cur]);
   const ev = S.events[S.cur];
   const list = Object.keys(S.events).map((k) => ({ id: k, ...S.events[k] })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
+  const active=ev?.status==='open', finished=ev?.status==='closed';
+  $('mapEdit').hidden=$('courtIn').closest('.field').hidden=finished;
+  $('finishEvent').hidden=$('finishGame').hidden=!active;
+  $('evNew').textContent=active?'終了してすぐ次の回を始める':'新しい回を始める';
+  $('finishInfo').textContent=active?'大会を終了すると、参加者の入力を停止し、順位と個人の記録を保存します。次回の受付は後から開始できます。':
+    finished?'大会は終了しました。次回の受付を始めるときに「新しい回を始める」を押してください。':'最初の回を始めてください。';
   $('evNow').innerHTML = ev ? 'いまの回：<b>' + esc(ev.name) + '</b>（' + (ev.status === 'open' ? '受付中' : '締め済み') + '）' : 'いまの回：まだありません';
   $('evList').innerHTML = list.map((e) => '<li>' + esc(e.name) + '・' + (e.status === 'open' ? '受付中' : '締め済み ' + hm(e.closedAt)) + '</li>').join('');
 }
 let newEvSheet = null;
-function canStartEvent() {
+function canStartEvent(allowClosed=false) {
   return serverState() === 'ok' && S.sync.box && !S.sync.box.cache &&
-    S.sync.events && !S.sync.events.cache && (!S.cur || S.events[S.cur]?.status === 'open');
+    S.sync.events && !S.sync.events.cache && (!S.cur || S.events[S.cur]?.status === 'open' || (allowClosed && S.events[S.cur]?.status==='closed'));
 }
-function openNewEvent() {
+function openNewEvent(finishOnly=false) {
+  const current=S.events[S.cur], cur=current?.status==='open'?current:null;
+  if (finishOnly && !cur) return;
+  const alreadyClosed=current?.status==='closed';
   if (S.events[S.cur]?.recovering || BK.restoring) return toast('復旧を完了してから締めてください', true);
   const sheet = newEvSheet = { cur: S.cur };
-  let review = S.cur ? closingReview(closingData(S.cur)) : null;
-  const un = unsent().length, synced = canStartEvent();
+  let review = cur ? closingReview(closingData(S.cur)) : null;
+  const un = unsent().length, synced = canStartEvent(alreadyClosed);
   const others = S.devices.filter((d) => d.id !== DEV);
   const worry = others.filter((d) => (d.pending || 0) > 0 || (d.rejected || 0) > 0 || !d.at || srvNow() - d.at > STALE_MS);
-  const cur = S.events[S.cur];
   const ok = synced && !un;
-  $('sheet').innerHTML = '<h2 id="sheetTitle">' + (cur ? '新しい回を始める' : '最初の回を始める') + '</h2>' +
-    (cur ? '<p>いまの回「' + esc(cur.name) + '」を締めて、新しい回を始めます。締めた回への受付・取消は、あとで圏外の端末から届いても受け付けません（その端末に「届かなかった操作」として名前つきで残ります）。</p>' : '<p>受付は開催回ごとに分けて保存します。</p>') +
-    '<p>締める前に、使ったすべての端末の画面で「この端末の送信待ち 0件」を確かめてください。各端末の最後の報告：' + esc(devReports().join('／') || 'この端末だけ') + '</p>' +
-    (worry.length ? '<p class="err">' + esc(worry.map((d) => d.name + 'の最後の報告は' + ago(srvNow() - (d.at || 0)) + '（送信待ち' + (d.pending || 0) + '件）').join('／')) + '。その後に圏外で押した分は、この画面からは分かりません。</p>' : '') +
+  $('sheet').innerHTML = '<h2 id="sheetTitle">' + (finishOnly?'大会終了・結果確定':current?'新しい回を始める':'最初の回を始める') + '</h2>' +
+    (finishOnly ? '<p>「'+esc(cur.name)+'」を終了し、参加者の得点入力と訂正を停止します。次の回は作りません。</p><p class="warnline">確定後は試合結果を変更できません。'+(review && closingData(S.cur).nres?'最終順位とメンバーを参加者画面に表示します。':'')+'</p>' : cur ? '<p>いまの回「' + esc(cur.name) + '」を締めて、新しい回を始めます。締めた回への受付・取消は、あとで圏外の端末から届いても受け付けません（その端末に「届かなかった操作」として名前つきで残ります）。</p>' : '<p>受付は開催回ごとに分けて保存します。</p>') +
+    (cur ? '<p>締める前に、使ったすべての端末の画面で「この端末の送信待ち 0件」を確かめてください。各端末の最後の報告：' + esc(devReports().join('／') || 'この端末だけ') + '</p>' : '') +
+    (cur && worry.length ? '<p class="err">' + esc(worry.map((d) => d.name + 'の最後の報告は' + ago(srvNow() - (d.at || 0)) + '（送信待ち' + (d.pending || 0) + '件）').join('／')) + '。その後に圏外で押した分は、この画面からは分かりません。</p>' : '') +
     (!ok ? '<p class="err">' + (un ? 'この端末に送信待ちがあります。届いてから始めてください。' : 'サーバーで確認できていません。電波を確かめてください。') + '</p>' : '') +
     (cur ? '<p><b id="evSum" style="white-space:pre-line">' + esc(review.text) + '</b></p>' +
       '<label id="evWarning"' + (review.warning ? '' : ' hidden') + '><input type="checkbox" id="evAck">未入力・記録対象を確認し、この内容で締めます</label><p class="err" id="evErr" aria-live="polite"></p>' : '') +
-    '<div class="field"><label for="evNameIn">回の名前</label><input class="input" id="evNameIn" maxlength="30" value="' + esc(defaultEventName()) + '"></div>' +
-    '<div class="actions"><button class="btn primary" id="evYes" type="button"' + (ok ? '' : ' disabled') + '>始める</button><button class="btn ghost" id="evNo" type="button">やめる</button></div>';
+    (finishOnly ? '' : '<div class="field"><label for="evNameIn">回の名前</label><input class="input" id="evNameIn" maxlength="30" value="' + esc(defaultEventName()) + '"></div>') +
+    '<div class="actions"><button class="btn primary" id="evYes" type="button"' + (ok ? '' : ' disabled') +  '>' + (finishOnly?'大会を終了して確定する':'始める') + '</button><button class="btn ghost" id="evNo" type="button">やめる</button></div>';
   $('ov').hidden = false;
   $('evNo').onclick = () => { newEvSheet = null; closeSheet(); };
   $('evYes').onclick = async () => {
     const seen = newEvSheet ? newEvSheet.cur : S.cur;
     if (seen !== S.cur) { newEvSheet = null; closeSheet(); toast('ほかの端末で回が変わりました。いまの回を表示します', true); return; }
-    if (!canStartEvent() || unsent().length) { newEvSheet = null; closeSheet(); toast('開催回と送信状況を確認してから、もう一度開いてください', true); return; }
-    const name = $('evNameIn').value.trim() || defaultEventName();
+    if (!canStartEvent(alreadyClosed) || unsent().length || current?.status!==S.events[seen]?.status) { newEvSheet = null; closeSheet(); toast('開催回と送信状況を確認してから、もう一度開いてください', true); return; }
+    const name = finishOnly?'':$('evNameIn').value.trim() || defaultEventName();
     let close = null;
-    if (seen) {
+    if (cur) {
       const btn = $('evYes'), label = btn.textContent;
       btn.disabled = true; btn.textContent = 'サーバーで確かめています…';
       try { close = await serverClosing(seen); } catch (e) { close = undefined; }
@@ -1361,6 +1385,9 @@ function openNewEvent() {
       if (close === undefined) { $('evErr').textContent = 'サーバーで確かめられませんでした。電波の良い場所でもう一度押してください'; return; }
       if (!close) { newEvSheet = null; closeSheet(); toast('この回は、ほかの端末で締められていました', true); return; }
       /* 画面に出していた内容と違えば、サーバーの内容に直して、もう一度押してもらう */
+      if (close.pending || evMatches(S.events[seen]).some(hasReport)) {
+        $('evErr').textContent='未反映の得点があります。「試合」で反映を確認してから終了してください。'; return;
+      }
       const fresh = closingReview(close);
       if (fresh.text !== review.text || fresh.rev !== review.rev) {
         review = fresh;
@@ -1380,10 +1407,22 @@ function openNewEvent() {
       }
     }
     newEvSheet = null;
+    if (finishOnly) {
+      closeSheet();
+      try {
+        await B.commit(W.finish(ROOT,seen,close));
+        toast('大会を終了しました。記録 '+close.hist.length+'人');
+        schedulePublish(0);
+        setTimeout(()=>saveBackup(true),3000);
+      } catch (err) {
+        toast('終了を確定できませんでした。通信状態と最新の試合結果を確認してください。',true);
+      }
+      return;
+    }
     const d = new Date(), e = 'e' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6);
-    const writes = W.newEvent(ROOT, seen, Boolean(seen), e, name, seen && S.events[seen] ? courtsOf(S.events[seen]) : 0, close, cleanCourtMap(S.events[seen]?.courtMap, courtsOf(S.events[seen])));
+    const writes = W.newEvent(ROOT, seen, Boolean(cur), e, name, seen && S.events[seen] ? courtsOf(S.events[seen]) : 0, close, cleanCourtMap(S.events[seen]?.courtMap, courtsOf(S.events[seen])));
     closeSheet();
-    B.commit(writes).then(() => { toast('「' + name + '」を始めました'); if (seen) setTimeout(() => saveBackup(true), 3000); }, async (err) => {
+    B.commit(writes).then(() => { toast('「' + name + '」を始めました'); if (cur) setTimeout(() => saveBackup(true), 3000); }, async (err) => {
       if ((err && err.code) === 'permission-denied' && seen) {
         try { const now2 = await B.getServer(ROOT + '/events/' + seen); if (now2 && now2.status === 'open') { toast('締める直前に、ほかの端末から結果やチームの変更が届きました。最新の順位で、もう一度「新しい回を始める」を押してください', true); return; } } catch (e) {}
       }
@@ -1391,8 +1430,9 @@ function openNewEvent() {
     });
   };
 }
-function defaultEventName() { const d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + ' 第' + (Object.keys(S.events).length + 1) + '回（テスト）'; }
-$('evNew').onclick = openNewEvent;
+function defaultEventName() { const d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + ' 第' + (Object.keys(S.events).length + 1) + '回' + (S.mode==='demo'?'（テスト）':''); }
+$('evNew').onclick = () => openNewEvent();
+$('finishGame').onclick = $('finishEvent').onclick = () => openNewEvent(true);
 
 /* ===== チーム抽選 =====
    - 対象：いまの回で受付済みの人（サーバーで確認できてから）
@@ -2136,7 +2176,7 @@ function renderReportStatus(ev) {
 }
 function renderReports() {
   const ev = S.events[S.cur] || {};
-  const pending = evMatches(ev).filter(hasReport);
+  const pending = ev.status==='closed'?[]:evMatches(ev).filter(hasReport);
   $('bd-game').hidden=!pending.length;
   $('bd-game').textContent=pending.length;
   $('reportToggle').textContent=ev.reportOpen?'参加者の入力を停止':'参加者の入力を開始';
@@ -2182,9 +2222,22 @@ $('reportList').onclick=e=>{
   }
   $('scErr').textContent=hasRes(m) ? '訂正依頼です。現在の確定点は '+m.ta+' 対 '+m.tb+' です。' : '参加者の申告です。点数を確認し、必要なら修正してください。';
 };
+function renderGameRank(st,empty) {
+  $('gRank').innerHTML = st.length ? st.map((x) => '<li><span class="r num">' + (x.rank || '―') + '</span><span><b>' + esc(x.name) + '</b> <span class="muted">' + nameList(x.members) + '</span></span><span class="p num">' + x.total + '<small class="muted">点・' + x.played + '試合</small></span></li>').join('') : '<li class="muted">'+empty+'</li>';
+}
 function renderGame() {
   if (!S.mode) return;
   const ev = S.events[S.cur] || {}, teams = evTeams(ev), ms = evMatches(ev), ps = people(), courts = courtsOf(ev);
+  const finished=ev.status==='closed';
+  $('rankHeading').textContent=finished?'最終順位':'いまの順位';
+  $('gFilter').hidden=$('reportToggle').parentElement.hidden=$('cycleInfo').parentElement.hidden=finished;
+  if (finished) {
+    $('rotationBox').hidden=true;
+    $('gProg').textContent='大会終了　'+(ev.name||'')+'　'+ms.filter(hasRes).length+'試合';
+    $('gBody').innerHTML='';
+    renderGameRank(ev.final?.standings || [],'試合結果はありません');
+    return;
+  }
   renderRotation(ev,ms,courts);
   const pos = assignCourts(ms, courts, ev.rotation), done = ms.filter(hasRes).length;
   const mem = (no) => nameList(ps.filter((p) => p.team === no).map((p) => p.name));
@@ -2210,8 +2263,7 @@ function renderGame() {
     }).join('') || '<div class="box plain empty"><b>全試合の結果が入りました</b>お疲れさまでした。順位を確認して表彰へ。</div>';
     $('gBody').querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => openScore(b.dataset.m); });
   }
-  const st = standings(teams, ms, ps);
-  $('gRank').innerHTML = st.length ? st.map((x) => '<li><span class="r num">' + (x.rank || '―') + '</span><span><b>' + esc(x.name) + '</b> <span class="muted">' + nameList(x.members) + '</span></span><span class="p num">' + x.total + '<small class="muted">点・' + x.played + '試合</small></span></li>').join('') : '<li class="muted">チームが決まると出ます</li>';
+  renderGameRank(standings(teams, ms, ps),'チームが決まると出ます');
   const cyc = ms.reduce((mx, m) => Math.max(mx, m.c), 0), per = Math.floor(teams.length / 2);
   $('cycleInfo').textContent = (ms.length ? cyc + '巡ぶん・全' + ms.length + '試合。' : 'まだ対戦表がありません。') + 'コートは' + courts + '面' + (per > courts ? '。1ラウンド' + per + '試合なので、コートが空いた順に2組目が入ります（設定タブでコート数を変えられます）' : '') + '。';
   $('addCycle').disabled = !teams.length || !ms.length;
@@ -2398,7 +2450,15 @@ async function serverClosing(eid) {
   if (ev.recovering) throw Error('復旧途中');
   const checkins = await B.getServerCol(ROOT + '/events/' + eid + '/checkins'), roster = await B.getServerCol(ROOT + '/roster');
   const rm = {}; roster.forEach((r) => { rm[r.id] = r; });
-  return closingData(eid, { ev, checkins, rm });
+  const result=closingData(eid, { ev, checkins, rm });
+  if (ev.reportOpen || S.reportReady) {
+    const reports=await B.getServerCol(ROOT+'/events/'+eid+'/reports');
+    result.pending=reports.some(d=>{
+      const m=ev.mt?.[d.id];
+      return m && m.a===d.a && m.b===d.b && (m.version||'')===d.base;
+    });
+  }
+  return result;
 }
 function histRows() { const rm = rosterById(); return S.hist.filter((h) => !h.kind).map((h) => ({ ...h, rank: h.played === 0 && h.src !== 'sheet' ? null : h.rank, pid: resolveId(h.rid, rm) })); }
 /* 人ごとの数（参加は大会の日付で数える。同じ日が2件あっても1回） */
@@ -2695,20 +2755,23 @@ function lastResult(evs) {
   return last ? { date: last.date, standings: Object.values(last.teams).sort((a, b) => (a.rank || Infinity) - (b.rank || Infinity)).map((t) => ({ name: t.name, total: t.total, members: t.members.join('・'), rank: t.rank, played: t.played == null ? '―' : t.played })) } : null;
 }
 function publicData() {
-  const ev = S.events[S.cur] || {}, shown = !!ev.shown, teams = shown ? evTeams(ev) : [], ms = shown ? evMatches(ev) : [], ps = people();
+  const ev = S.events[S.cur] || {}, closed=ev.status==='closed', final=closed && ev.final;
+  const shown=closed ? !!final : !!ev.shown, ms=shown ? evMatches(ev) : [];
+  const teams=final ? final.standings.slice().sort((a,b)=>a.no-b.no) : shown ? evTeams(ev) : [];
+  const ps=final ? teams.flatMap(t=>t.members.map(name=>({name,team:t.no}))) : people();
   const pos = assignCourts(ms, courtsOf(ev), ev.rotation), rm = rosterById();
   const evs = histEvents();
   const reportOpen = shown && ev.status === 'open' && ev.reportOpen === true;
   const courtMap = cleanCourtMap(ev.courtMap, courtsOf(ev));
   const state = {
-    ...(ev.rotation ? {rotated:true} : {}),
+    ...(closed ? {finished:true,rotated:true} : ev.rotation ? {rotated:true} : {}),
     ...(reportOpen ? { reportEvent:S.cur, autoScore:true, directScore:S.mode==='fire' && RS.verified, allowResend:S.mode!=='fire' || RS.verified || RS.compat29 } : {}),
     /* 開催日：チームを出している回（当日）はその回の日、それ以外は案内に書いた次回の開催日 */
-    settings: { ...infoNow(), '開催日': shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev), ...(courtMap ? { courtMap } : {}),
+    settings: { ...infoNow(), '開催日': final ? final.date : closed || shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev), ...(courtMap ? { courtMap } : {}),
     players: shown ? ps.filter((p) => p.team).map((p) => ({ name: p.name, team: p.team })) : [],
     teams: teams.map((t) => ({ no: t.no, name: t.name })),
-    matches: ms.map((m) => ({ id: m.id, ...(reportOpen ? {base:m.version || ''} : {}), ...(hasReport(m) ? {reported:true} : {}), cycle: m.c, round: m.r, a: m.a, b: m.b, totalA: hasRes(m) ? m.ta : '', totalB: hasRes(m) ? m.tb : '', court: (pos[m.id] || {}).court || 1, wave: (pos[m.id] || {}).wave || 1 })),
-    standings: shown ? standings(teams, ms, ps).map((x) => ({ no: x.no, name: x.name, rank: x.rank, played: x.played, total: x.total, avg: x.avg, members: x.members.join('・') })) : [],
+    matches: (closed ? ms.filter(hasRes) : ms).map((m) => ({ id: m.id, ...(reportOpen ? {base:m.version || ''} : {}), ...(!closed && hasReport(m) ? {reported:true} : {}), cycle: m.c, round: m.r, a: m.a, b: m.b, totalA: hasRes(m) ? m.ta : '', totalB: hasRes(m) ? m.tb : '', court: (pos[m.id] || {}).court || 1, wave: (pos[m.id] || {}).wave || 1 })),
+    standings: shown ? (final ? final.standings : standings(teams, ms, ps)).map((x) => ({ no: x.no, name: x.name, rank: x.rank, played: x.played, total: x.total, avg: x.avg, members: x.members.join('・') })) : [],
     champions: evs.map((e) => { const w = Object.values(e.teams).filter((t) => t.rank === 1); return w.length ? { date: e.date, members: w.map((t) => t.members.join('・')).join('／'), total: w[0].total } : null; }).filter(Boolean),
     previousResult: lastResult(evs)
   };
@@ -2747,7 +2810,7 @@ function publishNow() {
   pubFlips.push(t);
   pubBusy = true; pubAgain = false;
   B.commit([{ op: 'set', path: PUB, data: { body, updatedAt: stamp(Date.now()), at: TS, box: BOX, event: S.cur, rev, seq: (S.pub?.seq || 0) + 1 } }]).then(() => {
-    pubBusy = false; renderReportStatus(S.events[S.cur] || {}); PUBST.at = now(); if (PUBST.err) { PUBST.err = ''; renderBar(); }
+    pubBusy = false; renderFinishSync(); renderReportStatus(S.events[S.cur] || {}); PUBST.at = now(); if (PUBST.err) { PUBST.err = ''; renderBar(); }
     if (pubAgain) schedulePublish(300);
   }, (e) => {
     pubBusy = false; PUBST.err = (e && e.code) || 'error'; renderBar();
@@ -2939,7 +3002,7 @@ async function backupData() {
   const current = docs[ROOT]?.currentEvent;
   if (current) {
     const path = ROOT + '/events/' + current, latest = await B.getServer(path);
-    if (!latest || latest.status !== 'open' || latest.recovering || docs[path]?.status !== 'open' || latest.rev !== docs[path].rev || unsent().length)
+    if (!latest || !['open','closed'].includes(latest.status) || latest.recovering || docs[path]?.status !== latest.status || latest.rev !== docs[path].rev || unsent().length)
       throw { code: '保存中に開催回が更新されました' };
   }
   return { app: 'tsukiichi-fb', snapshot: rid('bk'), ver: VER, box: BOX, savedAt: srvNow(), savedBy: devName, counts: { roster: ro.length, hist: hi.length, events: ev.length }, docs };

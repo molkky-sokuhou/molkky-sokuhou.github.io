@@ -110,6 +110,7 @@
       <!-- ===== 試合（11/22版の試合タブ） ===== -->
       <section class="panel" id="ph-game" hidden>
         <div class="box plain prog" id="gProg"></div>
+          <p class="finishSync" role="status" hidden></p>
         <div class="chiprow" id="gFilter">
           <button class="chip" type="button" data-f="todo" aria-pressed="true">未入力だけ</button>
           <button class="chip" type="button" data-f="all" aria-pressed="false">すべての試合</button>
@@ -130,8 +131,9 @@
         </div>
         <div id="gBody" class="panel"></div>
         <div class="box">
-          <h2 class="h">いまの順位</h2>
+          <h2 class="h" id="rankHeading">いまの順位</h2>
           <ol class="mini" id="gRank"></ol>
+          <button type="button" class="btn primary wide" id="finishGame" hidden>大会終了・結果確定</button>
         </div>
         <div class="box">
           <h2 class="h">対戦表の巡</h2>
@@ -193,7 +195,9 @@
         <div class="box">
           <h2 class="h">開催回</h2>
           <p id="evNow" style="margin-top:0"></p>
-          <p class="muted">受付は開催回ごとに分けて保存します。新しい回を始めると、いまの回は締められ（試合の結果があれば、順位と参加した人の記録を残します）、あとから圏外の端末の受付・取消が届いても受け付けません。</p>
+          <p class="muted" id="finishInfo"></p>
+          <p class="finishSync" role="status" hidden></p>
+          <button class="btn primary wide" id="finishEvent" type="button" hidden>大会終了・結果確定</button>
           <button class="btn" id="evNew" type="button">新しい回を始める</button>
           <details id="mapEdit" class="subbox">
             <summary><b>コート図を設定する</b></summary>
