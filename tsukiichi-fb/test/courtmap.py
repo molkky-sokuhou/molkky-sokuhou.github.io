@@ -16,11 +16,25 @@ with sync_playwright() as p:
     a = page('admin/')
     for sel in ['#evGate [data-newev]','#evYes','.nb[data-ph=set]','#mapEdit summary']:
         a.click(sel)
+    for width in [320,375]:
+        a.set_viewport_size({'width':width,'height':800})
+        assert a.evaluate("""() => {
+          const rects = [...document.querySelectorAll('#mapPreview button')].map(b=>b.getBoundingClientRect());
+          return rects.every((r,i)=> r.left>=0 && r.right<=innerWidth &&
+            rects.slice(i+1).every(s=>r.right<=s.left || s.right<=r.left || r.bottom<=s.top || s.bottom<=r.top));
+        }""")
     assert a.is_disabled('#mapSave')
     for i in [5,3,0,2,3,1]:
         a.click('[data-slot="%s"]'%i)
-    a.select_option('#maphq','6')
-    a.select_option('#mapwc','8')
+    assert a.locator('[data-point]').count()==12
+    a.click('.cm-p9')
+    a.click('.cm-p9')
+    assert not a.locator('.cm-hq').count()
+    a.click('.cm-p6')
+    a.click('#mapwc')
+    a.click('.cm-p6')
+    assert a.locator('.cm-p6 span').count()==2
+    a.click('.cm-p8')
     expected = ['2','4','3','–','–','1']
     assert a.locator('.cm-cell b').all_text_contents()==expected
     assert a.evaluate('document.documentElement.scrollWidth<=375')
@@ -39,12 +53,17 @@ with sync_playwright() as p:
     assert a.locator('.cm-cell b').all_text_contents()==expected
     a.click('#mapClear')
     assert a.is_disabled('#mapSave')
+    a.click('.cm-p10')
+    a.click('#mapwc')
+    a.click('.cm-p11')
     a.click('#mapAll')
     a.click('#mapSave')
     a.wait_for_function("window.__tk.publicData().state.courts===6 && window.__tk.unsent().length===0")
     a.wait_for_timeout(2500)
     v.click('#headReload')
     v.wait_for_function("document.querySelectorAll('#venueMap .cm-on').length===6")
+    assert v.inner_text('#venueMap .cm-p10')=='本部'
+    assert v.inner_text('#venueMap .cm-p11')=='トイレ'
     assert not errors, errors
     print('OK 4 / 6 courts, order, locations, public pages, mobile')
     browser.close()

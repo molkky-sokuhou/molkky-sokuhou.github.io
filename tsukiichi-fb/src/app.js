@@ -1173,25 +1173,35 @@ function mapSignature() {
   const ev = S.events[S.cur] || {};
   return JSON.stringify([S.cur, courtsOf(ev), cleanCourtMap(ev.courtMap, courtsOf(ev))]);
 }
+let mapTool = 'hq';
+for (const key of ['hq','wc']) {
+  $('map'+key).onclick = () => { mapTool = key; drawMapEditor(); };
+}
 function resetMapEditor() {
   const ev = S.events[S.cur] || {}, n = courtsOf(ev);
   mapBase = mapSignature();
   mapDraft = cleanCourtMap(ev.courtMap,n) || { slots:[], hq:0,wc:0 };
-  for (const key of ['hq','wc']) {
-    const select = $('map'+key);
-    select.innerHTML = mapPositions.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('');
-    select.value = mapDraft[key];
-    select.onchange = () => { mapDraft[key] = +select.value; drawMapEditor(); };
-  }
+  mapTool = 'hq';
   drawMapEditor();
 }
 function drawMapEditor() {
-  $('mapPreview').innerHTML = courtDiagram(mapDraft,true);
+  for (const key of ['hq','wc']) {
+    $('map'+key).setAttribute('aria-pressed',key === mapTool);
+  }
+  $('mapPreview').innerHTML = courtDiagram(mapDraft,mapTool);
   $('mapCount').textContent = '使用するコート　'+mapDraft.slots.length+'面';
   $('mapSave').disabled = !mapDraft.slots.length;
 }
 $('mapEdit').ontoggle = () => { if ($('mapEdit').open) resetMapEditor(); };
 $('mapPreview').onclick = e => {
+  const marker = e.target.closest('[data-point]');
+  if (marker) {
+    const pos = +marker.dataset.point;
+    mapDraft[mapTool] = mapDraft[mapTool] === pos ? 0 : pos;
+    drawMapEditor();
+    $('mapPreview').querySelector('[data-point="'+pos+'"]').focus({preventScroll:true});
+    return;
+  }
   const cell = e.target.closest('[data-slot]');
   if (!cell) return;
   const i = +cell.dataset.slot, slots = mapDraft.slots;

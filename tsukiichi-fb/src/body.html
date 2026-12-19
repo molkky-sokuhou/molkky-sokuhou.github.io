@@ -185,12 +185,13 @@
             <summary><b>コート図を設定する</b></summary>
             <p>使う場所を押した順に番号が付きます。もう一度押すと外れ、後の番号が詰まります。</p>
             <div class="actions"><button type="button" class="btn small ghost" id="mapClear">全部外す</button><button type="button" class="btn small ghost" id="mapAll">全部使う（左上から）</button></div>
+            <p>本部かトイレを選び、図の外側の枠を押してください。同じ枠をもう一度押すと外せます。</p>
+            <div class="cm-tools" role="group" aria-label="配置する目印">
+              <button type="button" id="maphq">本部</button>
+              <button type="button" id="mapwc">トイレ</button>
+            </div>
             <div id="mapPreview"></div>
             <b id="mapCount" role="status"></b>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
-              <label>本部<select id="maphq" class="input"></select></label>
-              <label>トイレ<select id="mapwc" class="input"></select></label>
-            </div>
             <small>保存すると対戦表のコート数も変わり、参加者画面に図が出ます。次の回にも引き継ぎます。</small>
             <div class="actions"><button type="button" id="mapSave" class="btn primary">図を保存する</button><button type="button" class="btn ghost" id="mapReset">読み直す</button></div>
           </details>
