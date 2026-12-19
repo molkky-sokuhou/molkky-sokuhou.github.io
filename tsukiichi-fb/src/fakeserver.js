@@ -107,6 +107,14 @@ function fakeServerCommit(db, writes, now) {
       const box = p[1], e = p[3], kind = p[4], id = p[5];
       if (kind === 'checkins') ok = del ? (isOpen(box, e) && revBumped(box, e)) : isOpen(box, e) && notMerged(box, id) && revBumped(box, e);
       else if (kind === 'ops') ok = !del && !before && isOpen(box, e);
+      else if (kind === 'reports') {
+        const ev = docs['staff/'+box+'/events/'+e], m = ev?.mt?.[id];
+        const total = n => Number.isInteger(n) && n >= 0 && n <= 100;
+        ok = del || (!before && ev?.status === 'open' && ev.shown === true && ev.reportOpen === true &&
+          docs['staff/'+box]?.currentEvent === e && m && m.ta === null && m.tb === null &&
+          next.a === m.a && next.b === m.b && next.base === (m.version || '') &&
+          Object.keys(next).every(k => ['a','b','ta','tb','base'].includes(k)) && total(next.ta) && total(next.tb));
+      }
       else if (kind === 'devices') ok = !del;
     }
     if (calls - c0 > 10 || calls > 20) return { ok: false, code: 'permission-denied', path: w.path, why: 'too-many-calls' };
