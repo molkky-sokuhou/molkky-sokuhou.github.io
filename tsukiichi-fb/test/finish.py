@@ -17,7 +17,7 @@ with sync_playwright() as p:
     api.get(srv+'reset')
     path='staff/proto/events/e1'
     match=dict(a=1,b=2,c=1,r=3,k=1,ta=None,tb=None)
-    event=dict(reportOpen=True,status='open',name='試験',shown=True,mt={'m1':match,'m0':dict(match,b=3,r=1,ta=50,tb=60)},assign={'p1':1,'p2':2,'p3':3},tm={'t1':{'name':'赤'},'t2':{'name':'青'},'t3':{'name':'白'}})
+    event=dict(date='2026-12-19',reportOpen=True,status='open',name='試験',shown=True,mt={'m1':match,'m0':dict(match,b=3,r=1,ta=50,tb=60)},assign={'p1':1,'p2':2,'p3':3},tm={'t1':{'name':'赤'},'t2':{'name':'青'},'t3':{'name':'白'}})
     api.post(srv+'seed',data={'staff/proto':{'currentEvent':'e1'},path:event,**{path+'/checkins/p'+str(i):{'name':n} for i,n in enumerate(['はる','ゆい','りく'],1)}})
     def docs(): return api.get(srv+'state').json()['docs']
     def attempt(**fields):
@@ -83,6 +83,14 @@ with sync_playwright() as p:
     a.wait_for_function("window.__tk.S.cur && window.__tk.S.cur!=='e1'")
     assert hist=={k:t for k,t in docs().items() if '/hist/' in k}
     assert a.evaluate("window.__tk.publicData().state.previousResult.standings[0].total")==60
+    assert a.input_value('#cardEvent')=='e1'
+    assert '2026/12/19' in a.inner_text('#cardEvent')
+    a.click('#pastCard')
+    with a.expect_download() as saved:
+        a.click('#cardSave')
+    assert saved.value.path().read_bytes()==png
+    a.click('#cardClose')
+    assert docs()[path]==d[path]
     a.click('#finishEvent')
     a.click('#evYes')
     a.wait_for_function("document.querySelector('.finishSync').textContent.includes('反映しました')")

@@ -1385,14 +1385,14 @@ function resultCard(ev, names) {
   label('ご参加ありがとうございました！',540,y+32,31,'white','center');
   return canvas.toDataURL('image/png');
 }
-function openResultCard() {
-  const ev=S.events[S.cur];
+function openResultCard(eid) {
+  const ev=S.events[eid];
   if(ev?.status!=='closed' || !ev.final?.standings.length) return;
   $('sheet').innerHTML='<h2 id="sheetTitle">大会結果の画像</h2>'+
     '<label><input type="checkbox" id="withNames" checked> メンバー名を載せる</label>'+
     '<div class="actions"><a class="btn primary" id="cardSave">画像を保存</a><button class="btn" id="cardShare" hidden>共有する</button><button class="btn ghost" id="cardClose">閉じる</button></div>'+
     '<p class="muted" id="cardHelp">画像を長押しして写真に保存することもできます。投稿前に名前をご確認ください。</p>'+
-    '<img id="cardPreview" alt="大会結果のプレビュー" style="display:block;width:100%;height:auto">';
+    '<img id="cardPreview" alt="大会結果のプレビュー" style="-webkit-touch-callout:default;display:block;width:100%;height:auto">';
   const save=$('cardSave'), share=$('cardShare'), preview=$('cardPreview');
   save.download='月いちモルック_'+ev.final.date+'.png';
   function draw() {
@@ -1426,7 +1426,18 @@ function openResultCard() {
   $('sheet').scrollTop=0;
   draw();
 }
-document.querySelectorAll('.makeCard').forEach(b=>{ b.onclick=openResultCard; });
+document.querySelectorAll('.makeCard').forEach(b=>{ b.onclick=()=>openResultCard(S.cur); });
+$('pastCard').onclick=()=>openResultCard($('cardEvent').value);
+function renderPastCards() {
+  const select=$('cardEvent'), before=select.value;
+  const past=Object.entries(S.events).filter(([id,e])=>id!==S.cur && e.status==='closed' && e.final?.standings?.length)
+    .sort(([,a],[,b])=>b.final.date.localeCompare(a.final.date) || num(b.closedAt)-num(a.closedAt));
+  $('pastCards').hidden=!past.length;
+  const options=past.map(([id,e])=>[id,e.final.date.replace(/-/g,'/')+'　'+e.final.standings.length+'チーム　'+(e.name||'')]);
+  if(options.length===select.length && options.every(([id,title],i)=>select.options[i].value===id && select.options[i].textContent===title)) return;
+  select.replaceChildren(...options.map(([id,title])=>new Option(title,id)));
+  if(options.some(([id])=>id===before)) select.value=before;
+}
 
 function renderFinishSync() {
   const ev=S.events[S.cur];
@@ -1440,6 +1451,7 @@ function renderFinishSync() {
   });
 }
 function renderEventBox() {
+  renderPastCards();
   renderFinishSync();
   if (document.activeElement !== $('courtIn')) $('courtIn').value = courtsOf(S.events[S.cur]);
   const ev = S.events[S.cur];
