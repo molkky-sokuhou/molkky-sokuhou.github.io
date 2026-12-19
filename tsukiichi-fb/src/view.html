@@ -522,6 +522,10 @@ html.bigtext main{zoom:1.16}html.bigtext #tabs button{font-size:18px}
   .next .what{font-size:14px}
 }
 html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
+.result-ok{display:inline-block;border-radius:5px;background:#17634f;color:#fff;font-size:14px;font-weight:700;padding:4px 8px;white-space:nowrap}
+.last-result{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:15px;margin:10px 0;overflow-wrap:anywhere}
+.last-result strong{font-size:17px}
+.next .row .result-ok{margin-left:auto}
 /*@@MAPCSS@@*/
 </style></head><body>
 <script>
@@ -633,7 +637,7 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
         <ol class="flow">
           <li><div><b>「対戦・結果」を開く</b>自分のチームを選ぶと、自分の試合だけ見やすくなります。</div></li>
           <li><div><b>自分のコートで試合</b>試合後、代表者1人が「自分の試合」で両チームの2セット合計点を入力します。入力ボタンがない場合は運営へ伝えてください。</div></li>
-          <li><div><b>「順位」で確認</b>送信した得点は運営端末を通じて合計点と順位に自動反映されます。点数を直すときは「自分の試合」から再送・訂正してください。ボタンがない場合は運営へお知らせください。</div></li>
+          <li><div><b>「順位」で確認</b>送信した得点は合計点と順位に自動反映されます。点数を直すときは「自分の試合」から再送・訂正してください。ボタンがない場合は運営へお知らせください。</div></li>
         </ol>
         <div class="actions" style="margin-top:10px"><button class="btn cyan" data-go="match">対戦・結果へ</button><button class="btn" data-go="rank">順位を見る</button></div>
       </div>
@@ -776,7 +780,7 @@ function mk_haohStatus(rows, haoh, roster) {
       return fetch(FS, { cache: 'no-store', credentials: 'omit', signal: controller.signal }).then(function (response) {
         if (response.status === 404) return null;
         if (!response.ok) throw new Error('速報を取得できませんでした。');
-        return response.json().then(function (doc) { var f = doc.fields || {}; return { body: f.body && f.body.stringValue, updatedAt: f.updatedAt && f.updatedAt.stringValue, seq: f.seq && Number(f.seq.integerValue) }; });
+        return response.json().then(function (doc) { return readPublic(doc.fields || {}); });
       });
     }).then(function (doc) {
       var data = applyDoc(doc);
@@ -792,18 +796,60 @@ function mk_haohStatus(rows, haoh, roster) {
   }
   /* 届いた公開データ（1件）を画面の元データにする。60秒ごとの読み直しでも、リアルタイムの受け取りでも同じ */
   var LIVE = { on: false, kind: '', seq: 0, gen: 0 };
+  // 公開文書の本文は運営だけが書く。閉じている間の確定分は試合IDごとの差分として読む。
+  function scoreSnapshot(doc) {
+    const data=JSON.parse(doc.body), st=data.state;
+    if (!doc.scores || !st?.directScore) return data;
+    const totals=new Map(st.teams.map(t=>[t.no,{played:0,total:0}]));
+    for (const m of st.matches) {
+      const d=doc.scores[m.id];
+      if (d && [d.ta,d.tb].every(x=>Number.isInteger(x)&&x>=0&&x<=100)) {
+        m.totalA=d.ta; m.totalB=d.tb; m.base=d.version; m.reported=false;
+      }
+      if (!mk_hasResult(m)) continue;
+      for (const [no,value] of [[m.a,m.totalA],[m.b,m.totalB]]) {
+        const t=totals.get(no);
+        if (t) {t.played++; t.total+=value;}
+      }
+    }
+    for (const row of st.standings) {
+      Object.assign(row,totals.get(row.no));
+      row.avg=row.played?Math.round(row.total*10/row.played)/10:0;
+    }
+    st.standings.sort((a,b)=>Number(!!b.played)-Number(!!a.played)||b.total-a.total||a.no-b.no);
+    st.standings.forEach((row,i,arr)=>{
+      row.rank=!row.played?null:i && row.total===arr[i-1].total?arr[i-1].rank:i+1;
+    });
+    return data;
+  }
+  function readPublic(fields) {
+    const scores=fields.scores?.mapValue?.fields;
+    const result={body:fields.body?.stringValue,updatedAt:fields.updatedAt?.stringValue,seq:Number(fields.seq?.integerValue)};
+    if (scores) {
+      result.at=fields.at?.timestampValue;
+      result.scores=Object.fromEntries(Object.entries(scores).map(([id,value])=>{
+        const f=value.mapValue.fields;
+        return [id,{ta:Number(f.ta.integerValue),tb:Number(f.tb.integerValue),version:f.version.stringValue}];
+      }));
+    }
+    return result;
+  }
   function applyDoc(doc) {
     if (!doc || !doc.body) { forgetCached(); throw new Error('まだ大会情報がありません。運営が準備すると、ここに出ます。'); }
     /* 公開データの通し番号（seq）が、いま出しているものより古い返事は使わない（「最新にする」の返事が、先に届いたリアルタイムの新しい内容を上書きしないように） */
     var seq = Number(doc.seq) || 0;
     if (DATA && seq && LIVE.seq && seq < LIVE.seq) return DATA;
     if (seq) LIVE.seq = seq;
-    var data = clean(JSON.parse(doc.body));
+    var data = clean(scoreSnapshot(doc));
     data.state.updatedAt = String(doc.updatedAt || '');
+    if (doc.scores && doc.at) {
+      const t=doc.at.toMillis?doc.at.toMillis():Date.parse(doc.at);
+      if(Number.isFinite(t)) data.state.updatedAt=new Date(t+32400000).toISOString().slice(0,16).replace('T',' ').replace(/-/g,'/');
+    }
     DATA = data; S = data.state; LIVE.last = Date.now();
     $('syncStatus').textContent = (data.state.updatedAt || '') + ' 更新' + (LIVE.on ? '（自動で更新中）' : '');
     $('syncRetry').hidden = true;
-    cacheDoc(doc); fromCache = false;
+    cacheDoc(doc.scores?{body:JSON.stringify(data),updatedAt:S.updatedAt,seq}:doc); fromCache = false;
     return data;
   }
   /* 開いた直後に、前に受け取った内容をすぐ出す（電波を待たない）。最新が届いたら差し替える。
@@ -837,7 +883,7 @@ function mk_haohStatus(rows, haoh, roster) {
     var st = d.state && typeof d.state === 'object' ? d.state : {}, set = st.settings && typeof st.settings === 'object' ? st.settings : {}, s2 = {};
     Object.keys(set).forEach(function (k) { s2[k] = str(set[k]); });
     var state = {
-      rotated:st.rotated===true, autoScore:st.autoScore===true, allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
+      directScore:st.directScore===true, rotated:st.rotated===true, autoScore:st.autoScore===true, allowResend:st.allowResend===true, reportEvent:str(st.reportEvent), settings: s2, courts: int(st.courts, 6), courtMap: cleanCourtMap(st.courtMap,int(st.courts,6)),
       players: arr(st.players).map(function (p) { return { name: str(p && p.name), team: int(p && p.team) }; }),
       teams: arr(st.teams).map(function (t) { return { no: int(t && t.no), name: str(t && t.name) }; }),
       matches: arr(st.matches).map(function (m) { m = m || {}; return { id: str(m.id), base:str(m.base), reported:m.reported===true, cycle: int(m.cycle, 1), round: int(m.round, 1), a: int(m.a), b: int(m.b), totalA: score(m.totalA), totalB: score(m.totalB), court: int(m.court, 1), wave: int(m.wave, 1) }; }),
@@ -1165,6 +1211,35 @@ function mk_boardOrder(group, teamNos, courts) {
   function mapPanel() {
     return S.courtMap ? '<h2>コート図</h2>'+courtDiagram(S.courtMap) : '';
   }
+  function scoreWrites(eventId,m,ta,tb) {
+    const op='p'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    const mid=m.id, previous={ta:mk_hasResult(m)?m.totalA:null,tb:mk_hasResult(m)?m.totalB:null};
+    const path='projects/tsukiichi-molkky/databases/(default)/documents/';
+    const ev=path+'staff/'+BOX+'/events/'+eventId;
+    const scoreCheck={id:mid,op,a:m.a,b:m.b,base:m.base,...previous};
+    const score={ta,tb,version:op};
+    const encode=value=>value===null?{nullValue:null}:typeof value==='number'?{integerValue:String(value)}:
+      typeof value==='string'?{stringValue:value}:{mapValue:{fields:fields(value)}};
+    const fields=obj=>Object.fromEntries(Object.entries(obj).map(([k,v])=>[k,encode(v)]));
+    const stamp=fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'});
+    const key='mt.'+mid+'.';
+    return [
+      {update:{name:ev,fields:fields({mt:{[mid]:{...score,previous,by:'参加者'}},scoreCheck,rev:op})},
+        updateMask:{fieldPaths:['scoreCheck','rev',...['ta','tb','previous','by','version'].map(k=>key+k)]},
+        updateTransforms:[stamp(key+'at')],currentDocument:{exists:true}},
+      {update:{name:path+PUB,fields:fields({scores:{[mid]:score},rev:op})},
+        updateMask:{fieldPaths:['scores.'+mid,'rev']},updateTransforms:[stamp('at'),{fieldPath:'seq',increment:encode(1)}],currentDocument:{exists:true}},
+      {update:{name:ev+'/ops/'+op,fields:fields({devName:'参加者',type:'edit',score:{id:mid,ta,tb,previous}})},
+        updateTransforms:[stamp('at')],currentDocument:{exists:false}}
+    ];
+  }
+  async function commitScore(eventId,m,ta,tb) {
+    const url=new URL(FS);
+    url.pathname=url.pathname.split('/public/')[0]+':commit';
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({writes:scoreWrites(eventId,m,ta,tb)}),signal:AbortSignal.timeout(15000)});
+    if (!res.ok) throw Error(String(res.status));
+  }
   async function sendReport(eventId, mid, data) {
     const path = 'staff/'+BOX+'/events/'+eventId+'/reports/'+mid;
     const options = {method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000)};
@@ -1183,6 +1258,8 @@ function mk_boardOrder(group, teamNos, courts) {
     const res = await fetch(url,{...options,body:JSON.stringify({fields})});
     if (!res.ok) throw Error(String(res.status));
   }
+  const resultOk='<span class="result-ok">✓ 結果入力済み</span>';
+  let checkOpenReport=null;
   function openReport(mid) {
     const m = S.matches.find(x=>x.id===mid), eventId = S.reportEvent;
     if (!eventId || !m || (!S.allowResend && (mk_hasResult(m) || m.reported)) || ![eventId,mid].every(x=>/^[a-zA-Z0-9_-]+$/.test(x))) return;
@@ -1204,7 +1281,15 @@ function mk_boardOrder(group, teamNos, courts) {
     if (correction) { inputs[0].value=m.totalA; inputs[1].value=m.totalB; }
     if (correction) send.textContent=S.autoScore?'訂正を送信':'訂正を依頼する';
     else if (m.reported) send.textContent='点数を再送';
-    cancel.onclick=()=>{ $('ov').hidden=true; };
+    cancel.onclick=()=>{ checkOpenReport=null; $('ov').hidden=true; };
+    checkOpenReport=()=>{
+      if (send.disabled || m.reported || correction || S.reportEvent!==eventId) return;
+      const updated=S.matches.find(x=>x.id===mid && x.a===m.a && x.b===m.b);
+      if (!updated || (!updated.reported && !mk_hasResult(updated))) return;
+      msg.textContent='結果入力済みです。閉じて結果を確認してください。';
+      send.hidden=send.disabled=true;
+      inputs.forEach(el=>el.disabled=true);
+    };
     inputs.forEach(el=>el.oninput=()=>{ msg.textContent=''; });
     send.onclick=async()=>{
       const cur=S && S.matches.find(x=>x.id===mid);
@@ -1221,8 +1306,9 @@ function mk_boardOrder(group, teamNos, courts) {
       send.disabled=cancel.disabled=true;
       msg.textContent='送信中…';
       try {
-        await sendReport(eventId,mid,{a:m.a,b:m.b,ta,tb,base:m.base});
-        msg.textContent=S.autoScore?'送信しました。反映後に結果と順位が自動で更新されます。':correction?'訂正を依頼しました。運営が確認するまで順位は変わりません。':'送信しました。運営の確認後に順位に反映されます。';
+        if (S.directScore) await commitScore(eventId,m,ta,tb);
+        else await sendReport(eventId,mid,{a:m.a,b:m.b,ta,tb,base:m.base});
+        msg.textContent=S.directScore?'結果入力済みです。得点を確定しました。':S.autoScore?'結果入力済みです。反映後に結果と順位が自動で更新されます。':correction?'訂正を依頼しました。運営が確認するまで順位は変わりません。':'送信しました。運営の確認後に順位に反映されます。';
         send.hidden=true;
         refresh(true);
       } catch (err) {
@@ -1234,6 +1320,7 @@ function mk_boardOrder(group, teamNos, courts) {
   }
   function reportButton(m,featured) {
     const done=mk_hasResult(m);
+    if (featured && m.reported && !done) return resultOk;
     const notice=m.reported && S.autoScore?'<p class="note">送信済み・反映待ち</p>':m.reported?'<p class="note">'+(done?'訂正依頼済み':'送信済み')+'・運営の確認待ち</p>':'';
     if (!S.reportEvent || (!S.allowResend && (done || m.reported))) return notice;
     const label=m.reported?'点数を再送':done?(S.autoScore?'点数を訂正':'訂正を依頼'):featured?'結果を<br>入力':'合計点を入力';
@@ -1246,11 +1333,17 @@ function mk_boardOrder(group, teamNos, courts) {
     if (!no) { $('mineBody').innerHTML=mapPanel(); return; }
     var list=teamMatches(no), next=list.find(function(m){return !mk_hasResult(m);});
     var h='<div class="myhead"><div class="nm">'+teamLabel(no)+'</div><button class="btn" data-change>変更</button></div>';
+    const last=list.slice().reverse().find(mk_hasResult);
+    if(last) {
+      const rival=opponent(last,no);
+      h+='<div class="last-result" role="status">'+resultOk+'<span>'+esc(roundTitle(last))+'・対 '+esc(teamName(rival))+'</span>'+
+        '<strong>自分 '+sideScore(last,no)+'点 ／ 相手 '+sideScore(last,rival)+'点</strong></div>';
+    }
     if(next) h+='<div class="next"><div class="lbl">次の試合</div><div class="row">'+badge(next,true)+'<div><div class="when">'+next.court+'コート</div><div class="what">'+roundTitle(next)+wave(next)+'</div></div>'+reportButton(next,true)+'</div><div class="vs">対戦相手　'+teamLabel(opponent(next,no))+'</div></div>';
     else h+='<p class="next">'+(list.length?'このチームの試合はすべて終了しました。':'対戦表を準備しています。')+'</p>';
     h+=mapPanel();
     if(list.length) h+='<h2>自分の試合予定・結果</h2><ul class="plan">'+list.map(function(m,index){
-      return '<li'+(m===next?' class="cur"':'')+'>'+badge(m,false)+'<div><div class="t">'+(index+1)+'試合目・'+roundTitle(m)+wave(m)+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div><div class="s">'+(mk_hasResult(m)?'自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点' :(m.reported?(S.autoScore?'反映待ち':'運営の確認待ち'):'結果待ち'))+'</div>'+(m===next?'':reportButton(m))+'</div></li>';
+      return '<li'+(m===next?' class="cur"':'')+'>'+badge(m,false)+'<div>'+((mk_hasResult(m)||m.reported)?resultOk:'')+'<div class="t">'+(index+1)+'試合目・'+roundTitle(m)+wave(m)+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div><div class="s">'+(mk_hasResult(m)?'自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点' :(m.reported?(S.autoScore?'反映待ち':'運営の確認待ち'):'結果待ち'))+'</div>'+(m===next?'':reportButton(m))+'</div></li>';
     }).join('')+'</ul>';
     var peers=S.teams.filter(function(t){return t.no!==no;});
     if(peers.length) h+='<h2>仲間のチーム</h2><ul class="favs">'+peers.filter(function(t){return favourites.includes(t.no);}).map(function(t){
@@ -1333,6 +1426,7 @@ function mk_boardOrder(group, teamNos, courts) {
     if (!S) return;
     if(ui.myTeam && !S.teams.some(function(t){return t.no===ui.myTeam;})) {ui.myTeam=0;store.set('myTeam','0');}
     alignVenue(S);
+    if(checkOpenReport) checkOpenReport();
     const diagram = mapPanel();
     $('gameMap').innerHTML = $('venueMap').innerHTML = diagram;
     renderInfo();renderMine();renderGames();renderStandings();
@@ -1399,7 +1493,7 @@ function mk_boardOrder(group, teamNos, courts) {
         LIVE.unsub = LIVE.F.onSnapshot(LIVE.F.doc(LIVE.db, PUB), { includeMetadataChanges: true }, function (snap) {
           if (gen !== LIVE.gen || !LIVE.on || snap.metadata?.fromCache) return;
           if (!snap.exists()) { forgetCached(); return; }
-          var d = snap.data(); onLive({ body: d.body, updatedAt: d.updatedAt, seq: d.seq });
+          var d = snap.data(); onLive(d);
         }, function () { if (gen === LIVE.gen) { stopLive(); pollLive(); } });
       }).catch(function () { if (gen === LIVE.gen) { LIVE.on = false; pollLive(); } });
     }

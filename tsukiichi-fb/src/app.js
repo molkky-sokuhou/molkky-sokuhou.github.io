@@ -82,7 +82,7 @@ const chunks = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 /* ===== Firestore のルール（運営アカウントの番号＝UIDで判定）。設定タブでUID入りの全文をコピーできる ===== */
 /* ルールの版：ルールの中身を変えたときだけ上げる（アプリの版とは別）。
    本番のルールは rulesVer/N（N は自分の版以下）だけ読ませる。この画面の版 N が読めなければ本番が古い。N+1 が読めれば、この画面の方が古い */
-const RULES_NO = 29, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
+const RULES_NO = 30, RULES_VER = 'R' + RULES_NO, FB_PROJECT = 'tsukiichi-molkky';
 const RULES = `rules_version = '2';
 // 月いちモルック Firebase版のルール：ルールの版 ${RULES_VER}（システムタブで、本番のルールが最新か分かります）
 service cloud.firestore {
@@ -126,6 +126,46 @@ service cloud.firestore {
         && ((after.ta == null && after.tb == null)
           || (after.ta is int && after.tb is int && after.ta >= 0 && after.tb >= 0 && after.ta <= 100 && after.tb <= 100));
     }
+    // 参加者は同じ試合の得点・速報の差分・履歴を必ず一括で保存する。
+    function liveEvent(box,e) {
+      let ev = resource.data;
+      let next = request.resource.data;
+      let c = next.scoreCheck;
+      let m = next.mt[c.id];
+      let pub = /databases/$(database)/documents/public/$(('tsukiichi_' + box));
+      let log = /databases/$(database)/documents/staff/$(box)/events/$(e)/ops/$(c.op);
+      return ev.status == 'open' && ev.shown == true && ev.reportOpen == true && ev.get('recovering',null) == null
+        && get(/databases/$(database)/documents/staff/$(box)).data.currentEvent == e
+        && c.keys().hasOnly(['id','op','a','b','ta','tb','base'])
+        && c.id.matches('^m[a-zA-Z0-9_]+$') && c.op.matches('^p[0-9a-f]{32}$')
+        && next.diff(ev).affectedKeys().hasOnly(['mt','scoreCheck','rev'])
+        && next.rev == c.op && ev.get('rev','') != c.op && scoreUpdate()
+        && m.a == c.a && m.b == c.b && m.ta is int && m.tb is int
+        && (m.ta != c.ta || m.tb != c.tb)
+        && m.at == request.time && m.by == '参加者' && m.previous == {'ta':c.ta,'tb':c.tb}
+        && get(pub).data.event == e && get(pub).data.rev == ev.get('rev','')
+        && getAfter(pub).data.rev == c.op && !exists(log) && getAfter(log).data.at == request.time;
+    }
+    function livePublic(id) {
+      let p = resource.data;
+      let d = request.resource.data;
+      let ev = getAfter(pathOf(p.box,'events',p.event)).data;
+      let c = ev.scoreCheck;
+      let m = ev.mt[c.id];
+      return id == 'tsukiichi_' + p.box && d.rev == c.op && d.rev == ev.rev && d.rev != p.rev
+        && m.at == request.time && d.at == request.time && d.seq == p.seq+1
+        && d.diff(p).affectedKeys().hasOnly(['scores','rev','seq','at'])
+        && d.scores.diff(p.get('scores',{})).affectedKeys().hasOnly([c.id])
+        && d.scores[c.id] == {'ta':m.ta,'tb':m.tb,'version':c.op};
+    }
+    function liveLog(box,e,op) {
+      let ev = getAfter(pathOf(box,'events',e)).data;
+      let c = ev.scoreCheck;
+      let m = ev.mt[c.id];
+      return ev.rev == op && c.op == op && m.at == request.time
+        && request.resource.data == {'at':request.time,'devName':'参加者','type':'edit',
+          'score':{'id':c.id,'ta':m.ta,'tb':m.tb,'previous':m.previous}};
+    }
     match /public/{path=**} {
       allow read: if true;
     }
@@ -134,6 +174,7 @@ service cloud.firestore {
       allow get: if isStaff() && v.matches('^[0-9]+$') && int(v) <= ${RULES_NO};
     }
     match /public/{id} {
+      allow update: if request.auth == null && livePublic(id);
       allow create, update: if isStaff()
         && request.resource.data.keys().hasOnly(['body', 'updatedAt', 'at', 'box', 'event', 'rev', 'seq'])
         && id == 'tsukiichi_' + request.resource.data.box
@@ -225,6 +266,7 @@ service cloud.firestore {
       // chk.base があれば、押した画面が見ていた rev がいまと同じときだけ（その間にほかの端末の変更があれば断る）。
       // 参加者画面にチームを出す（shown を true）のは、押した画面の抽選（shownDraw）がいまの抽選（drawId）と同じときだけ。
       // 締めるときは、順位を計算したときの rev（closeRev）がいまの rev と同じときだけ
+      allow update: if request.auth == null && liveEvent(box,e);
       allow update: if isStaff() && resource.data.status == 'open'
         && ((request.resource.data.status == 'open'
             && request.resource.data.get('rev', '') != resource.data.get('rev', '')
@@ -244,6 +286,7 @@ service cloud.firestore {
       allow delete: if isStaff() && isOpen(box, e) && revBumped(box, e);
     }
     match /staff/{box}/events/{e}/ops/{op} {
+      allow create: if request.auth == null && liveLog(box,e,op);
       allow read: if isStaff();
       allow create: if isStaff() && isOpen(box, e);
     }
@@ -694,7 +737,7 @@ async function enter(mode) {
   B.sub(ROOT + '/events', (list, fc) => { mark('events', fc); RAW.events = {}; list.forEach((d) => { RAW.events[d.id] = d.data; }); applyHide(); renderAll(); }, onErr('events'));
   B.sub(ROOT + '/roster', (list, fc) => { mark('roster', fc); RAW.roster = list.map((d) => ({ id: d.id, ...d.data, pending: d.pending })); applyHide(); renderAll(); }, onErr('roster'));
   B.sub(ROOT + '/hide', (list) => { RAW.hide = new Set(list.map((d) => d.id)); applyHide(); renderAll(); renderHidden(); }, () => {});
-  B.subDoc(PUB, (d, fc) => { S.sync.pub = { cache: fc }; S.pub = d; schedulePublish(); }, () => {});
+  B.subDoc(PUB, (d, fc) => { S.sync.pub = { cache: fc }; S.pub = d; renderReportStatus(S.events[S.cur] || {}); schedulePublish(); }, () => {});
   B.sub(ROOT + '/hist', (list, fc) => { mark('hist', fc); RAW.hist = list.map((d) => ({ id: d.id, ...d.data })); applyHide(); renderAll(); }, onErr('hist'));
   B.subDoc(ROOT + '/conf/deploy', (d) => { S.deploy = d; renderRules(); }, () => {});
   B.subDoc(INFO, (d, fc) => { mark('info', fc); S.info = d; renderInfo(); schedulePublish(); }, onErr('info'));
@@ -2043,7 +2086,7 @@ function autoWrites(eid,id,ev,d) {
 const processing=new Map();
 function processReports(ev,pending) {
   if (!ev.reportOpen || !ev.shown || ev.status!=='open' || ev.recovering || BK.restoring ||
-      !S.reportReady || (S.mode==='fire' && !RS.verified && !RS.compat28)) return;
+      !S.reportReady || (S.mode==='fire' && !RS.verified && !RS.compat29 && !RS.compat28)) return;
   const eid=S.cur;
   for (const m of pending) {
     const key=eid+'/'+m.id;
@@ -2062,7 +2105,7 @@ function processReports(ev,pending) {
 }
 function watchScores() {
   const cur = S.cur;
-  if (!cur || S.watchingReports || (S.mode === 'fire' && !RS.verified && !RS.compat28)) return;
+  if (!cur || S.watchingReports || (S.mode === 'fire' && !RS.verified && !RS.compat29 && !RS.compat28)) return;
   S.watchingReports = true;
   unsubCur.push(B.sub(ROOT+'/events/'+cur+'/reports', (list,cache) => {
     if (cur !== S.cur) return;
@@ -2079,13 +2122,25 @@ function hasReport(m) {
   const d=S.reports?.get(m.id);
   return !!d && d.a===m.a && d.b===m.b && d.base===(m.version||'');
 }
+function renderReportStatus(ev) {
+  let status='停止中。開始すると参加者の得点入力・訂正が自動反映されます。';
+  if (ev.reportOpen) {
+    const ready=S.mode==='fire' && RS.verified && S.pub?.event===S.cur &&
+      !S.sync.pub?.cache && !pubBusy && S.pub.body?.includes('"directScore":true');
+    status=!ev.shown?'受付設定済み。チームを公開してください。':
+      ready?'受付中。運営画面を閉じても参加者の得点・訂正が確定します。':
+      RS.verified?'速報に反映中です。運営画面を開いたままお待ちください。':
+      '受付中。運営画面を開いてください。端末なしで確定するにはシステムでルール R30 を公開してください。';
+  }
+  $('reportStatus').textContent=status;
+}
 function renderReports() {
   const ev = S.events[S.cur] || {};
   const pending = evMatches(ev).filter(hasReport);
   $('bd-game').hidden=!pending.length;
   $('bd-game').textContent=pending.length;
   $('reportToggle').textContent=ev.reportOpen?'参加者の入力を停止':'参加者の入力を開始';
-  $('reportStatus').textContent=ev.reportOpen?'受付中。参加者の得点と訂正を自動反映します。運営画面を1台以上、通信できる状態で開いてください。':'停止中。開始すると、参加者画面を開いた人の得点入力・訂正が自動反映されます。';
+  renderReportStatus(ev);
   $('reportList').innerHTML=pending.length ? '<b>未反映 '+pending.length+'件</b>'+pending.map(m=>{
     const d=S.reports.get(m.id);
     return '<div class="actions"><button type="button" class="btn small" data-review="'+esc(m.id)+'">'+
@@ -2097,8 +2152,8 @@ $('reportToggle').onclick=async()=>{
   if (needEvent()) return;
   const cur=S.cur, open=!S.events[cur].reportOpen;
   if (open && S.mode==='demo') return toast('参加者からの送信は本番で使えます',true);
-  if (open && S.mode==='fire' && !RS.verified && await checkRules()!=='ok' && !RS.compat28)
-    return toast('システムでルール R29 を公開してください',true);
+  if (open && S.mode==='fire' && !RS.verified && await checkRules()!=='ok' && !RS.compat29 && !RS.compat28)
+    return toast('システムでルール R30 を公開してください',true);
   if (cur!==S.cur || needEvent()) return;
   teamOp(open?'参加者の入力を開始':'参加者の入力を停止',{reportOpen:open});
 };
@@ -2181,7 +2236,7 @@ function submitScore(op, m, ta, tb) {
   if (S.mode === 'fire' && RS.compat26) data.chk = { base: S.events[op.eid].rev || '', op: op.id };
   const path = ROOT + '/events/' + op.eid;
   const writes = [{ op:'update', path, data }];
-  if (S.reports?.has(m.id) || S.events[op.eid].reportOpen && (S.mode!=='fire' || RS.verified || RS.compat28))
+  if (S.reports?.has(m.id) || S.events[op.eid].reportOpen && (S.mode!=='fire' || RS.verified || RS.compat29 || RS.compat28))
     writes.push({op:'delete',path:path+'/reports/'+m.id});
   const pending = runOp(op, writes);
   closeSheet();
@@ -2647,7 +2702,7 @@ function publicData() {
   const courtMap = cleanCourtMap(ev.courtMap, courtsOf(ev));
   const state = {
     ...(ev.rotation ? {rotated:true} : {}),
-    ...(reportOpen ? { reportEvent:S.cur, autoScore:true, allowResend:S.mode!=='fire' || RS.verified } : {}),
+    ...(reportOpen ? { reportEvent:S.cur, autoScore:true, directScore:S.mode==='fire' && RS.verified, allowResend:S.mode!=='fire' || RS.verified || RS.compat29 } : {}),
     /* 開催日：チームを出している回（当日）はその回の日、それ以外は案内に書いた次回の開催日 */
     settings: { ...infoNow(), '開催日': shown || !infoNow()['開催日'] ? evDate(ev) : infoNow()['開催日'] }, courts: courtsOf(ev), ...(courtMap ? { courtMap } : {}),
     players: shown ? ps.filter((p) => p.team).map((p) => ({ name: p.name, team: p.team })) : [],
@@ -2692,7 +2747,7 @@ function publishNow() {
   pubFlips.push(t);
   pubBusy = true; pubAgain = false;
   B.commit([{ op: 'set', path: PUB, data: { body, updatedAt: stamp(Date.now()), at: TS, box: BOX, event: S.cur, rev, seq: (S.pub?.seq || 0) + 1 } }]).then(() => {
-    pubBusy = false; PUBST.at = now(); if (PUBST.err) { PUBST.err = ''; renderBar(); }
+    pubBusy = false; renderReportStatus(S.events[S.cur] || {}); PUBST.at = now(); if (PUBST.err) { PUBST.err = ''; renderBar(); }
     if (pubAgain) schedulePublish(300);
   }, (e) => {
     pubBusy = false; PUBST.err = (e && e.code) || 'error'; renderBar();
@@ -3566,7 +3621,7 @@ function realUid() {
 }
 /* ===== ルールの公開（システムタブのボタン。Firebase の持ち主の Google アカウントでログインして、Firebase Rules API で公開する） =====
    OAuth のクライアントID は conf/deploy に置く（公開して困る値ではない）。ログインの許可（アクセストークン）はこの画面のメモリにだけ持つ */
-const RS = { compat28:false, compat27:false, compat26: false, verified: false, state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
+const RS = { compat29:false, compat28:false, compat27:false, compat26: false, verified: false, state: '', at: 0, msg: '', busy: false, polls: 0, probe: (p) => B.getServer(p) };
 /* Google の許可（アクセストークン）は、この閉じた変数にだけ置く（window.__tk からも見えない）。システムを閉じたら捨てる */
 let GT = { token: '', exp: 0, pick: false }, GTE = 0; // GTE：システムを閉じるたびに増える。閉じる前に頼んだログインの返事は捨てる
 function dropToken(pick) { GT = { token: '', exp: 0, pick: !!pick }; if (!pick) GTE++; }
@@ -3575,7 +3630,7 @@ function rulesUid() { return realUid() || (B && B.kind !== 'fire' && window.__RU
 const denied = (e) => (e && e.code) === 'permission-denied';
 // 起動ごとにサーバーで確認する。一度確認できた後の一時的な圏外では得点を送信待ちにできる。
 function ruleWarning(score = false) {
-  if (S.mode !== 'fire' || RS.verified || RS.compat28 || RS.compat27 || (score && RS.compat26)) return '';
+  if (S.mode !== 'fire' || RS.verified || RS.compat29 || RS.compat28 || RS.compat27 || (score && RS.compat26)) return '';
   if (RS.state === 'old') return '競合防止にはルール ' + RULES_VER + ' が必要です。システムタブで更新してください';
   if (RS.state === 'newer') return '運営画面を再読み込みして、最新版を開いてください';
   if (RS.state === 'err') checkRules();
@@ -3591,20 +3646,23 @@ async function checkRules() {
         RS.compat26 = false;
         RS.compat27 = false;
         RS.compat28 = false;
-        try { await RS.probe('rulesVer/28'); RS.compat28 = true; }
+        RS.compat29 = false;
+        try { await RS.probe('rulesVer/29'); RS.compat29 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
-        if (!RS.compat28) try { await RS.probe('rulesVer/27'); RS.compat27 = true; }
+        if (!RS.compat29) try { await RS.probe('rulesVer/28'); RS.compat28 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
-        if (!RS.compat28 && !RS.compat27) try { await RS.probe('rulesVer/26'); RS.compat26 = true; }
+        if (!RS.compat29 && !RS.compat28) try { await RS.probe('rulesVer/27'); RS.compat27 = true; }
+        catch (older) { if (!denied(older)) RS.state = 'err'; }
+        if (!RS.compat29 && !RS.compat28 && !RS.compat27) try { await RS.probe('rulesVer/26'); RS.compat26 = true; }
         catch (older) { if (!denied(older)) RS.state = 'err'; }
       }
       throw 0;
     }
-    RS.compat28 = RS.compat27 = RS.compat26 = false;
+    RS.compat29 = RS.compat28 = RS.compat27 = RS.compat26 = false;
     try { await RS.probe('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = denied(e) ? 'ok' : 'err'; }
   } catch (e) {}
   if (RS.state !== 'err') RS.verified = RS.state === 'ok';
-  if (RS.verified || RS.compat28) { watchScores(); schedulePublish(); }
+  if (RS.verified || RS.compat29 || RS.compat28) { watchScores(); renderReports(); schedulePublish(); }
   RS.at = now(); renderRules(); return RS.state;
 }
 let gsiP = null;
