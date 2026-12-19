@@ -1,3 +1,4 @@
+import json
 # node test/server.js と python3 -m http.server 8766 を tsukiichi-fb から起動
 import shutil
 from playwright.sync_api import sync_playwright
@@ -42,6 +43,9 @@ with sync_playwright() as p:
     a.wait_for_function("window.__tk.publicData().state.courts===4 && window.__tk.unsent().length===0")
     a.wait_for_timeout(2500)
     v = page('')
+    v.click('#t-team')
+    v.wait_for_selector('#mineBody .cm-cell')
+    assert v.locator('#mineBody .cm-cell b').all_text_contents()==expected
     v.click('#t-match')
     v.wait_for_selector('#gameMap .cm-cell')
     assert v.locator('#gameMap .cm-cell b').all_text_contents()==expected
@@ -64,6 +68,23 @@ with sync_playwright() as p:
     v.wait_for_function("document.querySelectorAll('#venueMap .cm-on').length===6")
     assert v.inner_text('#venueMap .cm-p10')=='本部'
     assert v.inner_text('#venueMap .cm-p11')=='トイレ'
+    assert v.locator('#mineBody .cm-on').count()==6
+    def with_match(route):
+        db = route.fetch().json()
+        doc = db['docs']['public/tsukiichi_proto']
+        data = json.loads(doc['body'])
+        data['state'].update(teams=[dict(no=1,name='A'),dict(no=2,name='B')],
+                             matches=[dict(id='m1',a=1,b=2,court=3,round=1,cycle=1)])
+        doc['body'] = json.dumps(data)
+        route.fulfill(json=db,headers={'Access-Control-Allow-Origin':'*'})
+    v.route('**/state',with_match)
+    v.reload()
+    v.click('#t-team')
+    v.click('[data-pick="1"]')
+    v.wait_for_selector('#mineBody .next + h2 + .cm-plan')
+    assert v.inner_text('#mineBody .cm-p10')=='本部'
+    assert v.inner_text('#mineBody .cm-p11')=='トイレ'
+    assert v.locator('#mineBody .cm-on').count()==6
     assert not errors, errors
     print('OK 4 / 6 courts, order, locations, public pages, mobile')
     browser.close()

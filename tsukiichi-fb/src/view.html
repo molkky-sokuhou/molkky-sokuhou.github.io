@@ -1151,15 +1151,19 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
 
+  function mapPanel() {
+    return S.courtMap ? '<h2>コート図</h2>'+courtDiagram(S.courtMap) : '';
+  }
   function renderMine() {
     var no = ui.myTeam;
     $('pickBox').hidden = !!no && !choosing;
     if (!$('pickBox').hidden) teamPicker();
-    if (!no) { $('mineBody').innerHTML=''; return; }
+    if (!no) { $('mineBody').innerHTML=mapPanel(); return; }
     var list=teamMatches(no), next=list.find(function(m){return !mk_hasResult(m);});
     var h='<div class="myhead"><div class="nm">'+teamLabel(no)+'</div><button class="btn" data-change>変更</button></div>';
     if(next) h+='<div class="next"><div class="lbl">次の試合</div><div class="row">'+badge(next,true)+'<div><div class="when">'+next.court+'コート</div><div class="what">'+roundTitle(next)+wave(next)+'</div></div></div><div class="vs">対戦相手　'+teamLabel(opponent(next,no))+'</div></div>';
     else h+='<p class="next">'+(list.length?'このチームの試合はすべて終了しました。':'対戦表を準備しています。')+'</p>';
+    h+=mapPanel();
     if(list.length) h+='<h2>自分の試合予定・結果</h2><ul class="plan">'+list.map(function(m){
       return '<li'+(m===next?' class="cur"':'')+'>'+badge(m,false)+'<div><div class="t">'+roundTitle(m)+wave(m)+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div><div class="s">'+(mk_hasResult(m)?'自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点':'結果待ち')+'</div></div></li>';
     }).join('')+'</ul>';
@@ -1243,7 +1247,7 @@ function mk_boardOrder(group, teamNos, courts) {
     if (!S) return;
     if(ui.myTeam && !S.teams.some(function(t){return t.no===ui.myTeam;})) {ui.myTeam=0;store.set('myTeam','0');}
     alignVenue(S);
-    const diagram = S.courtMap ? '<h2>コート図</h2>'+courtDiagram(S.courtMap) : '';
+    const diagram = mapPanel();
     $('gameMap').innerHTML = $('venueMap').innerHTML = diagram;
     renderInfo();renderMine();renderGames();renderStandings();
     $('progressLine').textContent=S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length+'試合' : (S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
