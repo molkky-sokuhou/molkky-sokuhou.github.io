@@ -71,7 +71,7 @@ with sync_playwright() as p:
         if pin: break
         a.wait_for_timeout(250)
     a.wait_for_selector('#pinShow .pinnum >> text=' + pin)
-    ok(True, '「参加者の入力を開始」でPINを自動で作り、大きく出す')
+    ok(True, '「再開する」でPINを自動で作り、大きく出す')
     # ---- ページ内の確認（ブラウザの確認窓を使わない） ----
     a.wait_for_function("document.querySelectorAll('#rotateFrom option').length>1")
     a.select_option('#rotateFrom', index=1)

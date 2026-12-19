@@ -2549,7 +2549,7 @@ function hasReport(m) {
   return !!d && d.a===m.a && d.b===m.b && d.base===(m.version||'');
 }
 function renderReportStatus(ev) {
-  let status='停止中。開始すると参加者の得点入力・訂正が自動反映されます。';
+  let status=ev.shown?'一時停止中です。参加者は結果を入力できません。「再開する」で戻ります。':'チームを参加者画面に出すと、自動で始まります。';
   if (ev.reportOpen) {
     const ready=S.mode==='fire' && r30() && S.pub?.event===S.cur &&
       !S.sync.pub?.cache && !pubBusy && S.pub.body?.includes('"directScore":true');
@@ -2578,7 +2578,7 @@ function renderPin(ev) {
   $('pinShow').innerHTML = on ? '<span class="pinlbl">今日のPIN</span><span class="pinnum">' + esc(ev.pin) + '</span>' : '';
   $('pinNote').textContent = !pinReady() ? 'PINを使うには、システムタブでルール ' + RULES_VER + ' を公開してください。' :
     on ? 'ホワイトボードに書いてください。参加者は「自分の試合」でこの4けたを1回入れると、その日は結果を入力できます。' :
-    ev.pin ? '' : 'PINなし：参加者の画面を開ける人なら、だれでも結果を入力できます。「参加者の入力を開始」を押すと、PINを自動で作ります。';
+    ev.pin ? '' : ev.shown ? 'PINなし：参加者の画面を開ける人なら、だれでも結果を入力できます。' : 'チームを参加者画面に出すと、PINを自動で作ります。';
   $('pinMake').textContent = ev.pin ? 'PINを作り直す' : 'PINを作る';
   $('pinMake').disabled = !pinReady();
   $('pinOff').hidden = !ev.pin;
@@ -2604,7 +2604,8 @@ function renderReports() {
   const pending = ev.status==='closed'?[]:evMatches(ev).filter(hasReport);
   $('bd-game').hidden=!pending.length;
   $('bd-game').textContent=pending.length;
-  $('reportToggle').textContent=ev.reportOpen?'参加者の入力を停止':'参加者の入力を開始';
+  $('reportToggle').textContent=ev.reportOpen?'一時停止する':'再開する';
+  $('reportToggle').hidden=!ev.shown || ev.status!=='open' || S.mode==='demo';
   renderReportStatus(ev);
   $('reportList').innerHTML=pending.length ? '<b>未反映 '+pending.length+'件</b>'+pending.map(m=>{
     const d=S.reports.get(m.id);
@@ -2621,7 +2622,7 @@ $('reportToggle').onclick=async()=>{
     return toast('システムでルール '+RULES_VER+' を公開してください',true);
   if (cur!==S.cur || needEvent()) return;
   const ev0=S.events[cur], auto=open && !ev0.pin && pinReady() ? newPin() : {};
-  teamOp(open?'参加者の入力を開始':'参加者の入力を停止',{reportOpen:open,...auto});
+  teamOp(open?'参加者の結果入力を再開':'参加者の結果入力を一時停止',{reportOpen:open,...auto});
 };
 $('reportList').onclick=e=>{
   const btn=e.target.closest('[data-review]');
@@ -3248,7 +3249,14 @@ function publishNow() {
     schedulePublish(pubAgain ? 1000 : 15000);
   });
 }
-function setShown(on, drawId) { teamOp(on ? '参加者画面にチームを出す' : '参加者画面からチームを下げる', on ? { shown: true, shownDraw: drawId || '' } : { shown: false }, on ? 'ほかの端末で抽選し直されていたため、参加者画面には出しませんでした。チームタブで、いまのチームを確かめてください' : ''); }
+/* チームを参加者画面に出すと、参加者の結果入力も始まる（2026-12-20 丸岡さん：毎回開始するので、押す手間はいらない）。
+   PINのない回は、ルールが R31 ならここでPINを作る。止めたいときだけ試合タブの「一時停止」 */
+function showData(drawId) {
+  const ev = S.events[S.cur] || {}, d = { shown: true, shownDraw: drawId || '' };
+  if (S.mode !== 'demo') { d.reportOpen = true; if (!ev.pin && pinReady()) Object.assign(d, newPin()); }
+  return d;
+}
+function setShown(on, drawId) { teamOp(on ? '参加者画面にチームを出す' : '参加者画面からチームを下げる', on ? showData(drawId) : { shown: false }, on ? 'ほかの端末で抽選し直されていたため、参加者画面には出しませんでした。チームタブで、いまのチームを確かめてください' : ''); }
 /* ===== 現行のスプレッドシート（月いちモルック 運営シート）からの取り込み =====
    名簿（名簿ID・経験豊富）、大会ごとの順位と参加者、覇王戦、大会の案内。build.py が src/past.json の中身を入れる。
    すでにある人（同じ名簿ID・同じ名前）と、すでにある記録（同じ日・同じ人）・覇王戦（同じ回）は飛ばすので、何度押しても重ならない */
@@ -3300,6 +3308,7 @@ function renderImport() {
   $('impSum').textContent = '取り込み元：' + (PAST.src || '') + '。名簿 ' + pl.total + '人・大会 ' + pl.events + '回分・覇王戦 ' + PAST.haoh.length + '回。' +
     (none ? 'すべて取り込み済みです。' : '新しく入るもの：名簿 ' + pl.newP + '人' + (pl.expN ? '（経験豊富の印 ' + pl.expN + '人）' : '') + '・記録 ' + pl.rows + '件' + (pl.skip ? '（すでにある ' + pl.skip + '件は飛ばします）' : '') + '・覇王戦 ' + pl.haoh + '件' + (pl.info ? '・大会の案内' : '') + '。') + (pl.amb.length ? '名簿に同じ名前の人が2人以上いるため、' + pl.amb.join('・') + ' さんの分は取り込みません（名前を直すか、まとめてから）。' : '');
   $('impGo').hidden = none;
+  $('impBox').hidden = none; // すべて取り込み済みなら、この項目ごと出さない
 }
 function importSheet(btn) {
   if (needEvent()) return;
