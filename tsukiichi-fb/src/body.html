@@ -55,6 +55,12 @@
             <label for="eq">名前で探す</label>
             <input class="input big-in" id="eq" type="search" autocomplete="off" enterkeyhint="done" placeholder="名前の一部（はじめての人はフルネーム）">
           </div>
+          <div class="chiprow" id="rSort" role="group" aria-label="並び順" style="margin:10px 0 2px">
+            <button class="chip" type="button" data-rs="count" aria-pressed="true">よく来る順</button>
+            <button class="chip" type="button" data-rs="kana" aria-pressed="false">50音順</button>
+            <button class="chip" type="button" data-rs="pref" aria-pressed="false">県順</button>
+            <button class="chip" type="button" data-rs="win" aria-pressed="false">成績順</button>
+          </div>
           <div class="rgrid" id="rList"></div>
           <div class="subbox" id="newBox" hidden style="margin-top:12px">
             <div id="newMsg"></div>

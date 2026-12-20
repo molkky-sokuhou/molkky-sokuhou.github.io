@@ -705,7 +705,7 @@ ol.mini li.muted { display: block; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.20-3　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.20-4　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -743,6 +743,12 @@ ol.mini li.muted { display: block; }
           <div class="field">
             <label for="eq">名前で探す</label>
             <input class="input big-in" id="eq" type="search" autocomplete="off" enterkeyhint="done" placeholder="名前の一部（はじめての人はフルネーム）">
+          </div>
+          <div class="chiprow" id="rSort" role="group" aria-label="並び順" style="margin:10px 0 2px">
+            <button class="chip" type="button" data-rs="count" aria-pressed="true">よく来る順</button>
+            <button class="chip" type="button" data-rs="kana" aria-pressed="false">50音順</button>
+            <button class="chip" type="button" data-rs="pref" aria-pressed="false">県順</button>
+            <button class="chip" type="button" data-rs="win" aria-pressed="false">成績順</button>
           </div>
           <div class="rgrid" id="rList"></div>
           <div class="subbox" id="newBox" hidden style="margin-top:12px">
@@ -1043,7 +1049,7 @@ ol.mini li.muted { display: block; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.20-3　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.20-4　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1257,7 +1263,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.20-3';
+const VER = '2026.12.20-4';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -2316,12 +2322,31 @@ function renderEventGate() {
   gate.querySelector('[data-newev]').onclick = () => openNewEvent();
 }
 
+/* ===== 受付の並び順（この端末に覚える）：よく来る順・50音順・県順・成績順 ===== */
+const kana = new Intl.Collator('ja', { sensitivity: 'base', numeric: true });
+function rSort() { try { const v = localStorage.getItem('tk_rsort'); return ['count', 'kana', 'pref', 'win'].includes(v) ? v : 'count'; } catch (e) { return 'count'; } }
+function rosterSorter(cnt) {
+  const st = (r) => cnt[r.id] || {}, by = rSort();
+  const name = (a, b) => kana.compare(norm(a.name), norm(b.name)) || (a.id < b.id ? -1 : 1);
+  const often = (a, b) => (st(b).n || 0) - (st(a).n || 0);
+  const pi = (r) => { const i = PREFS.findIndex((p) => p[0] === r.pref); return i < 0 ? 99 : i; };
+  if (by === 'kana') return name;
+  if (by === 'pref') return (a, b) => pi(a) - pi(b) || name(a, b);
+  if (by === 'win') return (a, b) => (st(b).win || 0) - (st(a).win || 0) || (st(b).top3 || 0) - (st(a).top3 || 0) || often(a, b) || name(a, b);
+  return (a, b) => often(a, b) || (a.id < b.id ? -1 : 1); // 今までの並び（参加回数が同じなら名簿に入った順）
+}
+$('rSort').onclick = (e) => {
+  const b = e.target.closest('[data-rs]'); if (!b) return;
+  try { localStorage.setItem('tk_rsort', b.dataset.rs); } catch (x) {}
+  renderRoster();
+};
 function renderRoster() {
   const q = $('eq').value.trim();
   const rm = rosterById(), done = {};
   people().forEach((c) => { done[c.id] = 1; });
   const cnt = personStats(false);
-  const list = S.roster.filter((r) => !r.mergedInto && !done[r.id]).sort((a, b) => ((cnt[b.id] || {}).n || 0) - ((cnt[a.id] || {}).n || 0) || (a.id < b.id ? -1 : 1));
+  const list = S.roster.filter((r) => !r.mergedInto && !done[r.id]).sort(rosterSorter(cnt));
+  document.querySelectorAll('#rSort [data-rs]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.rs === rSort() ? 'true' : 'false'));
   Object.keys(S.sel).forEach((id) => { if (!list.some((r) => r.id === id)) delete S.sel[id]; });
   const nq = norm(q);
   const shown = q ? list.filter((r) => norm(r.name).indexOf(nq) >= 0) : list;
@@ -2344,7 +2369,7 @@ function renderRoster() {
   $('newAdd').classList.toggle('primary', !shown.length && !sameIn && !sameRoster && !sim.length && nq.length >= 2);
   const evOk = !!(S.cur && S.events[S.cur] && S.events[S.cur].status === 'open');
   $('rList').innerHTML = !evOk ? '' : shown.map((r) => '<label class="rc"><input type="checkbox" data-q="' + esc(r.id) + '"' + (S.sel[r.id] ? ' checked' : '') + '><span><b class="rcn">' + prefBadge(r) + esc(r.name) + '</b>' +
-      '<small>' + (r.memo ? esc(r.memo) + '・' : '') + (r.exp ? '経験豊富' : r.beg ? '初心者' : '名簿') + ((cnt[r.id] || {}).n ? '・参加' + cnt[r.id].n + '回' : '') + '</small></span></label>').join('')
+      '<small>' + (r.memo ? esc(r.memo) + '・' : '') + (r.exp ? '経験豊富' : r.beg ? '初心者' : '名簿') + ((cnt[r.id] || {}).n ? '・参加' + cnt[r.id].n + '回' : '') + (rSort() === 'win' && (cnt[r.id] || {}).win ? '・優勝' + cnt[r.id].win : '') + '</small></span></label>').join('')
     || '<span class="muted">' + (q ? (sameIn ? '「' + esc(sameIn.name) + '」さんは受付済みです' : '名簿に「' + esc(q) + '」に当てはまる人はいません')
       : S.roster.length ? '名簿の人は全員受付済みです' : S.sync.roster && !S.sync.roster.cache ? 'まだ名簿がありません。設定タブの「架空の名簿24人を入れる」で入れられます' : '名簿を読み込んでいます…') + '</span>';
   $('rList').querySelectorAll('[data-q]').forEach((c) => { c.onchange = () => { if (c.checked) S.sel[c.dataset.q] = 1; else delete S.sel[c.dataset.q]; updateQ(); }; });

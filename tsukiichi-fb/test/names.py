@@ -20,6 +20,15 @@ with sync_playwright() as p:
     a.click('.nb[data-ph=entry]'); a.wait_for_timeout(300)
     t = a.inner_text('#rList')
     ok('徳' in t and 'GODの友達' in t and '香' in t, '受付の候補に県の印と見分けメモ')
+    # 並び順（この端末に覚える）
+    def order(): return a.eval_on_selector_all('#rList .rcn', 'es=>es.map(e=>e.textContent.replace(/^[香徳高愛岡他]/,""))')
+    a.click('#rSort [data-rs=kana]'); a.wait_for_timeout(200)
+    ok(order() == ['コトリン', 'はると', 'ゆうき'], '50音順 ' + str(order()))
+    a.click('#rSort [data-rs=pref]'); a.wait_for_timeout(200)
+    ok(order() == ['コトリン', 'はると', 'ゆうき'], '県順（香川→徳島→なし）' + str(order()))
+    a.reload(); a.wait_for_function("window.__tk.S.roster.length===3"); a.click('.nb[data-ph=entry]'); a.wait_for_timeout(300)
+    ok(a.get_attribute('#rSort [data-rs=pref]', 'aria-pressed') == 'true', '並び順を覚えている')
+    a.click('#rSort [data-rs=count]'); a.wait_for_timeout(200)
     # 似た名前：ハルド（はると と1文字違い）、ゆーき（のばす音）
     a.fill('#eq', 'ハルド'); a.wait_for_timeout(200)
     ok(a.is_visible('#simBox') and 'はると' in a.inner_text('#simBox'), '「ハルド」で、似た名前の「はると」を出す')
