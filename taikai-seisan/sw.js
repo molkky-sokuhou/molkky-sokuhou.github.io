@@ -1,6 +1,6 @@
-/* 電波がなくても帳簿を開けるように、画面と部品を端末に置く。版 2026.12.22-1
+/* 電波がなくても帳簿を開けるように、画面と部品を端末に置く。版 2026.12.22-2
    画面は端末の写しをすぐ出し、新しい版があれば画面の側（checkVer）が ?v= を付けて読み直す。記録のデータには触らない */
-const PRE='choubo-taikai-seisan-',NAME=PRE+'2026.12.22-1';
+const PRE='choubo-taikai-seisan-',NAME=PRE+'2026.12.22-2';
 const FB=['app','auth','firestore'].map(x=>'https://www.gstatic.com/firebasejs/13.2.0/firebase-'+x+'.js');
 const FILES=["./", "manifest.json", "icon-180.png", "icon-192.png"],ROOT=new URL('./',self.location).href;
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(NAME);
