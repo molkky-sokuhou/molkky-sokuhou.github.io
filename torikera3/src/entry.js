@@ -42,6 +42,8 @@ const closeNote = () => (E.conf.closeAt ? `<p class="note">締め切り：<wbr>$
 /* 先行受付中：先行の枠が埋まったらキャンセル待ちは受け付けない（ルールの preOk と同じ）ので、一般受付の案内を出す */
 const preNote = (gen) => `<p class="note">先行の枠が<wbr>埋まったあとは、<wbr>${dtHtml(gen)}からの<wbr>一般受付で<wbr>申し込めます。</p>${E.conf.closeAt ? `<p class="note">締め切り：<wbr>${dtHtml(E.conf.closeAt)}</p>` : ''}`;
 function poolLeft(p) { const x = E.pools[p]; return x ? Math.max(0, x.cap - x.conf) : null; }
+/* 先行受付の条件（県外に住んでいても、県内に通勤・通学していれば当てはまる） */
+const LOCALNOTE = '<p class="note">先行受付の条件：<wbr>チームは<wbr>3人のうち<wbr>2人以上、<wbr>1人・2人の<wbr>申し込みは<wbr>本人が、<wbr>徳島県に<wbr>住んでいるか、<wbr>通勤・通学している<wbr>こと<wbr>（自己申告）。</p>';
 function renderState() {
   const now = serverNow(), ph = phase(now), el = $('state');
   if (ph === 'load') { el.innerHTML = '<p class="muted">読み込んでいます…</p>'; return; }
@@ -50,7 +52,7 @@ function renderState() {
     const s = Math.max(0, Math.floor((E.conf.openAt - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
     el.className = 'state before';
     const head = gen > E.conf.openAt
-      ? `<p class="big">徳島県民の<wbr>先行受付は<wbr><b>${dtHtml(E.conf.openAt)}</b>から</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から</p>`
+      ? `<p class="big">徳島県民の<wbr>先行受付は<wbr><b>${dtHtml(E.conf.openAt)}</b>から</p><p class="big2">一般受付<wbr>（どなたでも）は<wbr><b>${dtHtml(gen)}</b>から</p>${LOCALNOTE}`
       : `<p class="big">エントリーは<wbr><b>${dtHtml(E.conf.openAt)}</b>から<wbr>受け付けます</p>`;
     el.innerHTML = `${head}<p class="cd">あと${d ? d + '日' : ''}${h}時間${m}分${d ? '' : sec + '秒'}</p><p class="note">受付が始まると、<wbr>この画面を<wbr>開いたままでも<wbr>申し込めるように<wbr>なります。</p><p class="note"><b>おすすめ：</b>受付開始の前に、<wbr>下の「<a href="#checkBox">申し込みの確認</a>」で、<wbr>メールが届くかを<wbr>確かめておいてください<wbr>（迷惑メールに<wbr>入ることが<wbr>多いです）。</p>`;
   } else if (ph === 'closed') {
@@ -58,7 +60,7 @@ function renderState() {
     el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、<wbr>下の「申し込みの確認」から<wbr>見られます。</p>';
   } else if (ph === 'pre') {
     el.className = 'state open';
-    el.innerHTML = `<p class="big">いまは<wbr>徳島県民の<wbr>先行受付中です</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から<wbr>申し込めます</p><p class="note">チームは<wbr>3人のうち<wbr>2人以上、<wbr>1人・2人の<wbr>申し込みは<wbr>本人が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している<wbr>ことが条件です<wbr>（自己申告）。</p>${preNote(gen)}${openBtn()}`;
+    el.innerHTML = `<p class="big">いまは<wbr>徳島県民の<wbr>先行受付中です</p><p class="big2">一般受付<wbr>（どなたでも）は<wbr><b>${dtHtml(gen)}</b>から</p>${LOCALNOTE}${preNote(gen)}${openBtn()}`;
   } else {
     el.className = 'state open';
     el.innerHTML = `<p class="big">エントリー受付中</p>${closeNote()}${openBtn()}`;

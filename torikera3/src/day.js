@@ -191,7 +191,7 @@ function startText(s) {
 function renderMe() {
   const el = $('paneMe'), me = T.byId[D.me], L = myMatches();
   /* 次の試合：まだ結果がなく、送信待ちでもないもの（未送信の結果が残っていても、次の試合とコートは見える） */
-  const qd = qAll(), sent = (m) => m.res || m.none || m.bye || qd[m.id] || D.sending[m.id];
+  const qd = qAll(), pending = (m) => !m.res && !!(qd[m.id] || D.sending[m.id]), sent = (m) => m.res || m.none || m.bye || pending(m);
   const next = L.find((m) => !sent(m) && (m.teams || []).length >= 2) || null;
   const qn = Object.keys(qAll()).length;
   const div = me.div, stage = (D.conf[div] || {}).stage || 'pre';
@@ -202,10 +202,11 @@ function renderMe() {
   if (pend) top += `<p class="stop">${esc(pend)}</p>`;
   top += miniCard(me);
   top += finalCard(div);
-  const after = L.filter((m) => m !== next && !sent(m)), past = L.filter((m) => sent(m)).reverse();
+  const after = L.filter((m) => m !== next && !sent(m)), unsent = L.filter(pending), past = L.filter((m) => sent(m) && !pending(m)).reverse();
   const early = after.filter(canInput);
   el.innerHTML = top + guide(me, L, next, stage)
     + (next ? `<h2 class="bar">次の試合</h2>${matchCard(next, true)}` : '')
+    + (unsent.length ? `<h2 class="bar">送信を待っている試合</h2>${unsent.map((m) => matchCard(m)).join('')}` : '')
     + (after.length ? `<h2 class="bar">このあとの試合</h2><ul class="aft">${after.map(afterLine).join('')}</ul>${early.length ? `<details class="early" data-mr="early" ${D.mOpen === 'early' ? 'open' : ''}><summary>順番が入れ替わったとき</summary><p class="note">先に終わった試合を選んで、結果を入れられます。</p>${early.map((m) => `<button type="button" class="btn sub wide" data-in="${esc(m.id)}">${esc(mName(m))}　${m.teams.filter((t) => t !== D.me).map((t) => esc(tn(t))).join('・')}</button>`).join('')}</details>` : ''}` : '')
     + (past.length ? `<h2 class="bar">終わった試合</h2>${matchCard(past[0])}${past.length > 1 ? `<details class="old" data-mr="old" ${D.mOpen === 'old' ? 'open' : ''}><summary>これより前の試合（${past.length - 1}）</summary>${past.slice(1).map((m) => matchCard(m)).join('')}</details>` : ''}` : '')
     + miniList();
@@ -219,7 +220,10 @@ function afterLine(m) {
 /* いま何をすればよいか（試合がないときも、次に何が起きるかを必ず1つ出す） */
 function guide(me, L, next, stage) {
   const div = me.div, now = serverNow(), played = L.some((m) => m.res || m.none), box = (h, t) => `<div class="guide"><p class="gt1">${h}</p>${t}</div>`;
-  if (D.conf.phase === 'done') return D.final && D.final.pub && D.final[div] ? '' : box('大会は終わりました', '<p>ご参加ありがとうございました。</p>');
+  if (D.final && D.final.pub && D.final[div]) return ''; // 結果のカードが出ている
+  if (D.conf.phase === 'done') return box('大会は終わりました', '<p>ご参加ありがとうございました。</p>');
+  if (me.out) return box('大会欠席になっています', '<p>会場に来ている場合は、本部へ伝えてください。</p>');
+  const wait = L.some((m) => !m.res && (qAll()[m.id] || D.sending[m.id])); // 端末に残っている・送信中の結果がある
   if (!L.length && (stage === 'pre' || stage === 'none')) return box('組み合わせを待っています', '<p>決まると、ここに自分の試合が出ます。</p>');
   if (stage === 'pre') {
     const p1 = slotOfKey(div, 'p1', D.conf), lec = slotOfKey(div, 'lec', D.conf), R = ENG.SLOT.recv, O = ENG.SLOT.open;
@@ -229,21 +233,26 @@ function guide(me, L, next, stage) {
       if (next) { const s = slotOfKey(div, next.slot, D.conf); S.push(`<b>${s ? ENG.hm(s.start) : ''}</b> 最初の試合（コート${next.court}）`); }
       return box('当日の流れ', `<ol>${S.map((x) => `<li>${x}</li>`).join('')}</ol><p class="note">結果の入力に、チームのPIN（6けた）を使います。</p>`);
     }
+    if (!next && wait) return box('まだ届いていない結果があります', '<p>届くまで、このページを閉じずに待ってください。急ぐときは本部へ伝えてください。</p>');
     if (!next) return box('予選の試合は全部終わりました', '<p>本戦と下位トーナメントの組み合わせは、昼休憩に、ここへ出ます。</p>');
     return '';
   }
-  if (stage === 'conf' || next) return '';
-  if (D.final && D.final.pub && D.final[div]) return '';
+  if (next || wait || stage === 'conf' || (D.conf[div] || {}).wait) return ''; // 本部待ちの理由は、この上に別に出ている
   const br = L.filter((m) => m.st !== 'pre'), last = br.filter((m) => m.res || m.none).pop();
   if (!br.length) return D.brk.top && D.brk.low ? box('本戦・下位トーナメントの試合はありません', '<p>くわしくは本部で聞いてください。</p>') : '';
-  if (br.some((m) => qAll()[m.id])) return '';
+  const lo = last && last.res ? ENG.outcome(last, rankOfAll) : null;
+  if (lo && lo.tie) return box('本部で決着をつけます', '<p>同点なので、モルックアウトで決めます。本部に来てください。</p>');
+  if (last && last.none) return box('本部で確認しています', '<p>次の試合が決まると、ここに出ます。</p>');
   if (last && last.final) return box('決勝が終わりました', '<p>表彰があります。本部の案内を待ってください。</p>');
   if (isOut(me.id)) {
     const semi = last && last.st === 'top' && (div === 'ex' ? last.slot === 'sf' : last.slot === 'r1');
+    const jk = (D.ties || {})[div === 'ex' ? 'j:ex3' : 'j:bg4'];
+    if (semi && jk) return box('準決勝、おつかれさまでした', '<p>順位は、結果の発表をお待ちください。</p>');
     if (semi) return box('準決勝、おつかれさまでした', `<p>${div === 'ex' ? '3位・4位' : '4位'}は、準決勝で負けたチームのじゃんけんで決めます。本部に来てください。</p>`);
     return box('試合はこれで全部です。おつかれさまでした', '<p>このあとはミニゲームに参加できます。時刻と場所は、この下の「ミニゲーム」にあります。</p>');
   }
-  return box('勝ち上がりました', '<p>次の相手は、ほかの試合が終わると決まります。決まると、ここにコートと時刻が出ます。</p>');
+  const won = lo && lo.done && lo.order && lo.order[0] === me.id;
+  return box(won ? '勝ち上がりました' : last ? '本部で確認しています' : 'シードです（1回戦はありません）', '<p>次の相手は、ほかの試合が終わると決まります。決まると、ここにコートと時刻が出ます。</p>');
 }
 function wireMe(el) {
   /* 開いたルールは、画面を描き直しても開いたまま */

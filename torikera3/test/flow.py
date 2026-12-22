@@ -61,12 +61,24 @@ async def main():
         await pl.evaluate("""([id, me]) => { const m = window.__t3d.D.grp.find(x => x.id === id); const q = {}; q[id] = {mid:id, team:me, teams:m.teams, res:{s:[[50,1],[50,1]]}, n:'q'.repeat(16), at:Date.now(), name:'予選 第2試合', court:m.court}; localStorage.setItem('t3d_q_test', JSON.stringify(q)); localStorage.removeItem('t3d_pin_test_' + me); }""", [nid, me])
         await pl.evaluate("window.dispatchEvent(new Event('online'))"); await pl.wait_for_timeout(900)
         t = await pl.inner_text('#paneMe'); check('まだ届いていない結果が1件' in t and '次の試合' in t and await pl.get_attribute('.mc.big [data-in]', 'data-in') != nid, '未送信があっても、その次の試合に進む'); await shot(pl, 'p7_queued')
+        check(t.index('次の試合') < t.index('送信を待っている試合') < t.index('終わった試合'), '未送信の試合は「終わった試合」に混ぜず、折りたたまない')
         # 先の試合にも入れられる
         await pl.click('.early summary'); await pl.wait_for_timeout(200); check(await pl.locator('.early [data-in]:visible').count() >= 1, '順番が入れ替わったときは、先の試合にも入れられる')
         await pl.evaluate("localStorage.removeItem('t3d_q_test')")
         # 運営：別のタブでは進行状況を縮める
         h1 = await adm.evaluate("document.getElementById('statusBox').offsetHeight"); await shot(adm, 'a2_run'); await adm.click('[data-tab=recv]'); await adm.wait_for_timeout(400)
         h2 = await adm.evaluate("document.getElementById('statusBox').offsetHeight"); check(h2 < 230, '運営：「進行」以外では進行状況を縮める（%d→%d）' % (h1, h2)); await shot(adm, 'a3_recv')
+        # 「時間が変わりました」：予定どおりに終えたら出さない・早く終えて後ろが動いたら出す
+        for lab, mins, want in [('予定の時刻', 640, False), ('10分早く', 630, True)]:
+            await upd("n.day = Date.now() - %d*60000; n.sch = {}; n.timeAt = 1" % mins)
+            await adm.evaluate("window.__t3a.endSlot('ex', 'p1')"); await adm.wait_for_timeout(300); await click_ok(adm); await adm.wait_for_timeout(600)
+            got = await adm.evaluate("window.__t3a.A.conf.timeAt > 1"); check(got == want, '回を終える（%s）：「時間が変わりました」は %s' % (lab, '出る' if want else '出ない'))
+        await upd("n.sch = {}; n.timeAt = 1")
+        # 最後の1試合だけ未送信のとき、「全部終わりました」と言わない
+        await adm.evaluate("(me) => { const A = window.__t3a.A, L = A.ms.filter(m => m.st==='pre' && !m.res && m.teams.includes(me)); return window.__t3a.B.batch(L.slice(0, -1).map(m => ({op:'update', path:'t3/test/dm/'+m.id, data:{res:{s:[{p:[50,5]},{p:[50,6]}], by:'staff', teams:m.teams, n:'staffxxxxxxx'}, rat:Date.now()}}))); }", me); await pl.wait_for_timeout(600)
+        lid = await pl.get_attribute('.mc.big [data-in]', 'data-in')
+        await pl.evaluate("([id, me]) => { const m = window.__t3d.D.grp.find(x => x.id === id), q = {}; q[id] = {mid:id, team:me, teams:m.teams, res:{s:[[50,1],[50,1]]}, n:'q'.repeat(16), at:Date.now(), name:'x', court:1}; localStorage.setItem('t3d_q_test', JSON.stringify(q)); window.dispatchEvent(new Event('online')); }", [lid, me]); await pl.wait_for_timeout(700)
+        g = await pl.inner_text('.guide'); check('まだ届いていない' in g and '全部終わりました' not in g, '最後の結果が未送信の間は、予選が終わったと言わない'); await pl.evaluate("localStorage.removeItem('t3d_q_test')")
         # 予選を全部入れる
         FILL = """async (st) => { const A = window.__t3a.A, w = []; let i = 0; for (const m of A.ms) { if ((st === 'pre') !== (m.st === 'pre') || m.res || m.none || m.bye || (m.teams||[]).length < 2) continue; i++;
           const s = m.teams.map((_, k) => k === 0 ? 50 : 1 + (i * 7 + k) % 40), e = m.teams.map((_, k) => k === 0 ? 50 : 1 + (i * 5 + k) % 40); w.push({op:'update', path:'t3/test/dm/'+m.id, data:{res:{s: st === 'pre' ? [{p:s},{p:e}] : [{p:s},{p:e},{p:s}], by:'staff', teams:m.teams, n:'staffxxxxxxx'}, rat: Date.now()}}); } if (w.length) await window.__t3a.B.batch(w); }"""
@@ -80,6 +92,11 @@ async def main():
         await adm.click('[data-tab=rank]'); await adm.wait_for_timeout(300); await D.order_all(adm, '.tie', 'data-key')
         for d in ['ex', 'bg']:
             if await adm.query_selector('[data-act=fixBr][data-div=%s]' % d): await adm.click('[data-act=fixBr][data-div=%s]' % d); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(900)
+        # シード
+        seed = await adm.evaluate("(window.__t3a.A.ms.find(m => m.div==='ex' && m.st==='top' && m.bye && !window.__t3a.A.ms.some(x => x.st==='top' && x.rnd===2 && (x.teams||[]).includes(m.teams[0]))) || {teams:[]}).teams[0] || ''")
+        if seed:
+            await pl.evaluate("(i) => localStorage.setItem('t3d_me_test', JSON.stringify(i))", seed); await pl.reload(); await pl.wait_for_timeout(1100)
+            check('シード' in await pl.inner_text('.guide') and '勝ち上がりました' not in await pl.inner_text('.guide'), 'シード：「勝ち上がりました」と言わない')
         # 1回戦を1試合だけ：勝者は相手待ち、敗者は終わり
         top = await adm.evaluate("window.__t3a.A.ms.filter(m => m.div==='ex' && m.st==='top' && m.rnd===1 && !m.bye && m.teams.length===2)")
         # 次の相手がシードでない（まだ決まらない）試合を選ぶ
@@ -97,6 +114,11 @@ async def main():
         await adm.click('[data-tab=run]'); await adm.wait_for_timeout(400)
         for d in ['ex', 'bg']: await adm.click('[data-act=pubFinal][data-div=%s]' % d); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(700)
         t = await adm.inner_text('#statusBox'); check('大会を終える' in t and '次にやること：結果を公開する' not in t, '運営：公開が済んだら、次は「大会を終える」'); await shot(adm, 'a4_end')
+        # 公開のあとでミニゲームの王が変わったら、「大会を終える」を引っ込めて再公開を出す（レビュー104）
+        await upd("n.mini[0].king = 'テスト王'")
+        t = await adm.inner_text('#statusBox'); check('大会を終える' not in t and '再公開' in t and '結果を公開する' in t, '運営：公開後に王が変わったら、再公開が先')
+        for d in ['ex', 'bg']:
+            if await adm.query_selector('[data-act=pubFinal][data-div=%s]' % d): await adm.click('[data-act=pubFinal][data-div=%s]' % d); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(700)
         await adm.click('[data-act=phase]'); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(600)
         check(await adm.evaluate("window.__t3a.A.conf.phase") == 'done' and '大会中に戻す' in await adm.inner_text('#statusBox'), '運営：大会を終える・戻せる'); await shot(adm, 'a5_done')
         await adm.click('[data-tab=conf]'); await adm.wait_for_timeout(300); await adm.click('[data-mpk=wc]'); await adm.wait_for_timeout(200); await adm.click('[data-mp="1"]'); await adm.wait_for_timeout(600)
@@ -115,10 +137,13 @@ async def main():
         await ea.evaluate("sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'owner@example.com',verified:true,uid:'o',provider:'google.com'}))"); await ea.reload(); await ea.wait_for_timeout(1200)
         x = ea.get_by_text('受付の準備をする'); await x.first.click(); await ea.wait_for_timeout(700)
         await pl.click('#fsBtn'); await pl.goto(BASE + '?fake=1&box=test'); await pl.wait_for_timeout(1000)
-        t = await pl.inner_text('#state'); check('キャンセル待ち' not in t and '一般受付で' in t, 'エントリー：先行受付中は「キャンセル待ちで受け付けます」と言わない')
+        t = await pl.inner_text('#state'); check('県外の方' not in t and 'どなたでも' in t, 'エントリー：県外在住で県内に通勤・通学する人が迷わない書き方'); check('キャンセル待ち' not in t and '一般受付で' in t, 'エントリー：先行受付中は「キャンセル待ちで受け付けます」と言わない')
         await pl.click('#openForm'); await pl.wait_for_timeout(700)
         n = await pl.evaluate("[...document.querySelectorAll('.pick span span')].filter(x => parseFloat(getComputedStyle(x).borderTopWidth) > 0).length"); check(n == 0, 'エントリー：選択ボタンの中に余計な枠がない（%d）' % n)
         await shot(pl, 'e1_form')
+        for w in [320, 390]:
+            await pl.set_viewport_size({'width': w, 'height': 812}); await pl.evaluate("document.documentElement.dataset.fs = 2"); await pl.wait_for_timeout(200)
+            check(await pl.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#ef .btn')].every(x => x.scrollWidth <= x.clientWidth + 2)"), 'エントリー：幅%d・特大で、申し込みボタンがはみ出さない' % w)
         check(not errs, '画面のエラーなし %s' % errs); print('ALL OK', D.n)
         await b.close()
 if __name__ == '__main__': asyncio.run(main())

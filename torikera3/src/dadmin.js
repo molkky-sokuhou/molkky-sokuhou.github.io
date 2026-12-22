@@ -120,6 +120,8 @@ function mLine(m) {
 }
 
 /* ===== いちばん上：いまの段階・何待ちか・次にやること ===== */
+/* この部門の結果は公開済みで、いまの内容（順位・ミニゲームの王）と同じか。警告・再公開・「大会を終える」は、どれもこれで判断する */
+function pubd(d) { return !!(A.final && A.final.pub && A.final[d]) && !awardNeeds(d).length && sj(A.final[d]) === sj(finalOf(d)) && sj(A.final.kings) === sj(miniKings(A.conf)); }
 function renderStatus() {
   const c = A.conf, el = $('statusBox');
   if (c === undefined) { el.innerHTML = '<p class="note">読み込んでいます…</p>'; return; }
@@ -130,7 +132,6 @@ function renderStatus() {
   const has = DIVS2.filter((d) => teamsOf(d).length);
   /* 部門をまたぐ段階の切り替えは、ボタンを1つだけ出す（部門ごとに同じボタンを並べない） */
   const both = (t, b) => `<div class="nx all"><p><b>次にやること：${t[0]}</b><br>${t[1]}</p>${b}</div>`;
-  const pubd = (d) => A.final && A.final.pub && A.final[d] && !awardNeeds(d).length && sj(A.final[d]) === sj(finalOf(d));
   if (has.length) {
     if (c.phase === 'wait') html += both(['当日ページを公開する', '参加者に組・コート・時刻が見えます。結果入力はまだ開きません。'], btn('phase', '', '当日ページを公開する', 'pair'));
     if (c.phase === 'pair') html += both(['大会当日の朝、大会を始める', '結果入力が開きます。受付は先に始めてかまいません。'], btn('phase', '', '大会を始める（結果入力を開く）', 'live') + go('recv', '受付を開く'));
@@ -139,7 +140,7 @@ function renderStatus() {
   }
   DIVS2.forEach((div) => {
     const s = stageOf(div);
-    if (A.final && A.final.pub && A.final[div] && (awardNeeds(div).length || sj(A.final[div]) !== sj(finalOf(div)) || sj(A.final.kings) !== sj(miniKings(A.conf)))) {
+    if (A.final && A.final.pub && A.final[div] && !pubd(div)) {
       html += `<p class="warn">${SHORT[div]}の公開済み結果と現在の内容が違います。参加者には前の結果が表示されています。確認して再公開してください。</p>`;
     }
     html += `<div class="nx"><p><b class="dv ${div}">${SHORT[div]}</b></p><ol class="stg">${STAGES.map((x, i) => `<li class="${i === s ? 'on' : i < s ? 'done' : ''}">${x}</li>`).join('')}</ol>${nextHTML(div, s)}</div>`;
@@ -204,7 +205,7 @@ function nextHTML(div, s) {
   if (fin && (fin.teams || []).length >= 2 && !fin.res) h += `<p>決勝は審判が結果を入れます。</p><button type="button" class="btn sub" data-edit="${esc(fin.id)}">決勝の結果を入れる（審判）</button>`;
   if (s === 6) {
     const need = awardNeeds(div);
-    h += need.length ? `<p><b>表彰の前に：</b>${need.join('、')}</p>${go('rank', '「順位・決着」で入れる')}` : (A.final && A.final.pub && A.final[div] && sj(A.final[div]) === sj(finalOf(div))) ? '<p><b>結果を公開しました。</b></p>' : `<p><b>次にやること：結果を公開する</b>（参加者の画面にこの部門の順位とミニゲームの王が出ます）。</p>${btn('pubFinal', div, SHORT[div] + 'の結果を公開する')}`;
+    h += need.length ? `<p><b>表彰の前に：</b>${need.join('、')}</p>${go('rank', '「順位・決着」で入れる')}` : pubd(div) ? '<p><b>結果を公開しました。</b></p>' : `<p><b>次にやること：結果を公開する</b>（参加者の画面にこの部門の順位とミニゲームの王が出ます）。</p>${btn('pubFinal', div, SHORT[div] + 'の結果を公開する')}`;
   }
   if (next && !next.started && s !== 6) h += btn('startNow', div, esc(next.label) + 'を今から始める', next.key, 'sub');
   return h;
@@ -307,8 +308,8 @@ function endSlot(div, key) {
       const n = clean(c0); delete n.id; n.sch = n.sch || {}; n.sch.act = n.sch.act || {}; const k = div + '.' + key;
       n.sch.act[k] = { s: a0.s || startMs, e: Date.now() };
       /* 「時間が変わりました」は、このあとの回の始まりが1分以上動いたときだけ出す（予定どおりに終えたのに出ると、参加者が時刻を探し直す） */
-      const was = {}; DIVS2.forEach((d) => slotsOf(d, c0).forEach((x) => { was[x.full] = x.start; }));
-      if (DIVS2.some((d) => slotsOf(d, n).some((x) => x.full !== k && !x.started && Math.abs(x.start - was[x.full]) >= 1))) n.timeAt = Date.now();
+      const was = {}; DIVS2.forEach((d) => slotsOf(d, c0).forEach((x) => { if (!x.started && x.start > (Date.now() - dayStartOf(c0)) / 60000) was[x.full] = x.start; })); // まだ始まっていない回だけ
+      if (DIVS2.some((d) => slotsOf(d, n).some((x) => x.full !== k && x.full in was && Math.abs(x.start - was[x.full]) >= 1))) n.timeAt = Date.now();
       t.set(P('dconf', 'main'), n); t.set(P('dstaff', 'tundo'), { st: [] }); /* 「回を終える」より前の時刻の操作は、元に戻せなくする */
     }));
     if (ok && changed === 'ended') { toast('この回は、ほかの運営がもう終えています', true); return; }
