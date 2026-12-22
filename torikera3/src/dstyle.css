@@ -150,7 +150,7 @@ body.lock{overflow:hidden}
 .tbl{border-collapse:collapse;font-size:.85rem;width:100%}
 .tbl th,.tbl td{border:1px solid var(--line);padding:.25rem .35rem;text-align:left;vertical-align:top}
 .tblw{overflow-x:auto;max-width:100%}
-.court{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;font-size:.7rem}
+.court{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:2px;font-size:.72rem}
 .court span{border:1px solid var(--line);text-align:center;padding:.15rem 0;min-height:2rem}
 .court span.ex{background:color-mix(in srgb,var(--ex) 30%,transparent)}.court span.bg{background:color-mix(in srgb,var(--bgc) 30%,transparent)}.court span.mg{background:color-mix(in srgb,var(--yel) 70%,transparent)}
 .tord{display:flex;flex-wrap:wrap;gap:6px;margin:.4rem 0}
@@ -239,3 +239,35 @@ body.lock{overflow:hidden}
 .ylinks{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin:.6rem 0}
 .sheet.navy .rgs{color:#d9e2f2}
 .ttbox{margin:0 0 1rem}
+
+/* 2026-12-22：月いちの運用で分かったことを反映 */
+.picked .hd{padding:.1rem 16px .5rem}.picked .hd .org,.picked .hd .sub{display:none}.picked .hd h1{font-size:1.15rem}
+.picked .clock{padding:.35rem .7rem;margin-bottom:.6rem;border-width:2px}
+.guide{background:var(--sheet);border:3px solid var(--ok);padding:.6rem .8rem;margin:.6rem 0}
+.guide p{margin:.2rem 0}.guide .gt1{font-weight:900;font-size:1.15rem}
+.guide ol{margin:.3rem 0;padding-left:1.4rem}.guide li{margin:.2rem 0}
+.aft{list-style:none;margin:0;padding:0}
+.aft li{display:grid;grid-template-columns:3.2rem 5.2rem 1fr;gap:.4rem;align-items:center;border-bottom:1px solid var(--line);padding:.35rem 0}
+.aft .at{font-weight:700}.aft .ac b{font:900 1.3rem/1 "M PLUS 1p",sans-serif}.aft .ao{font-weight:700;line-height:1.4}
+.aft small{display:block;font-weight:400;font-size:.85rem;color:var(--sub)}
+.early summary,.old summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;color:var(--sub)}
+.jb-me{display:inline-block;font-style:normal;font-size:.8rem;font-weight:900;background:var(--yel);color:#1c1c1c;padding:0 .3rem;margin-right:.3rem}
+.warn2{background:#ffd23f;color:#1c1c1c;font-weight:700;padding:.5rem .7rem;margin:.6rem 0}
+.row.two .btn{flex:1}.row.two .btn.main{flex:2}
+.cmap{margin:.6rem 0;max-width:34rem}
+.court span{white-space:nowrap;word-break:normal;overflow-wrap:normal;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0;min-height:1.9rem}
+.court span.x{border-color:transparent}
+.court span.here{background:var(--or);color:#1c1c1c;font-weight:900;font-size:14px;outline:3px solid var(--ink);z-index:1}
+.cmr{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 0}
+.cmm{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px}
+.cms{display:flex;flex-direction:column;justify-content:space-between;gap:4px}
+.cmp{font:inherit;font-size:.8rem;font-weight:700;text-align:center;line-height:1.2;min-width:0;padding:.1rem .2rem}
+.cmp.on{background:var(--ink);color:var(--bg)}
+.cms span.cmp{writing-mode:vertical-rl;letter-spacing:.05em}.cms span.cmp:not(.on){padding:0}
+.cmap.edit .cmp{min-height:44px;min-width:44px;border:1px dashed var(--sub);background:var(--sheet);color:var(--ink)}
+.cmap.edit .cmp.on{background:var(--ink);color:var(--bg)}
+.nx .btn{margin:.3rem .5rem .3rem 0}
+.nx.all{border-left-color:var(--ink);background:var(--warnbg)}
+.astatus.slim .tl,.astatus.slim .wl2,.astatus.slim .note,.astatus.slim .dt,.astatus.slim .btn.sub,.astatus.slim .stg li:not(.on),.astatus.slim .nx.all p br,.astatus.slim .nx.all p br~*{display:none}
+.astatus.slim .big{font-size:1.05rem}.astatus.slim{padding:.5rem .7rem}
+.astatus.slim .nx{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .5rem;padding:.2rem .5rem;margin:.3rem 0}

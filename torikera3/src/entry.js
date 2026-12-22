@@ -39,6 +39,8 @@ const nw = (t) => `<span style="white-space:nowrap">${esc(t)}</span>`;
 function dtHtml(ms) { const t = fmtDTm(ms), i = t.indexOf('）') + 1; return nw(t.slice(0, i)) + '<wbr>' + nw(t.slice(i)); }
 const openBtn = () => ($('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">申し込む</button>' : '');
 const closeNote = () => (E.conf.closeAt ? `<p class="note">締め切り：<wbr>${dtHtml(E.conf.closeAt)}<wbr>（枠が埋まったあとは<wbr>キャンセル待ちで<wbr>受け付けます）</p>` : '<p class="note">枠が埋まったあとは、<wbr>キャンセル待ちで<wbr>受け付けます。</p>');
+/* 先行受付中：先行の枠が埋まったらキャンセル待ちは受け付けない（ルールの preOk と同じ）ので、一般受付の案内を出す */
+const preNote = (gen) => `<p class="note">先行の枠が<wbr>埋まったあとは、<wbr>${dtHtml(gen)}からの<wbr>一般受付で<wbr>申し込めます。</p>${E.conf.closeAt ? `<p class="note">締め切り：<wbr>${dtHtml(E.conf.closeAt)}</p>` : ''}`;
 function poolLeft(p) { const x = E.pools[p]; return x ? Math.max(0, x.cap - x.conf) : null; }
 function renderState() {
   const now = serverNow(), ph = phase(now), el = $('state');
@@ -56,7 +58,7 @@ function renderState() {
     el.innerHTML = '<p class="big">エントリーの受付は<wbr>終了しました</p><p class="note">申し込みの内容は、<wbr>下の「申し込みの確認」から<wbr>見られます。</p>';
   } else if (ph === 'pre') {
     el.className = 'state open';
-    el.innerHTML = `<p class="big">いまは<wbr>徳島県民の<wbr>先行受付中です</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から<wbr>申し込めます</p><p class="note">チームは<wbr>3人のうち<wbr>2人以上、<wbr>1人・2人の<wbr>申し込みは<wbr>本人が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している<wbr>ことが条件です<wbr>（自己申告）。</p>${closeNote()}${openBtn()}`;
+    el.innerHTML = `<p class="big">いまは<wbr>徳島県民の<wbr>先行受付中です</p><p class="big2">県外の方は<wbr><b>${dtHtml(gen)}</b>から<wbr>申し込めます</p><p class="note">チームは<wbr>3人のうち<wbr>2人以上、<wbr>1人・2人の<wbr>申し込みは<wbr>本人が、<wbr>徳島県に<wbr>住んでいる・<wbr>通勤・通学している<wbr>ことが条件です<wbr>（自己申告）。</p>${preNote(gen)}${openBtn()}`;
   } else {
     el.className = 'state open';
     el.innerHTML = `<p class="big">エントリー受付中</p>${closeNote()}${openBtn()}`;
@@ -274,6 +276,7 @@ function showDone(fresh, fullMail) {
   $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); syncKind(); $('doneBox').hidden = true; openForm(); };
   if (fresh && fullMail) sendLink(fullMail, true);
   renderState();
+  if (fresh) $('doneBox').scrollIntoView({ block: 'start' }); // 長いフォームが閉じたあと、受付番号が画面の外に出ないように
 }
 /* ===== 申し込みの確認（登録したメールに届くリンクで開く） ===== */
 /* 確認メールの案内。迷惑メールに入りやすいことをはっきり書く（2026-11-30 丸岡さんの試しで迷惑メールに入った） */

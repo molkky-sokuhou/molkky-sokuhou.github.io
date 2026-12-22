@@ -70,12 +70,13 @@ function leftText(min) { min = Math.ceil(min); if (min <= 0) return 'まもな�
 
 /* ===== 得点を入れる表（参加者と運営で同じ） =====
    1セット1行、列の見出しがチーム名。失格はセットごとにチェック。本戦はセットを足せる・時間切れで途中を選べる */
-function gridHTML(m, res, staff) {
+const jibun = (t, me) => (me && t === me ? '<i class="jb-me">自分</i>' : '');
+function gridHTML(m, res, staff, me) {
   const f = ENG.FMT[m.fmt] || ENG.FMT.pre, n = m.teams.length;
   const sets = res && res.s ? res.s.length : (m.fmt === 'pre' || m.fmt === 'f2' || m.fmt === 't3f2' ? 2 : f.first);
   const rows = [];
   for (let i = 0; i < Math.max(sets, 1); i++) rows.push(setRow(m, i, res));
-  return `<div class="grid" data-n="${n}"><div class="gh"><span>セット</span>${m.teams.map((t) => `<span>${esc(tn(t))}</span>`).join('')}</div><div class="gb">${rows.join('')}</div></div>
+  return `<div class="grid" data-n="${n}"><div class="gh"><span>セット</span>${m.teams.map((t) => `<span>${jibun(t, me)}${esc(tn(t))}</span>`).join('')}</div><div class="gb">${rows.join('')}</div></div>
     ${m.fmt !== 'pre' ? `<div class="row"><button type="button" class="btn sub" data-add>セットを1つ足す</button><button type="button" class="btn sub" data-del>最後のセットを消す</button></div>` : ''}
     ${f.first ? `<label class="ck"><input type="checkbox" data-partial ${res && res.p ? 'checked' : ''}> 時間切れ：最後のセットは途中で終わった</label><label class="ck"><input type="checkbox" data-end ${res && res.end ? 'checked' : ''}> 時間切れ：セットとセットの間で終わった</label>` : ''}
     ${m.fmt === 'pre' ? '<p class="note">時間切れで2セット目に入れなかったときは、2セット目を0と0にします。</p>' : ''}
@@ -128,11 +129,23 @@ function readGrid(box, m) {
   return { res: r, oc };
 }
 /* 確認の文：チームごとに「勝ちセット数 2　合計得点 100点」 */
-function confirmHTML(m, r, rankOf) {
+function confirmHTML(m, r, rankOf, me) {
   const oc = ENG.outcome(Object.assign({}, m, { res: r }), rankOf);
   const win = oc.order ? oc.order[0] : null;
-  return `<table class="cf"><tbody>${m.teams.map((t, k) => `<tr class="${t === win ? 'w' : ''}"><th>${esc(tn(t))}${t === win ? ' <b class="wl">勝ち</b>' : ''}</th><td>勝ちセット数 <b>${oc.wins[k]}</b></td><td>合計得点 <b>${oc.pts[k]}</b>点</td></tr>`).join('')}</tbody></table>
+  return `<table class="cf"><tbody>${m.teams.map((t, k) => `<tr class="${t === win ? 'w' : ''}"><th>${jibun(t, me)}${esc(tn(t))}${t === win ? ' <b class="wl">勝ち</b>' : ''}</th><td>勝ちセット数 <b>${oc.wins[k]}</b></td><td>合計得点 <b>${oc.pts[k]}</b>点</td></tr>`).join('')}</tbody></table>
     ${!win && m.fmt === 'pre' ? '<p class="note">この試合は引き分けです。</p>' : ''}${oc.tie ? '<p class="warn">勝ち負けが決まっていません（モルックアウトで決めます）。本部に伝えてください。</p>' : ''}`;
+}
+/* 会場のコート図：横14コートの九十九折り（下の行の左が1番）。mark：{ コート番号: クラス }。本部・トイレは、図のまわりの12か所のどこか（conf.map の hq・wc） */
+const MAP_POS = ['左上', '上', '右上', '左側の上', '右側の上', '左側', '右側', '左側の下', '右側の下', '左下', '下', '右下'];
+function courtHTML(conf, mark, edit) {
+  const c = conf || {}, N = Math.max(42, c.courtsSet || 42), rows = [], mp = c.map || {};
+  for (let r = Math.ceil(N / 14) - 1; r >= 0; r--) { const L = []; for (let i = 0; i < 14; i++) L.push(r % 2 ? r * 14 + 14 - i : r * 14 + i + 1); rows.push(L); }
+  const grid = `<div class="court">${rows.flat().map((n) => `<span class="${n > N ? 'x' : (mark || {})[n] || ''}">${n > N ? '' : n}</span>`).join('')}</div>`;
+  const at = (i) => { const t = [mp.hq === i + 1 ? '本部' : '', mp.wc === i + 1 ? 'トイレ' : ''].filter(Boolean).join('・'); return edit ? `<button type="button" class="cmp ${t ? 'on' : ''}" data-mp="${i + 1}" aria-label="${MAP_POS[i]}">${t || '＋'}</button>` : `<span class="cmp ${t ? 'on' : ''}">${t}</span>`; };
+  if (!edit && !mp.hq && !mp.wc) return `<div class="cmap">${grid}</div>`;
+  const col = (L) => (edit || L.some((i) => mp.hq === i + 1 || mp.wc === i + 1) ? `<div class="cms">${L.map(at).join('')}</div>` : '<div></div>');
+  const row = (L) => (edit || L.some((i) => mp.hq === i + 1 || mp.wc === i + 1) ? `<div class="cmr">${L.map(at).join('')}</div>` : '');
+  return `<div class="cmap ${edit ? 'edit' : ''}">${row([0, 1, 2])}<div class="cmm">${col([3, 5, 7])}${grid}${col([4, 6, 8])}</div>${row([9, 10, 11])}</div>`;
 }
 function fmtTime(ms) { const t = jst(ms); return t.h + ':' + String(t.mi).padStart(2, '0'); }
 

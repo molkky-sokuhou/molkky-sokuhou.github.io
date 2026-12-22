@@ -3,6 +3,8 @@
 [data-theme=dark]{--bg:#1d1d18;--ink:#f1efe6;--sub:#c9c5b8;--sheet:#26251f;--line:#7a5530;--ex:#ff8a7a;--bgc:#8cc3f2;--ok:#8fd393;--bad:#ff9a90;--warnbg:#3a2f1c}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
+/* 文字の大きさ（標準・大きめ・特大）。寸法は rem なので、ここだけで全体が変わる */
+html[data-fs="1"]{font-size:112.5%}html[data-fs="2"]{font-size:125%}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.75 "BIZ UDPGothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
 :focus-visible{outline:3px solid var(--or);outline-offset:2px}
 a{color:inherit}
@@ -57,6 +59,7 @@ section{margin:0 0 1.5rem}
 .lnk{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:4px;min-height:32px}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin:.8rem 0}
 form .row .btn{flex:1}
+#cf .btn,#lf .btn{margin-top:.6rem}
 /* 「この内容で申し込む」を単語の途中で折り返さない（スマホ幅390pxで「む」だけが2行目に落ちていた） */
 form .row .btn.main{flex:2;white-space:nowrap}
 fieldset{border:0;margin:0 0 .8rem;padding:0}
@@ -65,7 +68,7 @@ legend{font-weight:700;margin-bottom:.3rem}
 .seg2 legend,.seg2 .note,.seg2 .err{grid-column:1/-1}
 .pick{position:relative;display:block;cursor:pointer}
 .pick input{position:absolute;opacity:0}
-.pick span{display:block;border:2px solid var(--line);background:var(--sheet);padding:.6rem .7rem;min-height:64px}
+.pick>span{display:block;border:2px solid var(--line);background:var(--sheet);padding:.6rem .7rem;min-height:64px}
 .pick b{display:block}
 .pick small{display:block;font-size:.85rem;color:var(--sub)}
 .pick input:checked+span{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--or)}

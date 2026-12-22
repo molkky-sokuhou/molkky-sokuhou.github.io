@@ -35,7 +35,7 @@ def page(title, body, js, extra='', css=''):
 <meta property="og:description" content="2027年3月27日（土）北島町 北公園。エキスパートの部・ビギナーの部">
 {PRE}
 {FONTS}
-<script>try{{var t=localStorage.getItem('t3_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}}catch(e){{}}</script>
+<script>try{{var t=localStorage.getItem('t3_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var z=Number(localStorage.getItem('t3_fs'));if(z)document.documentElement.dataset.fs=z}}catch(e){{}}</script>
 <style>
 {r('style.css')}
 {css}

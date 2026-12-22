@@ -58,7 +58,7 @@ function onConf() {
   flushQ();
 }
 function showWait() {
-  $('appBox').hidden = true; $('pickBox').hidden = true;
+  $('appBox').hidden = true; $('pickBox').hidden = true; document.body.classList.remove('picked');
   const w = $('waitBox'); w.hidden = false;
   w.innerHTML = `<div class="state"><p class="big">公開待ち</p><p>このページは、大会の前日ごろに<wbr>公開します。<wbr>いまは準備中で、<wbr>エラーでは<wbr>ありません。</p><p class="note">大会は2027年3月27日（土）、北島町の北公園です。お知らせはオープンチャットで行います。</p></div>`;
   renderNotice(); renderClock();
@@ -120,7 +120,7 @@ function render() {
   if (!D.conf || D.conf.phase === 'wait' || !D.teams) return;
   renderNotice(); renderClock();
   if (!T.byId[D.me]) { renderPick(); return; }
-  $('pickBox').hidden = true; $('appBox').hidden = false;
+  $('pickBox').hidden = true; $('appBox').hidden = false; document.body.classList.add('picked'); // チームを選んだら見出しを小さくして、自分の試合を上に
   const me = T.byId[D.me];
   $('meBar').innerHTML = `<p class="myteam"><span class="tag ${me.div}">${SHORT[me.div]}</span> <b>${esc(me.name)}</b>${gShow(me.grp) ? ` <span class="g">${me.grp}組</span>` : ''}</p><p class="mylinks"><button type="button" class="lnk" id="chgTeam">チームを変える</button>${getPin(me.id) ? '<button type="button" class="lnk" id="clrPin">このスマホからPINを消す</button>' : ''}</p>`;
   $('chgTeam').onclick = () => { D.me = ''; lsSet(MK, null); resubMine(); render(); };
@@ -131,7 +131,7 @@ function render() {
   if (D.tab === 'me') renderMe(); else if (D.tab === 'grp') renderGrp(); else if (D.tab === 'all') renderAll(); else renderBrk();
 }
 function renderPick() {
-  $('appBox').hidden = true;
+  $('appBox').hidden = true; document.body.classList.remove('picked');
   const el = $('pickBox'); el.hidden = false;
   const q = (el.querySelector('#pq') || {}).value || '';
   const list = (div) => T.teams.filter((t) => t.div === div && !t.out && (!q || t.name.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (a.grp || '').localeCompare(b.grp || '') || a.name.localeCompare(b.name, 'ja'));
@@ -139,7 +139,7 @@ function renderPick() {
     el.innerHTML = `<h2 class="bar">あなたのチームを選んでください</h2><p class="note">選ぶと、自分の試合・コート・時刻が大きく出ます。見るだけならPINはいりません。</p><label class="fl">チーム名でさがす<input id="pq" autocomplete="off"></label><div id="pl"></div>`;
     $('pq').oninput = () => renderPick();
   }
-  $('pl').innerHTML = ['ex', 'bg'].map((d) => { const L = list(d); return L.length ? `<h3 class="dvh ${d}">${SHORT[d]}の部</h3><ul class="pick-l">${L.map((t) => `<li><button type="button" class="pk" data-id="${esc(t.id)}"><b>${esc(t.name)}</b>${t.grp ? `<small>${t.grp}組</small>` : ''}</button></li>`).join('')}</ul>` : ''; }).join('') || '<p class="note">見つかりません。チーム名を確かめてください。</p>';
+  $('pl').innerHTML = ['ex', 'bg'].map((d) => { const L = list(d); return L.length ? `<h3 class="dvh ${d}">${SHORT[d]}の部</h3><ul class="pick-l">${L.map((t) => `<li><button type="button" class="pk" data-id="${esc(t.id)}"><b>${esc(t.name)}</b>${gShow(t.grp) ? `<small>${t.grp}組</small>` : ''}</button></li>`).join('')}</ul>` : ''; }).join('') || '<p class="note">見つかりません。チーム名を確かめてください。</p>';
   $('pl').querySelectorAll('.pk').forEach((b) => { b.onclick = () => { D.me = b.dataset.id; lsSet(MK, D.me); D.tab = 'me'; resubMine(); render(); window.scrollTo({ top: 0 }); }; });
 }
 /* 自分のチームの試合（予選＋本戦・下位） */
@@ -173,14 +173,14 @@ function matchCard(m, big) {
   }
   const qn = q ? `<div class="qbox"><p><b>まだ届いていません。</b>この端末に保存しています。電波が戻ると自動で送ります。</p><button type="button" class="btn main" data-flush>今すぐ送る</button></div>` : '';
   const sending = D.sending[m.id] ? `<p class="sendingL">送信中…</p>` : '';
-  const btn = !q && !D.sending[m.id] && canInput(m) ? `<button type="button" class="btn main ${big ? 'wide' : ''}" data-in="${esc(m.id)}">結果を入力する</button>` : '';
+  const btn = !q && !D.sending[m.id] && canInput(m) ? `<button type="button" class="btn main ${big ? 'wide' : ''}" data-in="${esc(m.id)}">この試合の結果を入力する</button>` : '';
   const lk = !m.res && !m.none ? lockText(m) : '';
   const vs = m.teams.length ? opp.map((t) => esc(tn(t))).join('・') : '（相手は前の試合で決まります）';
   return `<article class="mc ${big ? 'big' : ''} ${m.res || m.none ? 'fin' : ''}">
     <p class="mh"><span class="mn">${esc(mName(m))}</span>${s ? `<span class="mt">${ENG.hm(s.start)}〜</span>` : ''}${m.court ? `<span class="ct">コート <b>${m.court}</b></span>` : ''}</p>
-    <p class="vs">相手：<b>${vs}</b></p>${regHTML(m, false)}
+    <p class="vs">相手 <b>${vs}</b></p>${regHTML(m, false)}
     ${big && s && !m.res && !m.none ? `<p class="soon">${startText(s)}</p>` : ''}
-    ${res}${lk ? `<p class="lk">${lk}</p>` : ''}${sending}${qn}${btn}</article>`;
+    ${res}${lk ? `<p class="lk">${lk}</p>` : ''}${sending}${qn}${btn}${big && m.court && !m.res && !m.none ? courtHTML(D.conf, { [m.court]: 'here' }) : ''}</article>`;
 }
 function startText(s) {
   const m = (serverNow() - dayStartOf(D.conf)) / 60000;
@@ -190,7 +190,9 @@ function startText(s) {
 }
 function renderMe() {
   const el = $('paneMe'), me = T.byId[D.me], L = myMatches();
-  const next = L.find((m) => !m.res && !m.none && (m.teams || []).length >= 2) || null;
+  /* 次の試合：まだ結果がなく、送信待ちでもないもの（未送信の結果が残っていても、次の試合とコートは見える） */
+  const qd = qAll(), sent = (m) => m.res || m.none || m.bye || qd[m.id] || D.sending[m.id];
+  const next = L.find((m) => !sent(m) && (m.teams || []).length >= 2) || null;
   const qn = Object.keys(qAll()).length;
   const div = me.div, stage = (D.conf[div] || {}).stage || 'pre';
   let top = '';
@@ -200,12 +202,48 @@ function renderMe() {
   if (pend) top += `<p class="stop">${esc(pend)}</p>`;
   top += miniCard(me);
   top += finalCard(div);
-  const rest = L.filter((m) => m !== next);
-  el.innerHTML = top + (next ? `<h2 class="bar">次の試合</h2>${matchCard(next, true)}` : L.length ? '' : '<p class="note">試合はまだ決まっていません。組み合わせが出ると、ここに出ます。</p>')
-    + (rest.length ? `<h2 class="bar">${next ? 'ほかの試合' : 'すべての試合'}</h2>${rest.map((m) => matchCard(m)).join('')}` : '')
-    + (L.length && !next && stage === 'pre' ? '<p class="note">予選の試合は全部終わりました。本戦の組み合わせは、昼休憩に出ます。</p>' : '')
+  const after = L.filter((m) => m !== next && !sent(m)), past = L.filter((m) => sent(m)).reverse();
+  const early = after.filter(canInput);
+  el.innerHTML = top + guide(me, L, next, stage)
+    + (next ? `<h2 class="bar">次の試合</h2>${matchCard(next, true)}` : '')
+    + (after.length ? `<h2 class="bar">このあとの試合</h2><ul class="aft">${after.map(afterLine).join('')}</ul>${early.length ? `<details class="early" data-mr="early" ${D.mOpen === 'early' ? 'open' : ''}><summary>順番が入れ替わったとき</summary><p class="note">先に終わった試合を選んで、結果を入れられます。</p>${early.map((m) => `<button type="button" class="btn sub wide" data-in="${esc(m.id)}">${esc(mName(m))}　${m.teams.filter((t) => t !== D.me).map((t) => esc(tn(t))).join('・')}</button>`).join('')}</details>` : ''}` : '')
+    + (past.length ? `<h2 class="bar">終わった試合</h2>${matchCard(past[0])}${past.length > 1 ? `<details class="old" data-mr="old" ${D.mOpen === 'old' ? 'open' : ''}><summary>これより前の試合（${past.length - 1}）</summary>${past.slice(1).map((m) => matchCard(m)).join('')}</details>` : ''}` : '')
     + miniList();
   wireMe(el);
+}
+/* このあとの試合：1行ずつ（時刻・コート・相手）。大きなボタンは「次の試合」にだけ出す */
+function afterLine(m) {
+  const s = slotOfKey(m.div, m.slot, D.conf), o = m.teams.filter((t) => t !== D.me).map((t) => esc(tn(t))).join('・');
+  return `<li><span class="at">${s ? ENG.hm(s.start) : ''}</span><span class="ac">${m.court ? `コート <b>${m.court}</b>` : ''}</span><span class="ao"><small>${esc(mName(m))}</small>${o || '相手は前の試合で決まります'}</span></li>`;
+}
+/* いま何をすればよいか（試合がないときも、次に何が起きるかを必ず1つ出す） */
+function guide(me, L, next, stage) {
+  const div = me.div, now = serverNow(), played = L.some((m) => m.res || m.none), box = (h, t) => `<div class="guide"><p class="gt1">${h}</p>${t}</div>`;
+  if (D.conf.phase === 'done') return D.final && D.final.pub && D.final[div] ? '' : box('大会は終わりました', '<p>ご参加ありがとうございました。</p>');
+  if (!L.length && (stage === 'pre' || stage === 'none')) return box('組み合わせを待っています', '<p>決まると、ここに自分の試合が出ます。</p>');
+  if (stage === 'pre') {
+    const p1 = slotOfKey(div, 'p1', D.conf), lec = slotOfKey(div, 'lec', D.conf), R = ENG.SLOT.recv, O = ENG.SLOT.open;
+    if (!played && p1 && !p1.started && now < msOf(D.conf, p1.start)) {
+      const S = [`<b>${ENG.hm(R.at)}〜${ENG.hm(R.at + R.dur)}</b> 本部で受付（参加費はおつりのないように）`, `<b>${ENG.hm(O.at)}</b> 開会式`];
+      if (lec) S.push(`<b>${ENG.hm(lec.start)}</b> ${esc(lec.label)}`);
+      if (next) { const s = slotOfKey(div, next.slot, D.conf); S.push(`<b>${s ? ENG.hm(s.start) : ''}</b> 最初の試合（コート${next.court}）`); }
+      return box('当日の流れ', `<ol>${S.map((x) => `<li>${x}</li>`).join('')}</ol><p class="note">結果の入力に、チームのPIN（6けた）を使います。</p>`);
+    }
+    if (!next) return box('予選の試合は全部終わりました', '<p>本戦と下位トーナメントの組み合わせは、昼休憩に、ここへ出ます。</p>');
+    return '';
+  }
+  if (stage === 'conf' || next) return '';
+  if (D.final && D.final.pub && D.final[div]) return '';
+  const br = L.filter((m) => m.st !== 'pre'), last = br.filter((m) => m.res || m.none).pop();
+  if (!br.length) return D.brk.top && D.brk.low ? box('本戦・下位トーナメントの試合はありません', '<p>くわしくは本部で聞いてください。</p>') : '';
+  if (br.some((m) => qAll()[m.id])) return '';
+  if (last && last.final) return box('決勝が終わりました', '<p>表彰があります。本部の案内を待ってください。</p>');
+  if (isOut(me.id)) {
+    const semi = last && last.st === 'top' && (div === 'ex' ? last.slot === 'sf' : last.slot === 'r1');
+    if (semi) return box('準決勝、おつかれさまでした', `<p>${div === 'ex' ? '3位・4位' : '4位'}は、準決勝で負けたチームのじゃんけんで決めます。本部に来てください。</p>`);
+    return box('試合はこれで全部です。おつかれさまでした', '<p>このあとはミニゲームに参加できます。時刻と場所は、この下の「ミニゲーム」にあります。</p>');
+  }
+  return box('勝ち上がりました', '<p>次の相手は、ほかの試合が終わると決まります。決まると、ここにコートと時刻が出ます。</p>');
 }
 function wireMe(el) {
   /* 開いたルールは、画面を描き直しても開いたまま */
@@ -338,7 +376,7 @@ function openInput(mid) {
   D.modal = { mid, token: Math.random(), step: getPin(D.me) ? 'grid' : 'pin', base: m, res: null };
   drawModal();
 }
-function closeModal() { D.modal = null; $('ov').hidden = true; document.body.classList.remove('lock'); render(); }
+function closeModal() { const fin = D.modal && ['done', 'queued'].includes(D.modal.step); D.modal = null; $('ov').hidden = true; document.body.classList.remove('lock'); render(); if (fin) window.scrollTo({ top: 0 }); } // 登録が済んだら、次の試合が見える位置へ
 function drawModal() {
   const M = D.modal, m = M && (findM(M.mid) || M.base); if (!M) return;
   const ov = $('ov'), S = $('ovS'); ov.hidden = false; document.body.classList.add('lock');
@@ -347,12 +385,12 @@ function drawModal() {
   const close = `<button type="button" class="btn sub wide" data-close>${M.step === 'done' ? '大会ページに戻る' : '閉じる'}</button>`;
   let body = '';
   if (M.step === 'pin') {
-    body = `<p>チームのPIN（6けたの番号）を入れてください。エントリーのときに出た番号です。わからないときは本部へ。</p><label class="fl">PIN<input id="pinI" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label><p class="err" id="pinE" hidden></p><button type="button" class="btn main wide" id="pinOk">次へ</button>${close}`;
+    body = `<p>チームのPIN（6けたの番号）を入れてください。エントリーのページの「申し込みの確認」で見られます。わからないときは本部へ。</p><label class="fl">PIN<input id="pinI" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label><p class="err" id="pinE" hidden></p><button type="button" class="btn main wide" id="pinOk">次へ</button>${close}`;
   } else if (M.step === 'grid') {
     if (m.res) { body = `<p class="warn">この試合には、もう結果が入っています（${esc(tn(m.res.by))}）。違っていたら本部へ。</p>${close}`; }
-    else body = `<p>各セットの得点を入れてください。50点のチームがそのセットの勝ちです。</p>${gridHTML(m, M.res, false)}<p class="err" id="gE" hidden></p><button type="button" class="btn main wide" id="gOk">確認する</button>${close}`;
+    else body = `<p>各セットの得点を入れてください。50点のチームがそのセットの勝ちです。</p>${gridHTML(m, M.res, false, D.me)}<p class="err" id="gE" hidden></p><button type="button" class="btn main wide" id="gOk">確認する</button>${close}`;
   } else if (M.step === 'confirm') {
-    body = `<p>この内容で登録します。</p>${confirmHTML(m, M.res, rankOfAll)}<div class="row"><button type="button" class="btn sub" id="back">直す</button><button type="button" class="btn main" id="send">登録する</button></div>`;
+    body = `<p class="warn2">相手チームと点数を確かめ合ってから、登録してください。</p>${confirmHTML(m, M.res, rankOfAll, D.me)}<div class="row two"><button type="button" class="btn sub" id="back">直す</button><button type="button" class="btn main" id="send">登録する</button></div>`;
   } else if (M.step === 'sending') {
     body = `<div class="sendbox busy"><p><b>送信中です</b>（${esc(mName(m))}・コート ${m.court || ''}）。そのまま待ってください。</p><p class="note" id="slow" hidden>時間がかかっています。電波の良い所へ移ってください。</p></div>`;
   } else if (M.step === 'done') {
@@ -405,8 +443,9 @@ async function sendOne(entry, pin) {
   /* 時間切れのあとに届いたときも、端末の保存を消して知らせる（同じ送信のときだけ） */
   p.then(() => {
     if (qAll()[mid] && qAll()[mid].n === entry.n) {
-      qDel(mid, entry.n); toast(entry.name + 'の結果が届きました');
-      const M = D.modal; if (M && M.mid === mid && M.n === entry.n && M.step === 'queued') { M.step = 'done'; M.at = Date.now(); drawModal(); }
+      qDel(mid, entry.n);
+      const M = D.modal; if (!(M && M.mid === mid && M.n === entry.n)) toast(entry.name + 'の結果が届きました'); // 送った画面を開いている間は「登録完了」で分かるので、重ねて出さない
+      if (M && M.mid === mid && M.n === entry.n && M.step === 'queued') { M.step = 'done'; M.at = Date.now(); drawModal(); }
       render();
     }
   }, () => {});

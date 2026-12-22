@@ -467,6 +467,11 @@ function initTheme() {
   let t = ''; try { t = localStorage.getItem('t3_theme') || ''; } catch (e) {}
   const apply = () => { document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); const b = $('themeBtn'); if (b) { const dk = document.documentElement.dataset.theme === 'dark'; b.textContent = dk ? '明るい画面' : '暗い画面'; b.setAttribute('aria-pressed', dk ? 'true' : 'false'); } };
   apply();
+  /* 文字の大きさ：押すたびに 標準 → 大きめ → 特大。この端末で覚え、エントリー・当日・運営で同じ大きさにする */
+  const fb = $('fsBtn'); let fs = 0; try { fs = Number(localStorage.getItem('t3_fs')) || 0; } catch (e) {}
+  const applyFs = () => { if (fs) document.documentElement.dataset.fs = fs; else delete document.documentElement.dataset.fs; if (fb) { fb.textContent = '文字 ' + ['標準', '大きめ', '特大'][fs]; fb.setAttribute('aria-label', '文字の大きさ：' + ['標準', '大きめ', '特大'][fs]); } };
+  applyFs();
+  if (fb) fb.onclick = () => { fs = (fs + 1) % 3; try { localStorage.setItem('t3_fs', String(fs)); } catch (e) {} applyFs(); };
   const b = $('themeBtn');
   if (b) b.onclick = () => { t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('t3_theme', t); } catch (e) {} apply(); };
 }

@@ -124,8 +124,19 @@ function renderStatus() {
   const c = A.conf, el = $('statusBox');
   if (c === undefined) { el.innerHTML = '<p class="note">読み込んでいます…</p>'; return; }
   if (!c) { el.innerHTML = `<p class="big">当日の準備がまだです</p><p>当日ページの段階・時刻・ミニゲームを、初めの値で作ります（当日ページは「公開待ち」のまま）。</p><button type="button" class="btn main" id="setupBtn">当日の準備を始める</button>`; $('setupBtn').onclick = setupDay; return; }
+  el.classList.toggle('slim', A.tab !== 'run'); // 「進行」以外では、いまの段階と次のボタンだけに縮めて、開いたタブの中身を上に出す
   const ph = { wait: '当日ページ：公開待ち', pair: '当日ページ：組み合わせ公開（結果入力はまだ）', live: '大会中（結果入力できます）', done: '大会終了' }[c.phase || 'wait'];
   let html = `<p class="big">${ph}</p>`;
+  const has = DIVS2.filter((d) => teamsOf(d).length);
+  /* 部門をまたぐ段階の切り替えは、ボタンを1つだけ出す（部門ごとに同じボタンを並べない） */
+  const both = (t, b) => `<div class="nx all"><p><b>次にやること：${t[0]}</b><br>${t[1]}</p>${b}</div>`;
+  const pubd = (d) => A.final && A.final.pub && A.final[d] && !awardNeeds(d).length && sj(A.final[d]) === sj(finalOf(d));
+  if (has.length) {
+    if (c.phase === 'wait') html += both(['当日ページを公開する', '参加者に組・コート・時刻が見えます。結果入力はまだ開きません。'], btn('phase', '', '当日ページを公開する', 'pair'));
+    if (c.phase === 'pair') html += both(['大会当日の朝、大会を始める', '結果入力が開きます。受付は先に始めてかまいません。'], btn('phase', '', '大会を始める（結果入力を開く）', 'live') + go('recv', '受付を開く'));
+    if (c.phase === 'live' && has.every(pubd)) html += both(['大会を終える', '全部の部門の結果を公開しました。終えると結果入力が閉じます。見るのはそのままです。'], btn('phase', '', '大会を終える', 'done'));
+    if (c.phase === 'done') html += `<div class="nx all"><p>結果は参加者の画面に出ています。続けて、Excelの控えと請求の確認ができます。</p>${go('data', 'データ表を開く')}${btn('phase', '', '大会中に戻す', 'live', 'sub')}</div>`;
+  }
   DIVS2.forEach((div) => {
     const s = stageOf(div);
     if (A.final && A.final.pub && A.final[div] && (awardNeeds(div).length || sj(A.final[div]) !== sj(finalOf(div)) || sj(A.final.kings) !== sj(miniKings(A.conf)))) {
@@ -149,15 +160,15 @@ function waitList(L, max) {
 function nextHTML(div, s) {
   const c = A.conf, now = serverNow();
   if (s === 0) return `<p>次にやること：個人エントリーのチームを組み、組み合わせ（予選の組とコート）を作ります。</p>${go('prep', '「準備」を開く')}`;
-  if (c.phase === 'wait') return `<p>組み合わせはできています。<b>次にやること：当日ページを公開する</b>（参加者に組・コート・時刻が見えます。結果入力はまだ開きません）。</p>${btn('phase', div, '当日ページを公開する', 'pair')}`;
+  if (c.phase === 'wait') return '<p>組み合わせはできています。</p>';
   if (c.phase === 'pair') {
     const r = teamsOf(div).filter((t) => recvAt(t.id)).length;
-    return `<p>受付 ${r}／${teamsOf(div).length}。<b>次にやること：大会当日の朝、結果入力を開く</b>（受付は先に始めてよい）。</p>${btn('phase', div, '大会を始める（結果入力を開く）', 'live')} ${go('recv', '受付を開く')}`;
+    return `<p>受付 ${r}／${teamsOf(div).length}</p>`;
   }
-  if (c.phase === 'done') return '<p>大会は終わりました。結果は参加者の画面に出ています。</p>';
+  if (c.phase === 'done') return '<p>大会は終わりました。</p>';
   const st = (c[div] || {}).stage;
   const { cur, next, m } = nowSlots(div, c, now);
-  const tline = `<p>${cur ? `いま：${esc(cur.label)}（${ENG.hm(cur.start)}〜${ENG.hm(cur.end)}、終了まで${leftText(cur.end - m)}）` : ''}${next ? `　次：${esc(next.label)} ${ENG.hm(next.start)}から` : ''}</p>`;
+  const tline = s === 6 ? '' : `<p class="tl">${cur ? `いま：${esc(cur.label)}（${ENG.hm(cur.start)}〜${ENG.hm(cur.end)}、終了まで${leftText(cur.end - m)}）` : ''}${next ? `　次：${esc(next.label)} ${ENG.hm(next.start)}から` : ''}</p>`;
   if (st !== 'main' && st !== 'done') {
     const pre = divMs(div, 'pre');
     const started = (k) => { const x = slotOfKey(div, k, c); return x && (x.started || m >= x.start); };
@@ -167,7 +178,7 @@ function nextHTML(div, s) {
     if (s === 2) h += `<p>受付 ${teamsOf(div).length - unRecv.length}／${teamsOf(div).length}${unRecv.length ? '（まだ：' + unRecv.slice(0, 8).map((t) => esc(t.name)).join('、') + (unRecv.length > 8 ? ' ほか' : '') + '）' : ''}</p>${go('recv', '受付を開く')}`;
     if (s === 4) {
       const tb = tablesOf(div), pend = Object.values(tb).flatMap((t) => t.pend);
-      h += `<p><b>予選の全試合が入りました。</b>${pend.length ? `同点の決着待ちが${pend.length}か所あります（${pend.map((p) => gl(p.grp) + ' ' + p.ids.map((i) => esc(tn(i))).join('・')).join('／')}）。決着がまだでも、仮の順番で本戦を出せます（1回戦の入力は決着まで止めます）。` : ''}<b>次にやること：予選を確定して本戦を出す</b>（参加者の画面にトーナメント表が出ます）。</p>${btn('confirm', div, '予選を確定して本戦を出す')} ${pend.length ? go('rank', '決着を入れる') : ''}`;
+      h += `<p><b>予選の全試合が入りました。</b>${pend.length ? `<span class="dt">同点の決着待ちが${pend.length}か所あります（${pend.map((p) => gl(p.grp) + ' ' + p.ids.map((i) => esc(tn(i))).join('・')).join('／')}）。決着がまだでも、仮の順番で本戦を出せます（1回戦の入力は決着まで止めます）。</span>` : ''}<b>次にやること：予選を確定して本戦を出す</b>（参加者の画面にトーナメント表が出ます）。</p>${btn('confirm', div, '予選を確定して本戦を出す')} ${pend.length ? go('rank', '決着を入れる') : ''}`;
       return h;
     }
     const curKey = cur && /^p\d$/.test(cur.key) ? cur.key : null;
@@ -193,9 +204,9 @@ function nextHTML(div, s) {
   if (fin && (fin.teams || []).length >= 2 && !fin.res) h += `<p>決勝は審判が結果を入れます。</p><button type="button" class="btn sub" data-edit="${esc(fin.id)}">決勝の結果を入れる（審判）</button>`;
   if (s === 6) {
     const need = awardNeeds(div);
-    h += need.length ? `<p><b>表彰の前に：</b>${need.join('、')}</p>${go('rank', '「順位・決着」で入れる')}` : `<p><b>次にやること：結果を公開する</b>（参加者の画面にこの部門の順位とミニゲームの王が出ます）。</p>${btn('pubFinal', div, SHORT[div] + 'の結果を公開する')}`;
+    h += need.length ? `<p><b>表彰の前に：</b>${need.join('、')}</p>${go('rank', '「順位・決着」で入れる')}` : (A.final && A.final.pub && A.final[div] && sj(A.final[div]) === sj(finalOf(div))) ? '<p><b>結果を公開しました。</b></p>' : `<p><b>次にやること：結果を公開する</b>（参加者の画面にこの部門の順位とミニゲームの王が出ます）。</p>${btn('pubFinal', div, SHORT[div] + 'の結果を公開する')}`;
   }
-  if (next && !next.started) h += btn('startNow', div, esc(next.label) + 'を今から始める', next.key, 'sub');
+  if (next && !next.started && s !== 6) h += btn('startNow', div, esc(next.label) + 'を今から始める', next.key, 'sub');
   return h;
 }
 
@@ -294,7 +305,10 @@ function endSlot(div, key) {
       done = [];
       nAb.forEach((x) => { t.update(P('dm', x.m.id), { none: true, abs: x.abs, uat: TS }); done.push(x.m.id); });
       const n = clean(c0); delete n.id; n.sch = n.sch || {}; n.sch.act = n.sch.act || {}; const k = div + '.' + key;
-      n.sch.act[k] = { s: a0.s || startMs, e: Date.now() }; n.timeAt = Date.now();
+      n.sch.act[k] = { s: a0.s || startMs, e: Date.now() };
+      /* 「時間が変わりました」は、このあとの回の始まりが1分以上動いたときだけ出す（予定どおりに終えたのに出ると、参加者が時刻を探し直す） */
+      const was = {}; DIVS2.forEach((d) => slotsOf(d, c0).forEach((x) => { was[x.full] = x.start; }));
+      if (DIVS2.some((d) => slotsOf(d, n).some((x) => x.full !== k && !x.started && Math.abs(x.start - was[x.full]) >= 1))) n.timeAt = Date.now();
       t.set(P('dconf', 'main'), n); t.set(P('dstaff', 'tundo'), { st: [] }); /* 「回を終える」より前の時刻の操作は、元に戻せなくする */
     }));
     if (ok && changed === 'ended') { toast('この回は、ほかの運営がもう終えています', true); return; }
@@ -377,7 +391,7 @@ function confirmPre(div, fixOnly) {
       const rows = clean(tm.rows).map((x) => (x.div === div ? Object.assign(x, { orank: ranks[x.id] || 0, out: !!out[x.id] }) : x));
       t.set(P('dconf', 'teams'), { rows, at: Date.now() });
       const mv = ((await Promise.resolve(c0m)) || {}).mver || 0;
-      t.update(P('dconf', 'main'), { mver: mv + 1, [div]: { stage: 'main', top: q.top, wait: pend.length ? '本部で同点の決着（モルックアウト）を待っています。本戦1回戦は、決着がついてから入力できます。' : '' }, timeAt: Date.now() });
+      t.update(P('dconf', 'main'), { mver: mv + 1, [div]: { stage: 'main', top: q.top, wait: pend.length ? '本部で同点の決着（モルックアウト）を待っています。本戦1回戦は、決着がついてから入力できます。' : '' } });
     }));
     if (ok && why) { toast(why + '。今の内容で確かめ直してください', true); return; }
     if (ok) { toast(fixOnly ? '表を直しました' : '本戦を出しました'); log(fixOnly ? '表を直す' : '予選確定', { div, top: q.top.length, low: q.low.length, pend: pend.length }); }
@@ -452,9 +466,7 @@ function courtMap() {
     A.ms.filter((m) => m.div === div && keys.includes(m.slot) && m.court && !m.bye).forEach((m) => { used[m.court] = div; });
   });
   ['29', '30'].forEach((x) => { if ((c.mini || []).some((g) => g.st === 'call' || g.st === 'run')) used[x] = 'mg'; });
-  const N = Math.max(42, c.courtsSet || 42), rows = [];
-  for (let r = Math.ceil(N / 14) - 1; r >= 0; r--) { const L = []; for (let i = 0; i < 14; i++) L.push(r % 2 ? r * 14 + 14 - i : r * 14 + i + 1); rows.push(L); }
-  return `<div class="court">${rows.flat().map((n) => `<span class="${used[n] || ''}">${n}</span>`).join('')}</div>`;
+  return courtHTML(c, used);
 }
 function copy(t) { if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast('コピーしました'), () => toast('コピーできませんでした。長押しで選んでください', true)); }
 
@@ -1012,7 +1024,7 @@ function publishDraft() {
       pre.forEach((m) => { const d = clean(m); delete d.id; d.gk = m.div + '-' + m.grp; d.br = ''; d.res = null; d.none = false; d.lock = false; d.uat = TS; t.set(P('dm', m.id), d); });
       E.forEach((x) => t.set(P('dsec', x.id), { pin: String(x.pin) }));
       t.set(P('dconf', 'teams'), { rows, at: Date.now() });
-      t.update(P('dconf', 'main'), { mver: mver0 + 1, phase: 'pair', ex: { stage: 'pre', top: [], wait: '' }, bg: { stage: 'pre', top: [], wait: '' }, timeAt: Date.now() });
+      t.update(P('dconf', 'main'), { mver: mver0 + 1, phase: 'pair', ex: { stage: 'pre', top: [], wait: '' }, bg: { stage: 'pre', top: [], wait: '' } });
     }));
     if (!ok) return;
     if (why) { toast(why, true); return; }
@@ -1114,7 +1126,11 @@ function paneConf() {
     <p class="note">予選は1組に、エキスパート3面・ビギナー2面を使います。始めの番号は、組み合わせを作る前なら変えられます。</p>
     <h3 class="rh">予選コートの始めの番号</h3>
     <div class="row2"><label class="fl">エキスパート<input id="cbE" inputmode="numeric" value="${((c.court || {}).ex || {}).base || 1}"></label><label class="fl">ビギナー<input id="cbB" inputmode="numeric" value="${((c.court || {}).bg || {}).base || 31}"></label></div>
-    <div class="row"><button type="button" class="btn main" id="cSave">保存する</button></div>`;
+    <div class="row"><button type="button" class="btn main" id="cSave">保存する</button></div>
+    <h2 class="bar">会場図の本部とトイレ</h2><p class="note">置くものを選んで、コートのまわりの「＋」を押します。もう一度押すと消えます。参加者の「次の試合」のコート図に出ます。</p>
+    <div class="gsel"><button type="button" class="gb2 ${A.mpk !== 'wc' ? 'on' : ''}" data-mpk="hq">本部</button><button type="button" class="gb2 ${A.mpk === 'wc' ? 'on' : ''}" data-mpk="wc">トイレ</button></div>${courtHTML(c, {}, true)}`;
+  el.querySelectorAll('[data-mpk]').forEach((b) => { b.onclick = () => { A.mpk = b.dataset.mpk; paint(true); }; });
+  el.querySelectorAll('[data-mp]').forEach((b) => { b.onclick = () => { const k = A.mpk === 'wc' ? 'wc' : 'hq', v = Number(b.dataset.mp), to = ((c.map || {})[k] || 0) === v ? 0 : v; updConf((n) => { n.map = Object.assign({}, n.map, { [k]: to }); }, (k === 'hq' ? '本部' : 'トイレ') + (to ? 'を' + MAP_POS[to - 1] + 'に置きました' : 'を消しました')); }; });
   $('cSave').onclick = () => updConf((n) => { n.sheet = $('sh').checked; n.courtsSet = Number($('cs').value) || 42; n.court = { ex: { base: Number($('cbE').value) || 1, per: 3 }, bg: { base: Number($('cbB').value) || 31, per: 2 } }; }, '保存しました');
 }
 /* ===== システム ===== */
