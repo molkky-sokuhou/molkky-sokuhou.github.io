@@ -2078,7 +2078,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.22-3', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.22-4', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 8;  // 8：当日PINを全員共通の4けたに（本体の pin）。PINの確かめ（pinok）
   var RULES_NO_PREV = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
@@ -3362,7 +3362,7 @@ window.UZFB_OWN = true;
     var brand = FB.kind === 'michi' ? '渦ノ道' : FB.kind === 'kiwami' ? '渦ノ極' : '渦潮', evN = String(st['回'] || ''), evM = evN.match(/^([^（）]{1,8})（(.+)）$/);
     if (evM && evM[1].indexOf(brand) === 0) { brand = evM[1].trim(); evN = evM[2]; }
     else if (evN.indexOf(brand + ' ') === 0) evN = evN.slice(brand.length + 1);
-    $('evLine').innerHTML = '<b>' + (FB.try ? '【練習】' : '') + esc(evN) + '</b><br><span style="white-space:nowrap">' + esc(st['開催日'] ? fmtDT(jst(st['開催日'])) : '') + '</span>' + (FB.try ? ' ・ おためし' : FB.fake ? ' ・ 練習' : FB.box !== 'live' ? ' ・ ' + esc(FB.box) : '');
+    $('evLine').innerHTML = '<b>' + (FB.try ? '【練習】' : '') + esc(evN) + '</b><br><span style="white-space:nowrap">' + esc(st['開催日'] && !(!ADMIN && undecided()) ? fmtDT(jst(st['開催日'])) : '') + '</span>' + (FB.try ? ' ・ おためし' : FB.fake ? ' ・ 練習' : FB.box !== 'live' ? ' ・ ' + esc(FB.box) : '');
     $('admBadge').hidden = !ADMIN; $('brand').textContent = brand;
     $('admBadge').onclick = switchSheet;
     var T = FB.try && (tryBlocked || (tryFail && !FB.tryHas())) ? [] : tabsFor();
@@ -3431,10 +3431,20 @@ window.UZFB_OWN = true;
     if (open && now < open) { if (prio && now >= prio) return { k: 'prio', open: open, close: close }; return { k: 'before', at: prio || open, open: open }; }
     return { k: 'open', close: close };
   }
+  // 次の回の日程がまだ決まっていない：受付開始に、1年より先の仮の日付が入っている
+  function undecided() {
+    if (X || isDay() || S.finished) return false;
+    var far = Date.now() + 366 * 864e5, open = jst(S.settings['エントリー開始']), prio = jst(S.settings['優先受付開始']), k = entryPhase().k;
+    return !!open && open > far && (k === 'closed' || k === 'before' && (!prio || prio > far));   // 前の回の締切が残っていても準備中と出す
+  }
   function myEntry() { me = ls(KEY + 'me'); return me && S.entries.filter(function (e) { return e.id === me; })[0]; }
   function vEntry() {
     var st = S.settings, c = S.counts, ph = entryPhase(), mine = myEntry(), h = '';
     if (mine) h += '<div class="hero ' + (mine.status === '確定' ? 'ok' : 'wait') + '"><div class="k">あなたのエントリー</div><div class="v">' + esc(mine.name) + '</div><div>' + stTag(mine) + ' ' + kindTag(mine) + (mine.status === 'キャンセル待ち' ? '<p class="small muted" style="margin:6px 0 0">キャンセルが出ると自動で繰り上がります。</p>' : '') + '</div></div>';
+    if (undecided()) {
+      after(function () { var g = $('goRec'); if (g) g.onclick = function () { tab = 'rec'; tabAuto = false; window.scrollTo(0, 0); render(); }; });
+      return h + '<div class="hero off"><div class="k">エントリー</div><div class="v">' + jw('次回の日程は準備中です') + '</div><p style="margin:4px 0 0">' + jw('決まったら、この画面でお知らせします。') + '</p><div class="btns"><button class="btn ghost" type="button" id="goRec">これまでの記録を見る</button></div></div>';
+    }
     var big = ph.k === 'open' ? '受付中' : ph.k === 'prio' ? '優先受付中' : ph.k === 'before' ? 'まだ受付前' : '受付は終わりました';
     h += '<div class="hero ' + (ph.k === 'open' || ph.k === 'prio' ? '' : 'off') + '"><div class="k">エントリー</div><div class="v">' + big + '</div>'
       + (ph.k === 'before' ? '<div class="cd" id="cd"></div><p class="small muted" style="margin:4px 0 0">' + (jst(st['優先受付開始']) && jst(st['優先受付開始']) < jst(st['エントリー開始']) ? '優先受付 ' + fmtDT(jst(st['優先受付開始']), 1) + '〜<br>' : '') + '一般受付（先着順） ' + fmtDT(jst(st['エントリー開始']), 1) + '〜</p>' : '')
