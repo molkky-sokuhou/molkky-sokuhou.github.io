@@ -37,6 +37,8 @@ for k,a in apps.items():
   assert not bad,bad[:3]
   open(f'../{k}/index.html','w',encoding='utf-8').write(s)
   json.dump({"version":V},open(f'../{k}/version.json','w'))
+  files=['./','manifest.json','icon-180.png','icon-192.png']+(['logo.png'] if a['LOGO'] else [])
+  open(f'../{k}/sw.js','w',encoding='utf-8').write(open('sw.js',encoding='utf-8').read().replace('__V__',V).replace('__K__',k).replace('__FILES__',json.dumps(files)))
   json.dump({"name":a['TITLE'],"short_name":a['SHORT'],"start_url":"./","display":"standalone","background_color":a['BG'].split(',')[0],"theme_color":a['THEMECOLOR'],
     "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]},open(f'../{k}/manifest.json','w',encoding='utf-8'),ensure_ascii=False)
   for sz in(180,192,512): icon(*a['icon'],sz,f'../{k}/icon-{sz}.png')
