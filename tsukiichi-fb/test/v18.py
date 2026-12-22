@@ -27,7 +27,7 @@ async def main():
         # 設定タブは大会の情報だけ
         await A.click('.nb[data-ph=set]'); await A.wait_for_timeout(300)
         st = await A.locator('#ph-set').inner_text()
-        ok('大会の案内' in st and '次の大会' in st and '大会を終える' in st and 'Firestore' not in st and 'テスト用' not in st and '計測' not in st, '設定タブは大会の情報だけ（次の大会・会場・大会を終える・過去の結果）')
+        ok('大会の案内' in st and '次の大会' in st and '会場' in st and '大会を終える' not in st and '過去の結果' not in st and 'Firestore' not in st and 'テスト用' not in st and '計測' not in st, '準備タブは大会の前にすることだけ（次の大会・会場）')
 
         # システムタブ：パスワードを決める→鍵をかける→違うパスワード→正しいパスワード
         await A.click('.nb[data-ph=sys]'); await A.wait_for_timeout(500)

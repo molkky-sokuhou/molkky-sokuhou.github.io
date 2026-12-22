@@ -299,7 +299,7 @@ details.faq p { margin-top: 6px; }
 .adj-mem > span { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ---------- modal / toast ---------- */
-.ov { position: fixed; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
+.ov { position: absolute; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
 .sheet { width: min(100%, 560px); max-height: 92vh; overflow-y: auto; background: var(--panel); border-radius: 20px 20px 0 0; border: 3px solid var(--frame); border-bottom: 0;
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
 @media (min-width: 600px) { .ov { align-items: center; } .sheet { border-radius: 20px; border-bottom: 3px solid var(--frame); } }
@@ -318,12 +318,11 @@ details.faq p { margin-top: 6px; }
 .reveal li { display: flex; justify-content: space-between; gap: 8px; background: var(--panel-2); border-radius: 8px; padding: 4px 10px; animation: pop .25s ease-out; }
 .reveal li.ph { background: transparent; font-weight: 900; color: var(--cyan); padding-inline: 0; }
 @keyframes pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .toast.bad { background: var(--red); color: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* Layout: 当日スマホ片手で回す運営コンソール。上に「いまの状況」、下に5つの仕事（受付・チーム・試合・記録・設定）を親指で切り替える */
-body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 .abar { background: var(--bg); padding-block: 10px 8px; border-bottom: 2px solid var(--line); }
 .abar-in { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
 .abrand { font-family: var(--f-display); font-weight: 400; color: var(--red); font-size: 1.3rem; line-height: 1.1; text-shadow: 1.5px 2px 0 var(--title-shadow); margin: 0; }
@@ -337,7 +336,7 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 .when-line { font-weight: 700; font-size: .85rem; color: var(--muted); margin-top: 4px; }
 .when-line a { color: var(--cyan); font-weight: 900; }
 
-.bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--panel); border-top: 3px solid var(--frame); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.bnav { z-index: 30; background: var(--panel); border-top: 3px solid var(--frame); padding-bottom: env(safe-area-inset-bottom, 0px); }
 .bnav-in { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
 .nb { position: relative; border: 0; background: none; padding: 8px 2px 9px; min-height: 60px; display: grid; justify-items: center; align-content: center; gap: 3px; font-weight: 900; font-size: .8rem; color: var(--muted); }
 .nb svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -359,7 +358,7 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 .rc input:checked + span { background: var(--good); border-color: var(--good); color: #fff; }
 .rc input:checked + span small { color: #fff; }
 .rc input:focus-visible + span { outline: 3px solid var(--cyan); outline-offset: 2px; }
-.qbar { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 15; }
+.qbar { position: sticky; bottom: 8px; z-index: 15; }
 .qbar .btn { width: 100%; padding-block: 14px; font-size: 1.05rem; }
 
 .plist2 { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -644,10 +643,26 @@ ol.mini li.muted { display: block; }
 .cm-fields .cm-grid{width:100%;height:100%}
 .cm-caption{text-align:center;font-size:12px;margin:4px 0 10px}
 
+
+/* ===== 画面の骨組み（下のメニューが浮く件の作り直し。2026.12.22-3） =====
+   iPhone（iOS 26〜）でホーム画面から開くと、キーボードを閉じたあとなどに「画面の高さ」が時計の帯のぶん（約60）短いままになり、
+   position: fixed の下端がそこで止まる（WebKit 301108 ほか）。そこで、画面の下に固定するもの（メニュー・確認の画面・お知らせ）は fixed を使わない。
+   body を画面いっぱいの箱（ホーム画面から開いたときは、短くならない 100lvh）にし、中身だけ .scroller の中でスクロールする。メニューは箱のいちばん下の段。
+   **下に固定したいものを足すときも fixed にしない**（test/shell.py が見張る） */
+body { display: flex; flex-direction: column; position: relative; height: 100vh; height: 100dvh; margin: 0; padding: env(safe-area-inset-top, 0px) 0 0; }
+@media (display-mode: standalone) { body { height: 100vh; height: 100lvh; } }
+html.app body { height: 100vh; height: 100lvh; }
+.scroller { flex: 1 1 auto; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-bottom: 4px; }
+.bnav, #tabs { flex: 0 0 auto; position: relative; left: auto; right: auto; bottom: auto; }
+.ov, .toast, #toast { position: absolute; }
+
 </style>
 </head>
 <body>
 <script>
+/* ホーム画面から開いたか（body の高さの決め方を変える） */
+(function () { try { if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('app'); } catch (e) {} })();
+
 /* 表示の切り替え：明るい・暗い／文字の大きさ。最初は端末の設定に合わせ、選んだらこの端末で覚える */
 (function () {
   var R = document.documentElement, P = 'mk_view_';
@@ -681,6 +696,7 @@ ol.mini li.muted { display: block; }
 })();
 
 </script>
+<div class="scroller" id="scroller">
 <div class="wrap">
   <!-- ===== パスコード ===== -->
   <div class="lockwrap" id="lock">
@@ -707,7 +723,7 @@ ol.mini li.muted { display: block; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.22-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.22-3　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -852,12 +868,24 @@ ol.mini li.muted { display: block; }
           <div class="stack">
             <button type="button" class="btn primary wide" id="finishGame" hidden>大会終了・結果確定</button>
             <button type="button" class="btn wide makeCard" hidden>大会結果を画像にする</button>
+            <button type="button" class="btn wide" id="goPrep" hidden>次の大会の準備へ</button>
           </div>
         </div>
       </section>
 
       <!-- ===== 記録 ===== -->
       <section class="panel" id="ph-other" hidden>
+        <!-- 過去の結果（終わった大会。画像にする） -->
+        <div class="box">
+          <h2 class="h"><label for="cardEvent">過去の結果</label></h2>
+          <div id="pastCards" class="stack" hidden>
+            <select class="input" id="cardEvent" style="width:100%"></select>
+            <button class="btn wide" type="button" id="pastCard">大会結果を画像にする</button>
+          </div>
+          <p class="muted" id="pastNone" style="margin:0">確定した大会はまだありません。</p>
+          <h3 class="s" style="margin:14px 0 2px">最近の回</h3>
+          <ul class="mini-list" id="evList"></ul>
+        </div>
         <div class="box">
           <div class="sec-h"><h2 class="h" id="otherH">記録</h2><span class="stat" id="recCount"></span></div>
           <p class="muted" style="margin-top:0">回を締めると、その回の順位と、参加した人の記録が残ります。名前を押すと、その人の大会ごとの記録が出ます。名前を間違えて2人に分かれた人はまとめ、別の人の記録が混ざっていたら分けられます。</p>
@@ -904,7 +932,7 @@ ol.mini li.muted { display: block; }
 
       </section>
 
-      <!-- ===== 設定（計測） ===== -->
+      <!-- ===== 準備（大会の前にすること：次の大会・会場。中の名前は set のまま） ===== -->
       <section class="panel" id="ph-set" hidden>
         <!-- ① 次の大会：開催日はここ1か所。回の名前もこの日から付ける -->
         <div class="box">
@@ -941,28 +969,6 @@ ol.mini li.muted { display: block; }
           <div class="field" style="margin-top:12px"><label for="courtIn">コート数だけ決める（図は非表示になります）</label>
             <div class="actions" style="margin-top:0"><input class="input" id="courtIn" inputmode="numeric" maxlength="2" style="flex:0 1 6em"><button class="btn" id="courtSave" type="button">決める</button></div>
             <small class="muted">1ラウンドの試合数よりコートが少ないときは、空いたコートに2組目が入ります。新しい回にも引き継ぎます。</small></div>
-        </div>
-        <!-- ③ 大会を終える（試合タブにも同じ枠） -->
-        <div class="box endbox" id="endSet">
-          <h2 class="h">大会を終える</h2>
-          <p class="muted finishInfo"></p>
-          <p class="nasLine" role="status" hidden></p>
-          <p class="finishSync" role="status" hidden></p>
-          <div class="stack">
-            <button class="btn primary wide" id="finishEvent" type="button" hidden>大会終了・結果確定</button>
-            <button type="button" class="btn wide makeCard" hidden>大会結果を画像にする</button>
-          </div>
-        </div>
-        <!-- ④ 過去の結果 -->
-        <div class="box">
-          <h2 class="h"><label for="cardEvent">過去の結果</label></h2>
-          <div id="pastCards" class="stack" hidden>
-            <select class="input" id="cardEvent" style="width:100%"></select>
-            <button class="btn wide" type="button" id="pastCard">大会結果を画像にする</button>
-          </div>
-          <p class="muted" id="pastNone" style="margin:0">いまの回より前に確定した大会はありません。</p>
-          <h3 class="s" style="margin:14px 0 2px">最近の回</h3>
-          <ul class="mini-list" id="evList"></ul>
         </div>
         <div class="stack">
           <a class="btn ghost wide linkbtn" href="../../tsukiichi/">参加者の画面</a>
@@ -1061,19 +1067,20 @@ ol.mini li.muted { display: block; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.22-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.22-3　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
+</div>
 </div>
 
 
 <nav class="bnav" id="bnav" aria-label="運営メニュー" hidden>
   <div class="bnav-in">
+    <button class="nb" data-ph="set"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M8.5 11l1.5 1.5 2.5-3M14.5 11.5h2M8.5 16.5l1.5 1.5 2.5-3M14.5 17h2"/></svg>準備</button>
     <button class="nb" data-ph="entry"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M19 8v6M16 11h6"/></svg>受付<span class="badge" id="bd-entry" hidden></span></button>
     <button class="nb" data-ph="team"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M1 20c0-3 2.5-5 6-5s6 2 6 5M11 20c0-3 2.5-5 6-5s6 2 6 5"/></svg>チーム<span class="badge" id="bd-team" hidden></span></button>
     <button class="nb" data-ph="game"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg>試合<span class="badge" id="bd-game" hidden></span></button>
     <button class="nb" data-ph="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4M12 13v4M8 21h8"/></svg>記録<span class="badge" id="bd-rec" aria-label="NASへの保存がまだです" hidden>!</span></button>
-    <button class="nb" data-ph="set"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>設定</button>
     <button class="nb" data-ph="sys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>システム</button>
   </div>
 </nav>
@@ -1275,7 +1282,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.22-2';
+const VER = '2026.12.22-3';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -2169,7 +2176,7 @@ function needEvent(restoring = false) {
     return true;
   }
   if (S.cur && S.events[S.cur] && S.events[S.cur].status === 'open') return false;
-  toast(S.cur ? 'この回は締められています。設定タブで新しい回を始めてください' : '開催回がまだありません。受付タブの「最初の回を始める」を押してください', true);
+  toast(S.cur ? 'この回は終わっています。「準備」タブで次の回を始めてください' : '開催回がまだありません。受付タブの「最初の回を始める」を押してください', true);
   return true;
 }
 function doCheckin(items, type) {
@@ -2384,7 +2391,7 @@ function renderRoster() {
   $('rList').innerHTML = !evOk ? '' : shown.map((r) => '<label class="rc"><input type="checkbox" data-q="' + esc(r.id) + '"' + (S.sel[r.id] ? ' checked' : '') + '><span><b class="rcn">' + prefBadge(r) + esc(r.name) + '</b>' +
       '<small>' + (r.memo ? esc(r.memo) + '・' : '') + (r.exp ? '経験豊富' : r.beg ? '初心者' : '名簿') + ((cnt[r.id] || {}).n ? '・参加' + cnt[r.id].n + '回' : '') + (rSort() === 'win' && (cnt[r.id] || {}).win ? '・優勝' + cnt[r.id].win : '') + '</small></span></label>').join('')
     || '<span class="muted">' + (q ? (sameIn ? '「' + esc(sameIn.name) + '」さんは受付済みです' : '名簿に「' + esc(q) + '」に当てはまる人はいません')
-      : S.roster.length ? '名簿の人は全員受付済みです' : S.sync.roster && !S.sync.roster.cache ? 'まだ名簿がありません。設定タブの「架空の名簿24人を入れる」で入れられます' : '名簿を読み込んでいます…') + '</span>';
+      : S.roster.length ? '名簿の人は全員受付済みです' : S.sync.roster && !S.sync.roster.cache ? 'まだ名簿がありません。システムタブの「架空の名簿24人を入れる」で入れられます' : '名簿を読み込んでいます…') + '</span>';
   $('rList').querySelectorAll('[data-q]').forEach((c) => { c.onchange = () => { if (c.checked) S.sel[c.dataset.q] = 1; else delete S.sel[c.dataset.q]; updateQ(); }; });
   $('rNote').hidden = !list.length || !evOk;
   $('entryBox').hidden = !evOk;
@@ -2960,7 +2967,7 @@ document.querySelectorAll('.makeCard').forEach(b=>{ b.onclick=()=>openResultCard
 $('pastCard').onclick=()=>openResultCard($('cardEvent').value);
 function renderPastCards() {
   const select=$('cardEvent'), before=select.value;
-  const past=Object.entries(S.events).filter(([id,e])=>id!==S.cur && e.status==='closed' && e.final?.standings?.length)
+  const past=Object.entries(S.events).filter(([,e])=>e.status==='closed' && e.final?.standings?.length)
     .sort(([,a],[,b])=>b.final.date.localeCompare(a.final.date) || num(b.closedAt)-num(a.closedAt));
   $('pastCards').hidden=!past.length; $('pastNone').hidden=!!past.length;
   const options=past.map(([id,e])=>[id,e.final.date.replace(/-/g,'/')+'　'+e.final.standings.length+'チーム　'+(e.name||'')]);
@@ -2989,14 +2996,13 @@ function renderEventBox() {
   const active=ev?.status==='open', finished=ev?.status==='closed', card=!!(finished && ev.final?.standings?.length);
   $('mapEdit').hidden=$('courtIn').closest('.field').hidden=finished;
   document.querySelectorAll('.makeCard').forEach(b=>{ b.hidden=!card; });
-  $('finishEvent').hidden=$('finishGame').hidden=!active;
-  $('endGame').hidden=!(active || card);
-  $('endSet').hidden=!ev;
+  $('finishGame').hidden=!active; $('goPrep').hidden=!finished;
+  $('endGame').hidden=!ev;
   /* 終わらせる（大会を終える）と始める（次の大会）は別の枠。受付中の回があるあいだは「始める」を出さない */
   $('evNewWrap').hidden=active;
   $('evNew').textContent=ev?'次の回を始める':'最初の回を始める';
-  const info=active?'大会を終了すると、参加者の入力を止め、順位と個人の記録を保存します。次の回は「設定」の「次の大会」から始めます。':
-    finished?'大会は終了しました。次の大会の案内（開催日）を直してから、「次の回を始める」を押してください。':'最初の回を始めてください。';
+  const info=active?'大会を終了すると、参加者の入力を止め、順位と個人の記録を保存します。次の回は、左端の「準備」から始めます。':
+    finished?'大会は終了しました。次の大会は、左端の「準備」で開催日を直して「次の回を始める」を押してください。':'最初の回を始めてください。';
   document.querySelectorAll('.finishInfo').forEach(el=>{ el.textContent=info; });
   renderNas();
   $('evNow').innerHTML = ev ? 'いまの回：<b>' + esc(ev.name) + '</b>（' + (active ? '受付中' : '終了') + '）' : 'いまの回：まだありません';
@@ -3138,7 +3144,8 @@ function openNewEvent(finishOnly=false) {
   };
 }
 $('evNew').onclick = () => openNewEvent();
-$('finishGame').onclick = $('finishEvent').onclick = () => openNewEvent(true);
+$('finishGame').onclick = () => openNewEvent(true);
+$('goPrep').onclick = () => showPhase('set');
 
 /* ===== チーム抽選 =====
    - 対象：いまの回で受付済みの人（サーバーで確認できてから）
@@ -3617,7 +3624,7 @@ function showReveal(order, notes, eid, drawId) {
   /* 発表が終わったら（「チームを見る」を押したら）参加者画面にもチームと対戦表を出す */
   /* 出すのは、この画面で発表した抽選だけ（ほかの端末で抽選し直した・回が変わったときは出さない。ルールでも drawId を確かめる） */
   $('rvClose').onclick = () => {
-    closeSheet(); window.scrollTo(0, 0);
+    closeSheet(); toTop();
     const ev = S.events[S.cur] || {};
     if (S.cur !== eid || (ev.drawId || '') !== drawId) { toast('この発表のあとに、ほかの端末で抽選し直された（または回が変わった）ので、参加者画面には出しませんでした。チームタブで確かめてください', true); return; }
     if (!ev.shown) setShown(true, drawId);
@@ -5108,7 +5115,7 @@ function importSheet(btn) {
     (e) => { btn.disabled = false; toast('取り込めませんでした（' + ((e && e.code) || '') + '）。もう一度押すと、まだの分だけ入れます', true); });
 }
 
-/* ===== 大会の案内（参加者画面に出す。運営画面の設定タブで直す） ===== */
+/* ===== 大会の案内（参加者画面に出す。運営画面の準備タブで直す） ===== */
 const INFO_KEYS = [['大会名', 'text'], ['開催日', 'date'], ['時間', 'text'], ['場所', 'text'], ['住所', 'text'], ['参加費', 'text'], ['お知らせ', 'area'], ['インスタ', 'text']];
 function infoNow() { const o = { ...SETTINGS }; if (S.info) INFO_KEYS.forEach(([k]) => { if (S.info[k] != null) o[k] = String(S.info[k]); }); return o; }
 /* 案内の入力欄：開いたときの値（INFO_BASE）を覚え、直した欄だけを保存する。ほかの端末が直した欄は、こちらで触っていなければ入力欄も新しくする */
@@ -5714,7 +5721,6 @@ function showPhase(ph) {
   S.phase = ph; ls.set('phase', ph);
   /* 下のメニューの赤い印は、中身を描く前に動かす（中身の描画で止まっても、押したタブに印が移る。iPhone で印が前のタブに残った件） */
   document.querySelectorAll('.nb').forEach((b) => { const on = b.dataset.ph === ph; b.setAttribute('aria-current', on ? 'page' : 'false'); b.classList.toggle('on', on); });
-  const n = $('bnav'); if (n && !n.hidden) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; }
   $('ph-entry').hidden = ph !== 'entry';
   $('ph-set').hidden = ph !== 'set';
   $('ph-team').hidden = ph !== 'team';
@@ -5727,7 +5733,7 @@ function showPhase(ph) {
   if (ph === 'rec') draw(renderRec);
   if (ph === 'team') draw(renderTeam);
   if (ph === 'game') draw(renderGame);
-  window.scrollTo(0, 0);
+  toTop();
 }
 document.querySelectorAll('.nb').forEach((b) => { b.onclick = () => showPhase(b.dataset.ph); });
 
@@ -6196,34 +6202,25 @@ $('rulesCopy').onclick = () => {
 };
 window.__tk = { S, startNext: () => openNewEvent(), seasonNo, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople, teamOptions, drawTeams, checkTeams, pairGroups, rrList, buildMatches, rebuildMatches, inSync, assignCourts, standings, evMatches, evTeams, hasRes, personStats, histRows, closingData: (e) => closingData(e), closingSummary, serverClosing, publicData, PUBST, topPoints, balance, BK, NAS, nasAuto, nasDue, saveBackup, haohEligible, importPlan, infoNow, openHaoh, openPerson, RS, checkRules, RULES_VER, RULES_NO };
 
-/* ---------- 下のメニューを画面の下にとどめる（iPhone で文字を入れたあと・画面の帯が出入りしたあとに、メニューが浮いて見える件） ---------- */
+/* ---------- 文字を入れている間（タッチ端末）は、下のメニューをしまう。閉じたら、iPhone がずらしたページの位置を戻す ---------- */
 (function () {
-  var NAV = '#bnav', vv = window.visualViewport, root = document.documentElement, t1 = 0, t2 = 0, raf = 0, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  function nav() { return document.querySelector(NAV); }
+  var root = document.documentElement, t1 = 0, t2 = 0, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   function typing() {
     var a = document.activeElement; if (!a) return false;
-    if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+    if (a.isContentEditable || a.tagName === 'TEXTAREA') return true;
     return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/i.test(a.type || '');
   }
-  function fit() {
-    raf = 0; var n = nav(); if (!n) return;
-    var k = typing() && TOUCH; root.classList.toggle('kbopen', k);
-    n.style.transform = '';
-  }
-  function soon() { if (!raf) raf = requestAnimationFrame(fit); }
-  function settle() {   // キーボードが閉じたあと：位置を計算し直させる
-    clearTimeout(t1); clearTimeout(t2);
-    t1 = setTimeout(function () { fit(); var n = nav(); if (n && !typing()) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; } }, 120);
-    t2 = setTimeout(fit, 450);
-  }
-  if (vv) { vv.addEventListener('resize', soon); vv.addEventListener('scroll', soon); }
-  window.addEventListener('scroll', soon, { passive: true });
-  document.addEventListener('focusin', soon);
-  document.addEventListener('focusout', function (e) { var a = e.target; soon(); if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) settle(); });
+  function fit() { var k = TOUCH && typing(); root.classList.toggle('kbopen', k); if (!k && window.pageYOffset) window.scrollTo(0, 0); }
+  function settle() { clearTimeout(t1); clearTimeout(t2); t1 = setTimeout(fit, 120); t2 = setTimeout(fit, 600); }
+  document.addEventListener('focusin', fit);
+  document.addEventListener('focusout', settle);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', settle);
   window.addEventListener('orientationchange', settle);
   window.addEventListener('pageshow', settle);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) settle(); });
 })();
+function toTop() { document.getElementById('scroller').scrollTop = 0; }
+
 
 boot();
 

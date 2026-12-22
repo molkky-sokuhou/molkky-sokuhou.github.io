@@ -902,7 +902,7 @@ function needEvent(restoring = false) {
     return true;
   }
   if (S.cur && S.events[S.cur] && S.events[S.cur].status === 'open') return false;
-  toast(S.cur ? 'この回は締められています。設定タブで新しい回を始めてください' : '開催回がまだありません。受付タブの「最初の回を始める」を押してください', true);
+  toast(S.cur ? 'この回は終わっています。「準備」タブで次の回を始めてください' : '開催回がまだありません。受付タブの「最初の回を始める」を押してください', true);
   return true;
 }
 function doCheckin(items, type) {
@@ -1117,7 +1117,7 @@ function renderRoster() {
   $('rList').innerHTML = !evOk ? '' : shown.map((r) => '<label class="rc"><input type="checkbox" data-q="' + esc(r.id) + '"' + (S.sel[r.id] ? ' checked' : '') + '><span><b class="rcn">' + prefBadge(r) + esc(r.name) + '</b>' +
       '<small>' + (r.memo ? esc(r.memo) + '・' : '') + (r.exp ? '経験豊富' : r.beg ? '初心者' : '名簿') + ((cnt[r.id] || {}).n ? '・参加' + cnt[r.id].n + '回' : '') + (rSort() === 'win' && (cnt[r.id] || {}).win ? '・優勝' + cnt[r.id].win : '') + '</small></span></label>').join('')
     || '<span class="muted">' + (q ? (sameIn ? '「' + esc(sameIn.name) + '」さんは受付済みです' : '名簿に「' + esc(q) + '」に当てはまる人はいません')
-      : S.roster.length ? '名簿の人は全員受付済みです' : S.sync.roster && !S.sync.roster.cache ? 'まだ名簿がありません。設定タブの「架空の名簿24人を入れる」で入れられます' : '名簿を読み込んでいます…') + '</span>';
+      : S.roster.length ? '名簿の人は全員受付済みです' : S.sync.roster && !S.sync.roster.cache ? 'まだ名簿がありません。システムタブの「架空の名簿24人を入れる」で入れられます' : '名簿を読み込んでいます…') + '</span>';
   $('rList').querySelectorAll('[data-q]').forEach((c) => { c.onchange = () => { if (c.checked) S.sel[c.dataset.q] = 1; else delete S.sel[c.dataset.q]; updateQ(); }; });
   $('rNote').hidden = !list.length || !evOk;
   $('entryBox').hidden = !evOk;
@@ -1693,7 +1693,7 @@ document.querySelectorAll('.makeCard').forEach(b=>{ b.onclick=()=>openResultCard
 $('pastCard').onclick=()=>openResultCard($('cardEvent').value);
 function renderPastCards() {
   const select=$('cardEvent'), before=select.value;
-  const past=Object.entries(S.events).filter(([id,e])=>id!==S.cur && e.status==='closed' && e.final?.standings?.length)
+  const past=Object.entries(S.events).filter(([,e])=>e.status==='closed' && e.final?.standings?.length)
     .sort(([,a],[,b])=>b.final.date.localeCompare(a.final.date) || num(b.closedAt)-num(a.closedAt));
   $('pastCards').hidden=!past.length; $('pastNone').hidden=!!past.length;
   const options=past.map(([id,e])=>[id,e.final.date.replace(/-/g,'/')+'　'+e.final.standings.length+'チーム　'+(e.name||'')]);
@@ -1722,14 +1722,13 @@ function renderEventBox() {
   const active=ev?.status==='open', finished=ev?.status==='closed', card=!!(finished && ev.final?.standings?.length);
   $('mapEdit').hidden=$('courtIn').closest('.field').hidden=finished;
   document.querySelectorAll('.makeCard').forEach(b=>{ b.hidden=!card; });
-  $('finishEvent').hidden=$('finishGame').hidden=!active;
-  $('endGame').hidden=!(active || card);
-  $('endSet').hidden=!ev;
+  $('finishGame').hidden=!active; $('goPrep').hidden=!finished;
+  $('endGame').hidden=!ev;
   /* 終わらせる（大会を終える）と始める（次の大会）は別の枠。受付中の回があるあいだは「始める」を出さない */
   $('evNewWrap').hidden=active;
   $('evNew').textContent=ev?'次の回を始める':'最初の回を始める';
-  const info=active?'大会を終了すると、参加者の入力を止め、順位と個人の記録を保存します。次の回は「設定」の「次の大会」から始めます。':
-    finished?'大会は終了しました。次の大会の案内（開催日）を直してから、「次の回を始める」を押してください。':'最初の回を始めてください。';
+  const info=active?'大会を終了すると、参加者の入力を止め、順位と個人の記録を保存します。次の回は、左端の「準備」から始めます。':
+    finished?'大会は終了しました。次の大会は、左端の「準備」で開催日を直して「次の回を始める」を押してください。':'最初の回を始めてください。';
   document.querySelectorAll('.finishInfo').forEach(el=>{ el.textContent=info; });
   renderNas();
   $('evNow').innerHTML = ev ? 'いまの回：<b>' + esc(ev.name) + '</b>（' + (active ? '受付中' : '終了') + '）' : 'いまの回：まだありません';
@@ -1871,7 +1870,8 @@ function openNewEvent(finishOnly=false) {
   };
 }
 $('evNew').onclick = () => openNewEvent();
-$('finishGame').onclick = $('finishEvent').onclick = () => openNewEvent(true);
+$('finishGame').onclick = () => openNewEvent(true);
+$('goPrep').onclick = () => showPhase('set');
 
 /* ===== チーム抽選 =====
    - 対象：いまの回で受付済みの人（サーバーで確認できてから）
@@ -2350,7 +2350,7 @@ function showReveal(order, notes, eid, drawId) {
   /* 発表が終わったら（「チームを見る」を押したら）参加者画面にもチームと対戦表を出す */
   /* 出すのは、この画面で発表した抽選だけ（ほかの端末で抽選し直した・回が変わったときは出さない。ルールでも drawId を確かめる） */
   $('rvClose').onclick = () => {
-    closeSheet(); window.scrollTo(0, 0);
+    closeSheet(); toTop();
     const ev = S.events[S.cur] || {};
     if (S.cur !== eid || (ev.drawId || '') !== drawId) { toast('この発表のあとに、ほかの端末で抽選し直された（または回が変わった）ので、参加者画面には出しませんでした。チームタブで確かめてください', true); return; }
     if (!ev.shown) setShown(true, drawId);
@@ -3391,7 +3391,7 @@ function importSheet(btn) {
     (e) => { btn.disabled = false; toast('取り込めませんでした（' + ((e && e.code) || '') + '）。もう一度押すと、まだの分だけ入れます', true); });
 }
 
-/* ===== 大会の案内（参加者画面に出す。運営画面の設定タブで直す） ===== */
+/* ===== 大会の案内（参加者画面に出す。運営画面の準備タブで直す） ===== */
 const INFO_KEYS = [['大会名', 'text'], ['開催日', 'date'], ['時間', 'text'], ['場所', 'text'], ['住所', 'text'], ['参加費', 'text'], ['お知らせ', 'area'], ['インスタ', 'text']];
 function infoNow() { const o = { ...SETTINGS }; if (S.info) INFO_KEYS.forEach(([k]) => { if (S.info[k] != null) o[k] = String(S.info[k]); }); return o; }
 /* 案内の入力欄：開いたときの値（INFO_BASE）を覚え、直した欄だけを保存する。ほかの端末が直した欄は、こちらで触っていなければ入力欄も新しくする */
@@ -3997,7 +3997,6 @@ function showPhase(ph) {
   S.phase = ph; ls.set('phase', ph);
   /* 下のメニューの赤い印は、中身を描く前に動かす（中身の描画で止まっても、押したタブに印が移る。iPhone で印が前のタブに残った件） */
   document.querySelectorAll('.nb').forEach((b) => { const on = b.dataset.ph === ph; b.setAttribute('aria-current', on ? 'page' : 'false'); b.classList.toggle('on', on); });
-  const n = $('bnav'); if (n && !n.hidden) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; }
   $('ph-entry').hidden = ph !== 'entry';
   $('ph-set').hidden = ph !== 'set';
   $('ph-team').hidden = ph !== 'team';
@@ -4010,7 +4009,7 @@ function showPhase(ph) {
   if (ph === 'rec') draw(renderRec);
   if (ph === 'team') draw(renderTeam);
   if (ph === 'game') draw(renderGame);
-  window.scrollTo(0, 0);
+  toTop();
 }
 document.querySelectorAll('.nb').forEach((b) => { b.onclick = () => showPhase(b.dataset.ph); });
 
@@ -4479,33 +4478,6 @@ $('rulesCopy').onclick = () => {
 };
 window.__tk = { S, startNext: () => openNewEvent(), seasonNo, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople, teamOptions, drawTeams, checkTeams, pairGroups, rrList, buildMatches, rebuildMatches, inSync, assignCourts, standings, evMatches, evTeams, hasRes, personStats, histRows, closingData: (e) => closingData(e), closingSummary, serverClosing, publicData, PUBST, topPoints, balance, BK, NAS, nasAuto, nasDue, saveBackup, haohEligible, importPlan, infoNow, openHaoh, openPerson, RS, checkRules, RULES_VER, RULES_NO };
 
-/* ---------- 下のメニューを画面の下にとどめる（iPhone で文字を入れたあと・画面の帯が出入りしたあとに、メニューが浮いて見える件） ---------- */
-(function () {
-  var NAV = '#bnav', vv = window.visualViewport, root = document.documentElement, t1 = 0, t2 = 0, raf = 0, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  function nav() { return document.querySelector(NAV); }
-  function typing() {
-    var a = document.activeElement; if (!a) return false;
-    if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
-    return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/i.test(a.type || '');
-  }
-  function fit() {
-    raf = 0; var n = nav(); if (!n) return;
-    var k = typing() && TOUCH; root.classList.toggle('kbopen', k);
-    n.style.transform = '';
-  }
-  function soon() { if (!raf) raf = requestAnimationFrame(fit); }
-  function settle() {   // キーボードが閉じたあと：位置を計算し直させる
-    clearTimeout(t1); clearTimeout(t2);
-    t1 = setTimeout(function () { fit(); var n = nav(); if (n && !typing()) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; } }, 120);
-    t2 = setTimeout(fit, 450);
-  }
-  if (vv) { vv.addEventListener('resize', soon); vv.addEventListener('scroll', soon); }
-  window.addEventListener('scroll', soon, { passive: true });
-  document.addEventListener('focusin', soon);
-  document.addEventListener('focusout', function (e) { var a = e.target; soon(); if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) settle(); });
-  window.addEventListener('orientationchange', settle);
-  window.addEventListener('pageshow', settle);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) settle(); });
-})();
+@@KB@@
 
 boot();

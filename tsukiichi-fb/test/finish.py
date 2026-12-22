@@ -71,7 +71,7 @@ with sync_playwright() as p:
     assert a.evaluate('window.sentName').endswith('.png')
     assert a.evaluate("document.querySelector('#sheet').scrollWidth<=document.querySelector('#sheet').clientWidth")
     a.click('#cardClose')
-    a.locator('[data-ph]').filter(has_text='設定').first.click()
+    a.locator('[data-ph=set]').click()
     a.click('#evNew')
     a.fill('#evNameIn','次回')
     a.click('#evYes')
@@ -81,6 +81,7 @@ with sync_playwright() as p:
     assert a.input_value('#cardEvent')=='e1'
     assert '2026/12/19' in a.inner_text('#cardEvent')
     a.evaluate("delete navigator.canShare; delete navigator.share; Object.defineProperty(navigator,'canShare',{value:undefined,configurable:true}); true")
+    a.click('[data-ph=rec]')
     a.click('#pastCard')
     a.wait_for_function("!document.querySelector('#cardSave').disabled")
     with a.expect_download() as saved:
@@ -118,7 +119,8 @@ with sync_playwright() as p:
         image.value.save_as('/tmp/fixture-'+kind+'.png')
     a.click('#cardClose')
     assert docs()[path]==d[path]
-    a.click('#finishEvent')
+    a.click('[data-ph=game]')
+    a.click('#finishGame')
     a.click('#evYes')
     a.wait_for_function("document.querySelector('.finishSync').textContent.includes('反映しました')")
     v.reload()

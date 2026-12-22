@@ -22,17 +22,19 @@ html = f'''<!DOCTYPE html>
 {r('base.css')}
 {r('extra.css')}
 {r('courtmap.css')}
+{r('shell.css')}
 </style>
 </head>
 <body>
 <script>
+{r('shell.js')}
 {r('viewctl.js')}
 </script>
 {body}
 <script type="module">
 {r('fakeserver.js')}
 {r('courtmap.js')}
-{r('app.js').replace('@@VER@@', VER).replace('/*@@PAST@@*/ { roster: [], events: [], haoh: [], info: {} }', r('past.json'))}
+{r('app.js').replace('@@KB@@', r('kb.js')).replace('@@VER@@', VER).replace('/*@@PAST@@*/ { roster: [], events: [], haoh: [], info: {} }', r('past.json'))}
 </script>
 </body>
 </html>
@@ -41,7 +43,7 @@ html = f'''<!DOCTYPE html>
 base = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else S.parent)
 (base / 'admin').mkdir(exist_ok=True)
 (base / 'admin' / 'index.html').write_text(html, encoding='utf8')
-view = r('view.html').replace('@@VER@@', VER).replace('/*@@MAPJS@@*/',r('courtmap.js')).replace('/*@@MAPCSS@@*/',r('courtmap.css'))
+view = r('view.html').replace('@@VER@@', VER).replace('/*@@MAPJS@@*/',r('courtmap.js')).replace('/*@@MAPCSS@@*/',r('courtmap.css')).replace('/*@@SHELLCSS@@*/',r('shell.css')).replace('/*@@SHELLJS@@*/',r('shell.js')).replace('/*@@KB@@*/',r('kb.js'))
 (base / 'index.html').write_text(view, encoding='utf8')
 # 参加者に配るリンク（https://molkky-sokuhou.github.io/tsukiichi/）にも同じ参加者画面を置く。運営の画面へのリンクだけ tsukiichi-fb/admin/ を指す
 short = base.parent / 'tsukiichi'

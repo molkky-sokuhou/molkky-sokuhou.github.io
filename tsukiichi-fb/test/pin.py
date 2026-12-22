@@ -54,9 +54,9 @@ with sync_playwright() as p:
     a.wait_for_function("window.__tk.S.events.e1.shown===true && window.__tk.S.events.e1.rev==='vseed2'")
     # ---- 設定タブの並び・ボタン ----
     heads = a.eval_on_selector_all('#ph-set > .box > h2.h', 'es=>es.map(e=>e.textContent.trim())')
-    ok(heads == ['次の大会', '会場', '大会を終える', '過去の結果'], '設定タブの並び ' + str(heads))
-    ok(a.is_hidden('#evNew') and a.is_visible('#finishEvent'), '受付中は「次の回を始める」を出さず、「大会を終える」の枠に終了ボタン')
-    ok(a.evaluate("document.documentElement.scrollWidth<=innerWidth"), '設定タブに横スクロールがない')
+    ok(heads == ['次の大会', '会場'], '準備タブの並び ' + str(heads))
+    ok(a.is_hidden('#evNew') and not a.locator('#finishEvent').count(), '受付中は「次の回を始める」を出さず、終了ボタンは準備タブに置かない')
+    ok(a.evaluate("document.documentElement.scrollWidth<=innerWidth"), '準備タブに横スクロールがない')
     hs = a.evaluate("[...document.querySelectorAll('#ph-set .actions.pair')].filter(x=>x.offsetParent).map(x=>[...x.children].map(b=>Math.round(b.getBoundingClientRect().height)))")
     ok(all(len(set(h)) == 1 for h in hs), '並んだボタンの高さがそろう ' + str(hs))
     # ---- 当日PIN ----

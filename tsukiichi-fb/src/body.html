@@ -1,3 +1,4 @@
+<div class="scroller" id="scroller">
 <div class="wrap">
   <!-- ===== パスコード ===== -->
   <div class="lockwrap" id="lock">
@@ -161,12 +162,24 @@
           <div class="stack">
             <button type="button" class="btn primary wide" id="finishGame" hidden>大会終了・結果確定</button>
             <button type="button" class="btn wide makeCard" hidden>大会結果を画像にする</button>
+            <button type="button" class="btn wide" id="goPrep" hidden>次の大会の準備へ</button>
           </div>
         </div>
       </section>
 
       <!-- ===== 記録 ===== -->
       <section class="panel" id="ph-other" hidden>
+        <!-- 過去の結果（終わった大会。画像にする） -->
+        <div class="box">
+          <h2 class="h"><label for="cardEvent">過去の結果</label></h2>
+          <div id="pastCards" class="stack" hidden>
+            <select class="input" id="cardEvent" style="width:100%"></select>
+            <button class="btn wide" type="button" id="pastCard">大会結果を画像にする</button>
+          </div>
+          <p class="muted" id="pastNone" style="margin:0">確定した大会はまだありません。</p>
+          <h3 class="s" style="margin:14px 0 2px">最近の回</h3>
+          <ul class="mini-list" id="evList"></ul>
+        </div>
         <div class="box">
           <div class="sec-h"><h2 class="h" id="otherH">記録</h2><span class="stat" id="recCount"></span></div>
           <p class="muted" style="margin-top:0">回を締めると、その回の順位と、参加した人の記録が残ります。名前を押すと、その人の大会ごとの記録が出ます。名前を間違えて2人に分かれた人はまとめ、別の人の記録が混ざっていたら分けられます。</p>
@@ -213,7 +226,7 @@
 
       </section>
 
-      <!-- ===== 設定（計測） ===== -->
+      <!-- ===== 準備（大会の前にすること：次の大会・会場。中の名前は set のまま） ===== -->
       <section class="panel" id="ph-set" hidden>
         <!-- ① 次の大会：開催日はここ1か所。回の名前もこの日から付ける -->
         <div class="box">
@@ -250,28 +263,6 @@
           <div class="field" style="margin-top:12px"><label for="courtIn">コート数だけ決める（図は非表示になります）</label>
             <div class="actions" style="margin-top:0"><input class="input" id="courtIn" inputmode="numeric" maxlength="2" style="flex:0 1 6em"><button class="btn" id="courtSave" type="button">決める</button></div>
             <small class="muted">1ラウンドの試合数よりコートが少ないときは、空いたコートに2組目が入ります。新しい回にも引き継ぎます。</small></div>
-        </div>
-        <!-- ③ 大会を終える（試合タブにも同じ枠） -->
-        <div class="box endbox" id="endSet">
-          <h2 class="h">大会を終える</h2>
-          <p class="muted finishInfo"></p>
-          <p class="nasLine" role="status" hidden></p>
-          <p class="finishSync" role="status" hidden></p>
-          <div class="stack">
-            <button class="btn primary wide" id="finishEvent" type="button" hidden>大会終了・結果確定</button>
-            <button type="button" class="btn wide makeCard" hidden>大会結果を画像にする</button>
-          </div>
-        </div>
-        <!-- ④ 過去の結果 -->
-        <div class="box">
-          <h2 class="h"><label for="cardEvent">過去の結果</label></h2>
-          <div id="pastCards" class="stack" hidden>
-            <select class="input" id="cardEvent" style="width:100%"></select>
-            <button class="btn wide" type="button" id="pastCard">大会結果を画像にする</button>
-          </div>
-          <p class="muted" id="pastNone" style="margin:0">いまの回より前に確定した大会はありません。</p>
-          <h3 class="s" style="margin:14px 0 2px">最近の回</h3>
-          <ul class="mini-list" id="evList"></ul>
         </div>
         <div class="stack">
           <a class="btn ghost wide linkbtn" href="../../tsukiichi/">参加者の画面</a>
@@ -373,6 +364,7 @@
       <p class="ver">版 @@VER@@　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
+</div>
 </div>
 
 @@NAV@@
