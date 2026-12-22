@@ -94,6 +94,7 @@ async def main():
             if await adm.query_selector('[data-act=fixBr][data-div=%s]' % d): await adm.click('[data-act=fixBr][data-div=%s]' % d); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(900)
         # シード
         seed = await adm.evaluate("(window.__t3a.A.ms.find(m => m.div==='ex' && m.st==='top' && m.bye && !window.__t3a.A.ms.some(x => x.st==='top' && x.rnd===2 && (x.teams||[]).includes(m.teams[0]))) || {teams:[]}).teams[0] || ''")
+        check(bool(seed), 'シードの試験の相手がいる')
         if seed:
             await pl.evaluate("(i) => localStorage.setItem('t3d_me_test', JSON.stringify(i))", seed); await pl.reload(); await pl.wait_for_timeout(1100)
             check('シード' in await pl.inner_text('.guide') and '勝ち上がりました' not in await pl.inner_text('.guide'), 'シード：「勝ち上がりました」と言わない')
@@ -143,7 +144,7 @@ async def main():
         await shot(pl, 'e1_form')
         for w in [320, 390]:
             await pl.set_viewport_size({'width': w, 'height': 812}); await pl.evaluate("document.documentElement.dataset.fs = 2"); await pl.wait_for_timeout(200)
-            check(await pl.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#ef .btn')].every(x => x.scrollWidth <= x.clientWidth + 2)"), 'エントリー：幅%d・特大で、申し込みボタンがはみ出さない' % w)
+            check(await pl.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sendBtn').offsetWidth > 0 && [...document.querySelectorAll('#ef .btn')].every(x => x.scrollWidth <= x.clientWidth + 2)"), 'エントリー：幅%d・特大で、申し込みボタンがはみ出さない' % w)
         check(not errs, '画面のエラーなし %s' % errs); print('ALL OK', D.n)
         await b.close()
 if __name__ == '__main__': asyncio.run(main())

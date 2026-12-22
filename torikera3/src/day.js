@@ -243,6 +243,7 @@ function guide(me, L, next, stage) {
   const lo = last && last.res ? ENG.outcome(last, rankOfAll) : null;
   if (lo && lo.tie) return box('本部で決着をつけます', '<p>同点なので、モルックアウトで決めます。本部に来てください。</p>');
   if (last && last.none) return box('本部で確認しています', '<p>次の試合が決まると、ここに出ます。</p>');
+  if (last && last.final && !(lo && lo.done)) return box('本部で決勝の結果を確認しています', '<p>本部の案内を待ってください。</p>');
   if (last && last.final) return box('決勝が終わりました', '<p>表彰があります。本部の案内を待ってください。</p>');
   if (isOut(me.id)) {
     const semi = last && last.st === 'top' && (div === 'ex' ? last.slot === 'sf' : last.slot === 'r1');
