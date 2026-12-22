@@ -299,7 +299,7 @@ details.faq p { margin-top: 6px; }
 .adj-mem > span { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ---------- modal / toast ---------- */
-.ov { position: absolute; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
+.ov { position: fixed; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
 .sheet { width: min(100%, 560px); max-height: 92vh; overflow-y: auto; background: var(--panel); border-radius: 20px 20px 0 0; border: 3px solid var(--frame); border-bottom: 0;
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
 @media (min-width: 600px) { .ov { align-items: center; } .sheet { border-radius: 20px; border-bottom: 3px solid var(--frame); } }
@@ -318,7 +318,7 @@ details.faq p { margin-top: 6px; }
 .reveal li { display: flex; justify-content: space-between; gap: 8px; background: var(--panel-2); border-radius: 8px; padding: 4px 10px; animation: pop .25s ease-out; }
 .reveal li.ph { background: transparent; font-weight: 900; color: var(--cyan); padding-inline: 0; }
 @keyframes pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
-.toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .toast.bad { background: var(--red); color: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -358,7 +358,7 @@ details.faq p { margin-top: 6px; }
 .rc input:checked + span { background: var(--good); border-color: var(--good); color: #fff; }
 .rc input:checked + span small { color: #fff; }
 .rc input:focus-visible + span { outline: 3px solid var(--cyan); outline-offset: 2px; }
-.qbar { position: sticky; bottom: 8px; z-index: 15; }
+.qbar { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 15; }
 .qbar .btn { width: 100%; padding-block: 14px; font-size: 1.05rem; }
 
 .plist2 { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -644,24 +644,17 @@ ol.mini li.muted { display: block; }
 .cm-caption{text-align:center;font-size:12px;margin:4px 0 10px}
 
 
-/* ===== 画面の骨組み（下のメニューが浮く件の作り直し。2026.12.22-3） =====
-   iPhone（iOS 26〜）でホーム画面から開くと、キーボードを閉じたあとなどに「画面の高さ」が時計の帯のぶん（約60）短いままになり、
-   position: fixed の下端がそこで止まる（WebKit 301108 ほか）。そこで、画面の下に固定するもの（メニュー・確認の画面・お知らせ）は fixed を使わない。
-   body を画面いっぱいの箱（ホーム画面から開いたときは、短くならない 100lvh）にし、中身だけ .scroller の中でスクロールする。メニューは箱のいちばん下の段。
-   **下に固定したいものを足すときも fixed にしない**（test/shell.py が見張る） */
-body { display: flex; flex-direction: column; position: relative; height: 100vh; height: 100dvh; margin: 0; padding: env(safe-area-inset-top, 0px) 0 0; }
-@media (display-mode: standalone) { body { height: 100vh; height: 100lvh; } }
-html.app body { height: 100vh; height: 100lvh; }
-.scroller { flex: 1 1 auto; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-bottom: 4px; }
-.bnav, #tabs { flex: 0 0 auto; position: relative; left: auto; right: auto; bottom: auto; }
-.ov, .toast, #toast { position: absolute; }
+/* ===== 下のメニュー（運営 #bnav・参加者 #tabs で共通） =====
+   2026.12.22-4：ページをふつうにスクロールし、メニューは position: fixed の bottom: 0 で画面の下に付ける（-2 までと同じ。丸岡さん「前の方が良かった」）。
+   -3 の「body を 100lvh の箱にして中だけスクロール」は、ホーム画面から開いた iPhone で箱が時計の帯のぶん（62）大きくなり、メニューの下が切れた（WebKit 316008）。
+   **画面の高さ（vh・lvh・dvh）からメニューの位置を決めない。** 機種と開き方で値が違う（test/shell.py が見張る） */
+body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+.bnav, #tabs { position: fixed; left: 0; right: 0; bottom: 0; }
 
 </style>
 </head>
 <body>
 <script>
-/* ホーム画面から開いたか（body の高さの決め方を変える） */
-(function () { try { if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('app'); } catch (e) {} })();
 
 /* 表示の切り替え：明るい・暗い／文字の大きさ。最初は端末の設定に合わせ、選んだらこの端末で覚える */
 (function () {
@@ -696,7 +689,7 @@ html.app body { height: 100vh; height: 100lvh; }
 })();
 
 </script>
-<div class="scroller" id="scroller">
+<div id="scroller">
 <div class="wrap">
   <!-- ===== パスコード ===== -->
   <div class="lockwrap" id="lock">
@@ -723,7 +716,7 @@ html.app body { height: 100vh; height: 100lvh; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.22-3　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.22-4　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -1067,7 +1060,7 @@ html.app body { height: 100vh; height: 100lvh; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.22-3　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.22-4　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1282,7 +1275,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.22-3';
+const VER = '2026.12.22-4';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';
@@ -6202,24 +6195,35 @@ $('rulesCopy').onclick = () => {
 };
 window.__tk = { S, startNext: () => openNewEvent(), seasonNo, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople, teamOptions, drawTeams, checkTeams, pairGroups, rrList, buildMatches, rebuildMatches, inSync, assignCourts, standings, evMatches, evTeams, hasRes, personStats, histRows, closingData: (e) => closingData(e), closingSummary, serverClosing, publicData, PUBST, topPoints, balance, BK, NAS, nasAuto, nasDue, saveBackup, haohEligible, importPlan, infoNow, openHaoh, openPerson, RS, checkRules, RULES_VER, RULES_NO };
 
-/* ---------- 文字を入れている間（タッチ端末）は、下のメニューをしまう。閉じたら、iPhone がずらしたページの位置を戻す ---------- */
+/* ---------- 下のメニューを画面の下にとどめる（iPhone で文字を入れたあと・画面の帯が出入りしたあとに、メニューが浮いて見える件） ---------- */
 (function () {
-  var root = document.documentElement, t1 = 0, t2 = 0, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  var NAV = '#bnav, #tabs', vv = window.visualViewport, root = document.documentElement, t1 = 0, t2 = 0, raf = 0, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  function nav() { return document.querySelector(NAV); }
   function typing() {
     var a = document.activeElement; if (!a) return false;
-    if (a.isContentEditable || a.tagName === 'TEXTAREA') return true;
+    if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
     return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/i.test(a.type || '');
   }
-  function fit() { var k = TOUCH && typing(); root.classList.toggle('kbopen', k); if (!k && window.pageYOffset) window.scrollTo(0, 0); }
-  function settle() { clearTimeout(t1); clearTimeout(t2); t1 = setTimeout(fit, 120); t2 = setTimeout(fit, 600); }
-  document.addEventListener('focusin', fit);
-  document.addEventListener('focusout', settle);
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', settle);
+  function fit() {
+    raf = 0; var n = nav(); if (!n) return;
+    var k = typing() && TOUCH; root.classList.toggle('kbopen', k);
+    n.style.transform = '';
+  }
+  function soon() { if (!raf) raf = requestAnimationFrame(fit); }
+  function settle() {   // キーボードが閉じたあと：位置を計算し直させる
+    clearTimeout(t1); clearTimeout(t2);
+    t1 = setTimeout(function () { fit(); var n = nav(); if (n && !typing()) { n.style.display = 'none'; void n.offsetHeight; n.style.display = ''; } }, 120);
+    t2 = setTimeout(fit, 450);
+  }
+  if (vv) { vv.addEventListener('resize', soon); vv.addEventListener('scroll', soon); }
+  window.addEventListener('scroll', soon, { passive: true });
+  document.addEventListener('focusin', soon);
+  document.addEventListener('focusout', function (e) { var a = e.target; soon(); if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) settle(); });
   window.addEventListener('orientationchange', settle);
   window.addEventListener('pageshow', settle);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) settle(); });
 })();
-function toTop() { document.getElementById('scroller').scrollTop = 0; }
+function toTop() { window.scrollTo(0, 0); }
 
 
 boot();

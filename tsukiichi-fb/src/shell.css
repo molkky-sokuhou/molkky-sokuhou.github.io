@@ -1,12 +1,7 @@
 
-/* ===== 画面の骨組み（下のメニューが浮く件の作り直し。2026.12.22-3） =====
-   iPhone（iOS 26〜）でホーム画面から開くと、キーボードを閉じたあとなどに「画面の高さ」が時計の帯のぶん（約60）短いままになり、
-   position: fixed の下端がそこで止まる（WebKit 301108 ほか）。そこで、画面の下に固定するもの（メニュー・確認の画面・お知らせ）は fixed を使わない。
-   body を画面いっぱいの箱（ホーム画面から開いたときは、短くならない 100lvh）にし、中身だけ .scroller の中でスクロールする。メニューは箱のいちばん下の段。
-   **下に固定したいものを足すときも fixed にしない**（test/shell.py が見張る） */
-body { display: flex; flex-direction: column; position: relative; height: 100vh; height: 100dvh; margin: 0; padding: env(safe-area-inset-top, 0px) 0 0; }
-@media (display-mode: standalone) { body { height: 100vh; height: 100lvh; } }
-html.app body { height: 100vh; height: 100lvh; }
-.scroller { flex: 1 1 auto; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-bottom: 4px; }
-.bnav, #tabs { flex: 0 0 auto; position: relative; left: auto; right: auto; bottom: auto; }
-.ov, .toast, #toast { position: absolute; }
+/* ===== 下のメニュー（運営 #bnav・参加者 #tabs で共通） =====
+   2026.12.22-4：ページをふつうにスクロールし、メニューは position: fixed の bottom: 0 で画面の下に付ける（-2 までと同じ。丸岡さん「前の方が良かった」）。
+   -3 の「body を 100lvh の箱にして中だけスクロール」は、ホーム画面から開いた iPhone で箱が時計の帯のぶん（62）大きくなり、メニューの下が切れた（WebKit 316008）。
+   **画面の高さ（vh・lvh・dvh）からメニューの位置を決めない。** 機種と開き方で値が違う（test/shell.py が見張る） */
+body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+.bnav, #tabs { position: fixed; left: 0; right: 0; bottom: 0; }

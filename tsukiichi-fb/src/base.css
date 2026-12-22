@@ -288,7 +288,7 @@ details.faq p { margin-top: 6px; }
 .adj-mem > span { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ---------- modal / toast ---------- */
-.ov { position: absolute; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
+.ov { position: fixed; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
 .sheet { width: min(100%, 560px); max-height: 92vh; overflow-y: auto; background: var(--panel); border-radius: 20px 20px 0 0; border: 3px solid var(--frame); border-bottom: 0;
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
 @media (min-width: 600px) { .ov { align-items: center; } .sheet { border-radius: 20px; border-bottom: 3px solid var(--frame); } }
@@ -307,7 +307,7 @@ details.faq p { margin-top: 6px; }
 .reveal li { display: flex; justify-content: space-between; gap: 8px; background: var(--panel-2); border-radius: 8px; padding: 4px 10px; animation: pop .25s ease-out; }
 .reveal li.ph { background: transparent; font-weight: 900; color: var(--cyan); padding-inline: 0; }
 @keyframes pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
-.toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .toast.bad { background: var(--red); color: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -347,7 +347,7 @@ details.faq p { margin-top: 6px; }
 .rc input:checked + span { background: var(--good); border-color: var(--good); color: #fff; }
 .rc input:checked + span small { color: #fff; }
 .rc input:focus-visible + span { outline: 3px solid var(--cyan); outline-offset: 2px; }
-.qbar { position: sticky; bottom: 8px; z-index: 15; }
+.qbar { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 15; }
 .qbar .btn { width: 100%; padding-block: 14px; font-size: 1.05rem; }
 
 .plist2 { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

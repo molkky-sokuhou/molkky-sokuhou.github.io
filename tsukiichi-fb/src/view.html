@@ -302,7 +302,7 @@ details.faq p { margin-top: 6px; }
 .adj-mem > span { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ---------- modal / toast ---------- */
-.ov { position: absolute; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
+.ov { position: fixed; inset: 0; background: rgba(10, 14, 24, .55); z-index: 50; display: grid; align-items: end; justify-items: center; }
 .sheet { width: min(100%, 560px); max-height: 92vh; overflow-y: auto; background: var(--panel); border-radius: 20px 20px 0 0; border: 3px solid var(--frame); border-bottom: 0;
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
 @media (min-width: 600px) { .ov { align-items: center; } .sheet { border-radius: 20px; border-bottom: 3px solid var(--frame); } }
@@ -321,7 +321,7 @@ details.faq p { margin-top: 6px; }
 .reveal li { display: flex; justify-content: space-between; gap: 8px; background: var(--panel-2); border-radius: 8px; padding: 4px 10px; animation: pop .25s ease-out; }
 .reveal li.ph { background: transparent; font-weight: 900; color: var(--cyan); padding-inline: 0; }
 @keyframes pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
-.toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 99px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .toast.bad { background: var(--red); color: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -400,7 +400,7 @@ header{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:3px
 .footrow{display:flex;justify-content:flex-end;margin:22px 0 0}
 tr.mine td{background:color-mix(in srgb,var(--mark) 30%,transparent)}
 .mlist li.mine{background:color-mix(in srgb,var(--mark) 22%,transparent);box-shadow:inset 5px 0 0 var(--red);padding-left:12px}
-#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(130px + env(safe-area-inset-bottom));z-index:7;background:var(--ink);color:var(--paper);font-size:15px;font-weight:700;padding:10px 16px;border-radius:6px;width:max-content;max-width:92vw;text-align:center;line-height:1.5}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(130px + env(safe-area-inset-bottom));z-index:7;background:var(--ink);color:var(--paper);font-size:15px;font-weight:700;padding:10px 16px;border-radius:6px;width:max-content;max-width:92vw;text-align:center;line-height:1.5}
 .foot{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--soft);font-size:14px;color:var(--sub);line-height:1.6}
 
 main{padding:4px 14px 24px;max-width:640px;margin:0 auto}
@@ -641,7 +641,7 @@ html.bigtext .sheet{zoom:1.16;max-height:79vh}
 })();
 </script>
 
-<div class="scroller" id="scroller">
+<div id="scroller">
 <div class="wrap">
   <header><div class="headin"><div class="ttl"><div class="tname"><h1 id="title">月いちモルック</h1><span id="when"></span></div><div class="headtools"><button type="button" id="fontSwitch">文字を<br>大きく</button><button type="button" id="themeSwitch">暗く<br>する</button><button type="button" id="headReload">最新に<br>する</button></div></div><div class="hbar"><div id="progressLine" role="status"></div><span id="syncStatus" role="status">読み込み中…</span></div><button type="button" class="btn" id="syncRetry" hidden>再読み込み</button><div class="loadbar" id="loadbar"></div></div></header>
   <main>
@@ -1068,8 +1068,8 @@ function mk_haohStatus(rows, haoh, roster) {
     var a = e.target.closest && e.target.closest('.toc a[href^="#"]'); if (!a) return;
     var el = document.getElementById(a.getAttribute('href').slice(1)); if (!el) return;
     e.preventDefault(); setHdrVar();
-    var sc = $('scroller'), y = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - headerH() - 10;
-    sc.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    var y = el.getBoundingClientRect().top + window.pageYOffset - headerH() - 10;
+    window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
   });
 
   /* ---------- ルールの体験 ---------- */
