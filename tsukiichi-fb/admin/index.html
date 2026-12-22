@@ -705,7 +705,7 @@ ol.mini li.muted { display: block; }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.20-4　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.22-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -1049,7 +1049,7 @@ ol.mini li.muted { display: block; }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.20-4　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.22-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1250,7 +1250,7 @@ function courtDiagram(m, edit = false) {
   };
   return '<div class="cm-plan">'+[1,2,3,9,11,8,4,10,12,7,6,5].map(marker).join('')+
     '<div class="cm-fields">'+field()+'</div></div>'+
-    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+'– 未使用</div>';
+    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+(m.slots.length<6?'– 未使用':'')+'</div>';
 }
 
 /* ===== 月いちモルック 運営画面（Firebase） =====
@@ -1263,7 +1263,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.20-4';
+const VER = '2026.12.22-1';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';

@@ -568,6 +568,38 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
 .rlist .g{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:5px 0;border-top:1px dashed var(--soft);font-size:14px;line-height:1.4}
 .rlist .g:first-child{border-top:0}.rlist .g .r{color:var(--sub);font-weight:700;min-width:2.2em}
 .rlist .g .p{font-weight:800;font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}.rlist .g.w .p{color:var(--ok)}
+/* 上の帯：1段目に大会名と操作、2段目に進み具合と時刻 */
+header{padding:6px 14px 0}.ttl{margin:0 0 5px;gap:8px}.tname{min-width:0}.ttl h1{font-size:18px;line-height:1.3}
+#when{display:block;font:600 14px/1.35 system-ui,-apple-system,"Hiragino Sans","Yu Gothic",sans-serif;color:var(--sub);text-shadow:none}
+.headtools{flex:none;gap:6px}.headtools button,#headReload{min-height:44px;min-width:52px;padding:2px 6px;font-size:14px;font-weight:700;line-height:1.25}
+.hbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 10px;background:var(--ink);color:var(--paper);padding:3px 10px;line-height:1.5}
+#progressLine{background:none;color:inherit;padding:0;margin:0}#syncStatus{font-size:14px}
+#syncRetry{margin-top:6px;width:100%}.loadbar{margin-top:2px}
+@media(max-width:350px){.ttl h1{font-size:15px;white-space:nowrap}.headtools{gap:4px}.headtools button,#headReload{min-width:46px;padding:2px 4px;font-size:13px}}
+#mineBody>:first-child{margin-top:14px}
+.next p{margin:8px 0;line-height:1.6}.next .btn[data-go]{margin-top:10px}
+.btn.quiet{min-height:48px;padding:2px 10px;font-size:14px;line-height:1.25;border:1.5px solid var(--sub);background:transparent;color:var(--ink);box-shadow:none;align-self:center}
+/* 自分の試合予定：1件を低く。ラウンドと点数を1行に */
+.plan .pb{flex:1;min-width:0}.plan .t{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
+.plan .pts{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ok);font-size:15px;white-space:nowrap}
+.plan li{padding:9px 2px}.plan .teamlabel b{margin-right:6px}.plan .memberline{display:inline}
+.held-tag{display:inline-block;align-self:center;flex:none;border-radius:5px;background:var(--warn);color:var(--paper);font-size:14px;font-weight:700;padding:4px 8px}
+/* 届いていない点数：どのタブでもいちばん上 */
+.pendbar{margin:12px 0;border-radius:6px;border:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--card));line-height:1.6}
+.pendbar b{color:var(--warn);font-size:18px}.pendbar .held{display:grid;gap:4px}.pendbar .held+.held{border-top:1px solid var(--warn);padding-top:8px}
+.pendbar .hs span{display:inline-block;white-space:nowrap;margin-right:.8em}.pendbar .btn.quiet{min-height:44px}.cn-hint{font-size:14px;color:var(--sub);white-space:nowrap}.pendbar .hs{font-weight:700;font-variant-numeric:tabular-nums}.pendbar .hb{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.netbar{margin:12px 0 0;border-radius:6px;font-size:15px;background:var(--card)}
+/* 点数の入力 */
+.sheet h2{font-weight:800;line-height:1.35}.sheet .side{display:block;margin:4px 0}
+.sheet .side input{display:block;width:100%;font:inherit;font-size:22px;font-weight:700;padding:8px 10px;margin-top:4px;border:2px solid var(--ink);border-radius:6px;background:var(--card);color:var(--ink)}
+.sheet .side input::placeholder{font-weight:400;color:var(--sub)}
+.sheet .side input:disabled{opacity:.6}
+.who-tag{display:inline-block;border-radius:4px;font-size:15px;font-weight:800;padding:1px 9px;margin-right:8px;vertical-align:top;border:2px solid var(--ink)}
+.who-tag.me-tag{background:var(--ink);color:var(--paper)}
+.sheet p{margin:0}.sheet .other{border-left:5px solid var(--warn);padding-left:10px;font-weight:700}
+#reportMsg{font-weight:700;line-height:1.6}#reportMsg.bad{color:var(--warn)}#reportMsg.good{color:var(--ok)}#reportMsg:empty{display:none}
+html.bigtext .sheet{zoom:1.16;max-height:79vh}
+@media(max-width:380px){html.bigtext .sheet{width:100%}}
 .cm-plan{display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr)) 44px;grid-template-rows:auto repeat(3,minmax(44px,auto)) auto;align-items:center;gap:3px;margin:10px auto 4px;max-width:740px}
 .cm-fields{grid-area:2/2/5/5;display:flex;gap:6px;align-items:stretch}
 .cm-field{flex:1;min-width:0}
@@ -595,6 +627,9 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
 .cm-fields .cm-grid{width:100%;height:100%}
 .cm-caption{text-align:center;font-size:12px;margin:4px 0 10px}
 
+.cm-note{margin:0;font-size:15px}
+.cm-grid .cm-me{background:#ffe95c;border:3px solid #bc2433}
+.cm-caption{font-size:13px}
 </style></head><body>
 <script>
 /* 表示の切り替え：明るい・暗い／文字の大きさ。最初は端末の設定に合わせ、選んだらこの端末で覚える */
@@ -631,14 +666,14 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
 </script>
 
 <div class="wrap">
-  <header><div class="headin"><div class="pre"><span id="when">月いちモルック</span><div class="headtools"><button type="button" id="fontSwitch">大きい文字</button><button type="button" id="themeSwitch">暗くする</button></div></div><div class="ttl"><h1 id="title">月いちモルック</h1><button type="button" id="headReload">最新にする</button></div><div class="stamp"><span id="syncStatus" role="status">読み込み中…</span><button id="syncRetry" hidden>再読み込み</button></div><div id="progressLine" role="status"></div><div class="loadbar" id="loadbar"></div></div></header>
+  <header><div class="headin"><div class="ttl"><div class="tname"><h1 id="title">月いちモルック</h1><span id="when"></span></div><div class="headtools"><button type="button" id="fontSwitch">文字を<br>大きく</button><button type="button" id="themeSwitch">暗く<br>する</button><button type="button" id="headReload">最新に<br>する</button></div></div><div class="hbar"><div id="progressLine" role="status"></div><span id="syncStatus" role="status">読み込み中…</span></div><button type="button" class="btn" id="syncRetry" hidden>再読み込み</button><div class="loadbar" id="loadbar"></div></div></header>
 <nav id="tabs" role="tablist" aria-label="速報のページ"><button data-tab="team" id="t-team" role="tab">自分の<br>試合</button><button data-tab="match" id="t-match" role="tab">試合・<br>コート</button><button data-tab="rank" id="t-rank" role="tab">順位・<br>記録</button><button data-tab="rules" id="t-rules" role="tab">会場・<br>ルール</button></nav>
   <main>
     <div id="netBar" class="netbar" hidden role="status"></div>
     <div id="pendBar" class="pendbar" hidden role="alert"></div>
     <!-- ===== ルール ===== -->
-    <section class="panel" id="p-rules" role="tabpanel" aria-labelledby="t-rules"><div id="venueMap"></div>
-      <h2>会場・ルール</h2><div class="whereLine" id="where"></div><div>参加費　<span id="fee"></span></div><div class="callout" id="notice">指導員6名在籍なので初心者の方も大歓迎！</div>
+    <section class="panel" id="p-rules" role="tabpanel" aria-labelledby="t-rules">
+      <h2>会場・ルール</h2><div class="whereLine" id="where"></div><div>参加費　<span id="fee"></span></div><div class="callout" id="notice">指導員6名在籍なので初心者の方も大歓迎！</div><div id="venueMap"></div>
       <nav class="toc" aria-label="ルールの目次">
         <a href="#r-flow">大会のながれ</a><a href="#r-team">チームの決め方</a><a href="#r-score">試合と得点</a><a href="#r-basic">モルックの基本</a><a href="#r-input">対戦と結果の見方</a><a href="#r-faq">よくある質問</a>
       </nav>
@@ -705,7 +740,7 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
         <ol class="flow">
           <li><div><b>「自分の試合」でチームを選ぶ</b>チーム名かメンバー名で探すと、次の試合とコートが大きく出ます。</div></li>
           <li><div><b>今日のPINを入れる</b>「自分の試合」にPINの欄が出たら、本部のホワイトボードに書いてある4けたの数字を1回入れます。</div></li>
-          <li><div><b>自分のコートで試合</b>試合のあと、対戦相手と点数を確認し合ってから、代表者1人が「自分の試合」で両チームの2セット合計点を送ります。</div></li>
+          <li><div><b>自分のコートで試合</b>試合のあと、対戦相手と点数を確認し合ってから、どちらかのチームの代表者1人が「自分の試合」で両チームの2セット合計点を送ります。</div></li>
           <li><div><b>「順位・記録」で確認</b>送った点数は、すぐに合計点と順位に入ります。点数を直すときは「自分の試合」から訂正します。ボタンがないときは本部に伝えてください。</div></li>
         </ol>
         <div class="actions" style="margin-top:10px"><button class="btn cyan" data-go="team">自分の試合へ</button><button class="btn" data-go="rank">順位・記録を見る</button></div>
@@ -717,14 +752,14 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
         <details class="faq"><summary>ひとりで参加してもいい？</summary><p>もちろんです。個人エントリーなので、ひとりで来た方も抽選でチームに入ります。</p></details>
         <details class="faq"><summary>子どもも参加できる？</summary><p>小学生もガンガン投げています。家族での参加も大歓迎です。</p></details>
         <details class="faq"><summary>知り合いと同じチームで出たい</summary><p>受付のときに運営へ伝えてください。</p></details>
-        <details class="faq"><summary>途中から来る・途中で帰るときは？</summary><p>早めに帰る予定が分かっている方は、受付のときに伝えてください。抜けても2人以上残るチームに入れます。急に帰ることになったときも運営に伝えてください。大会の途中でも、チームのメンバーやチーム数を組み替えることがあります。そのときは対戦表も新しくなるので、「対戦・結果」で次の相手を確認してください。それまでに取った点数はそのまま残ります。</p></details>
-        <details class="faq"><summary>「覇者」「覇王戦」って？</summary><p>毎月の大会で優勝したチームのメンバーは「覇者」です。ときどき開催される「覇王戦」（個人戦）には、前回の覇王戦の日以降に優勝した覇者だけが出場できます。今の覇者は「記録」タブで見られます。</p></details>
+        <details class="faq"><summary>途中から来る・途中で帰るときは？</summary><p>早めに帰る予定が分かっている方は、受付のときに伝えてください。抜けても2人以上残るチームに入れます。急に帰ることになったときも運営に伝えてください。大会の途中でも、チームのメンバーやチーム数を組み替えることがあります。そのときは対戦表も新しくなるので、「試合・コート」で次の相手を確認してください。それまでに取った点数はそのまま残ります。</p></details>
+        <details class="faq"><summary>「覇者」「覇王戦」って？</summary><p>毎月の大会で優勝したチームのメンバーは「覇者」です。ときどき開催される「覇王戦」（個人戦）には、前回の覇王戦の日以降に優勝した覇者だけが出場できます。今の覇者は「順位・記録」の「過去の個人成績・覇王戦を見る」で見られます。</p></details>
         <details class="faq"><summary>どうやって申し込むの？</summary><p>インスタグラム <b id="insta">@izumi_molkky</b> にDMをください。県内の方も県外の方もお待ちしています。</p></details>
       </div>
     </section>
 
 <section id="p-team" role="tabpanel" aria-labelledby="t-team"><div id="pickBox"><h2>自分のチームを選ぶ</h2><label for="teamQuery">チーム名・メンバー名で探す</label><input id="teamQuery" type="search" placeholder="名前を入力" autocomplete="off"><ul class="pick" id="teamPickList"></ul></div><div id="mineBody"></div></section>
-<section id="p-match" role="tabpanel" aria-labelledby="t-match" hidden><div id="gameMap"></div><div id="gamesBody"></div></section>
+<section id="p-match" role="tabpanel" aria-labelledby="t-match" hidden><div id="gamesBody"></div><div id="gameMap"></div></section>
 <section id="p-rank" role="tabpanel" aria-labelledby="t-rank" hidden><h2>順位・記録</h2><div id="rankBody"></div><div id="champBox"></div><details id="recordsPanel"><summary>過去の個人成績・覇王戦を見る</summary>
       <div class="box plain" style="display:grid;gap:10px">
         <div class="recsum" id="recSum"></div>
@@ -733,11 +768,11 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
       </div>
       <div class="box haoh" id="haohBox" hidden></div>
       <div class="reclist" id="recList"><div class="box plain empty"><b>記録を読み込んでいます</b></div></div>
-      <p class="muted">記録は、運営がその月の大会を「リセット」したときに、その日の順位と一緒に残ります。</p>
+      <p class="muted">記録は、大会が終わって結果が確定すると、その日の順位と一緒に残ります。</p>
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="../tsukiichi-fb/admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.20-4　<button type="button" id="verBtn" style="font:inherit;font-size:13px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit">最新にする</button></p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.22-1</p>
 </div>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -854,7 +889,7 @@ function courtDiagram(m, edit = false) {
   };
   return '<div class="cm-plan">'+[1,2,3,9,11,8,4,10,12,7,6,5].map(marker).join('')+
     '<div class="cm-fields">'+field()+'</div></div>'+
-    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+'– 未使用</div>';
+    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+(m.slots.length<6?'– 未使用':'')+'</div>';
 }
 
   var QS = new URLSearchParams(location.search);
@@ -894,14 +929,21 @@ function courtDiagram(m, edit = false) {
       return state ? { state: data.state } : { extra: data.records };
     }).catch(function (error) {
       if (state) {
-        $('syncStatus').textContent = S ? '更新できませんでした。' + S.updatedAt + ' 時点の内容を表示しています。' : (error && error.message && /まだ大会情報/.test(error.message) ? error.message : '大会情報を取得できません。電波の良い場所で「再読み込み」を押してください。');
-        $('syncRetry').hidden = false;
+        $('syncStatus').textContent = S ? '更新できていません（' + String(S.updatedAt).slice(-5) + ' 時点）' : (error && error.message && /まだ大会情報/.test(error.message) ? error.message : '大会情報を取得できません。電波の良い場所で「再読み込み」を押してください。');
+        $('syncRetry').hidden = !!S;
       }
       throw error;
     }).finally(function () { clearTimeout(timer); delete requests[action]; setBusy(-1); });
     return requests[action];
   }
   /* 届いた公開データ（1件）を画面の元データにする。60秒ごとの読み直しでも、リアルタイムの受け取りでも同じ */
+  /* 上の帯の時刻：今日のものは時刻だけ、前の日のものは日付も */
+  function jstToday() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+  function syncNormal() {
+    var m = /^(\d{4})\/(\d\d)\/(\d\d) (\d\d:\d\d)/.exec(S && S.updatedAt || '');
+    var t = !m ? (S && S.updatedAt || '') : [m[1], m[2], m[3]].join('-') === jstToday() ? m[4] : Number(m[2]) + '/' + Number(m[3]) + ' ' + m[4];
+    $('syncStatus').textContent = t + (LIVE.on ? ' 自動更新中' : ' 更新');
+  }
   var LIVE = { on: false, kind: '', seq: 0, gen: 0 };
   // 公開文書の本文は運営だけが書く。閉じている間の確定分は試合IDごとの差分として読む。
   function scoreSnapshot(doc) {
@@ -954,7 +996,7 @@ function courtDiagram(m, edit = false) {
       if(Number.isFinite(t)) data.state.updatedAt=new Date(t+32400000).toISOString().slice(0,16).replace('T',' ').replace(/-/g,'/');
     }
     DATA = data; S = data.state; LIVE.last = Date.now();
-    $('syncStatus').textContent = (data.state.updatedAt || '') + ' 更新' + (LIVE.on ? '（自動で更新中）' : '');
+    syncNormal();
     $('syncRetry').hidden = true;
     cacheDoc(doc.scores?{body:JSON.stringify(data),updatedAt:S.updatedAt,seq}:doc); fromCache = false;
     return data;
@@ -1042,7 +1084,7 @@ function courtDiagram(m, edit = false) {
     var s = S.settings;
     var name = s['大会名'] || '月いちモルック';
     var m = /^(.*?)(モルック)$/.exec(name);
-    $('title').textContent = name + ' 速報';
+    $('title').textContent = name;
     $('when').textContent = s['開催日'] ? fmtDate(s['開催日']) + ' ' + (s['時間'] || '') : '次回の開催日は準備中';
     $('where').innerHTML = esc(s['場所'] || '') + (s['住所'] ? '<small>' + esc(s['住所']) + '</small>' : '');
     $('fee').textContent = s['参加費'] || '';
@@ -1168,7 +1210,7 @@ function courtDiagram(m, edit = false) {
     if (recLoading) return;
     recLoading = true;
     call('records').then(function (r) { recLoading = false; REC = r.extra; renderRecords(); })
-      .catch(function () { recLoading = false; if (!REC) $('recList').innerHTML = '<div class="box plain empty"><b>記録を読み込めませんでした</b>電波の良い場所で、もう一度「記録」を開いてください。</div>'; });
+      .catch(function () { recLoading = false; if (!REC) $('recList').innerHTML = '<div class="box plain empty"><b>記録を読み込めませんでした</b>電波の良い場所で、もう一度「順位・記録」を開いてください。</div>'; });
   }
   /* 人ごとの数（参加は日付で数える。同じ日に2件あるとき＝まとめた2人が同じ日に出ていたときは、良い方の順位で数える。運営画面と同じ） */
   function memberStats(rows) {
@@ -1219,7 +1261,7 @@ function courtDiagram(m, edit = false) {
     var q = $('recSearch').value.trim();
     var shown = q ? stats.filter(function (m) { return m.name.indexOf(q) >= 0; }) : stats;
     if (!stats.length) {
-      $('recList').innerHTML = '<div class="box plain empty"><b>まだ記録がありません</b>大会のあとに運営が「リセット」すると、その日の参加と順位がここに残ります。</div>';
+      $('recList').innerHTML = '<div class="box plain empty"><b>まだ記録がありません</b>大会が終わって結果が確定すると、その日の参加と順位がここに残ります。</div>';
       return;
     }
     $('recList').innerHTML = shown.length ? shown.map(function (m) {
@@ -1315,8 +1357,31 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
 
-  function mapPanel() {
-    return S.courtMap ? '<h2>コート図</h2>'+courtDiagram(S.courtMap) : '';
+  /* no：自分が次に行くコート。そのコートだけ黄色にする */
+  function mapPanel(no) {
+    if (!S.courtMap) return '';
+    var h=courtDiagram(S.courtMap), k=h;
+    if (no) h=h.replace(new RegExp('class="cm-cell cm-on"( aria-label="[^"]*コート'+no+')"'),'class="cm-cell cm-on cm-me"$1（次の試合）"');
+    return '<h2>コート図</h2>'+(h!==k?'<p class="cm-note">黄色が、<wbr>次に行く<wbr>'+no+'コートです。</p>':'')+h;
+  }
+  function played(m) { return mk_hasResult(m) || m.reported || !!outOf(m); }
+  function nextMatch(no) { return no ? teamMatches(no).find(function(m){return !played(m);}) : null; }
+  function nextCourt() { var m=S.finished?null:nextMatch(ui.myTeam); return m?m.court:0; }
+  /* いま受付中か：開催日の当日で、チームがまだ出ていない（同じ日の大会を終えたあとは除く） */
+  function eventDay() { return mk_normDate(S.settings['開催日']||''); }
+  function isReception() {
+    return !S.teams.length && !S.finished && eventDay()===jstToday() && !(S.previousResult && mk_normDate(S.previousResult.date)===jstToday());
+  }
+  function waitCard() {
+    if (isReception()) return '<div class="next"><div class="lbl">今日は<wbr>大会の<wbr>日です</div><p>まだの方は、<wbr>本部で<wbr>受付を<wbr>してください。</p><p>抽選が<wbr>終わると、<wbr>この画面に<wbr>チームと<wbr>コートが<wbr>出ます。</p></div>';
+    var d=eventDay(), ahead=d && d>=jstToday() && !(S.previousResult && mk_normDate(S.previousResult.date)===d);
+    return '<div class="next"><div class="lbl">次の大会</div>'+(ahead?'<div class="when">'+esc(fmtDate(d))+'</div><p>当日、<wbr>抽選が<wbr>終わると、<wbr>この画面に<wbr>チームと<wbr>コートが<wbr>出ます。</p>':'<p>次回の<wbr>開催日は<wbr>準備中です。</p>')+
+      (S.previousResult?'<button class="btn" data-go="rank">前回の結果を見る</button>':'')+'</div>';
+  }
+  /* 自分のチームのいまの順位（全部の試合が終わったあとの案内） */
+  function myRankLine(no) {
+    var r=S.standings.find(function(x){return x.no===no;});
+    return r && r.played && r.rank ? '<div class="when">'+(S.finished?'最終 ':'いま ')+r.rank+'位</div><div class="what">合計 '+r.total+'点・'+S.standings.length+'チーム中</div>' : '';
   }
   /* ===== 当日PIN（本部のホワイトボードに書く4けた）。1回入れると、その回のあいだこの端末に覚える ===== */
   function pinDev() {
@@ -1346,6 +1411,7 @@ function mk_boardOrder(group, teamNos, courts) {
       if (FAKE) {
         res=await fetch(FAKE+'/commit',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
           body:JSON.stringify({writes:[{op:'set',path:path,data:{pin:pin,at:{__ts:1}}}]})});
+        if (!res.ok) return 'net';
         if (!(await res.json()).ok) return 'bad';
       } else {
         var url=new URL(FS); url.pathname=url.pathname.split('/public/')[0]+':commit';
@@ -1362,11 +1428,15 @@ function mk_boardOrder(group, teamNos, courts) {
     try { localStorage.setItem('tk_pin',JSON.stringify(pinMem)); } catch(e) {}
     return 'ok';
   }
+  function pinDone() {
+    ui.pinJust=true; renderMine(); outFlush(true);
+    setTimeout(function(){ ui.pinJust=false; var p=document.querySelector('.daypin-ok'); if(p) p.remove(); },6000);
+  }
   function pinMsg(r) { return r==='bad'?'PINが違います。本部のホワイトボードの4けたを入れてください。':r==='changed'?'その間に今日のPINが変わりました。「最新にする」を押してから、もう一度入れてください。':'確かめられませんでした。電波の良いところで、もう一度押してください。'; }
   function pinPanel() {
     if (!S.pinOn || !S.reportEvent || S.finished) return '';
-    if (pinSaved()) return ui.pinJust ? '<p class="daypin-ok" role="status">✓ 今日のPINを<wbr>入れました。<wbr>このスマホで<wbr>結果を<wbr>入力できます。</p>' : '';
-    return '<div class="daypin"><h2>今日のPIN</h2><p>本部の<wbr>ホワイトボードに<wbr>書いてある<wbr>4けたの<wbr>数字です。<wbr>1回<wbr>入れると、<wbr>今日は<wbr>このスマホで<wbr>結果を<wbr>入力できます。</p>'+
+    if (pinSaved()) return ui.pinJust && !outAll().length ? '<p class="daypin-ok" role="status">✓ 今日のPINを<wbr>入れました。<wbr>このスマホで<wbr>結果を<wbr>入力できます。</p>' : '';
+    return '<div class="daypin"><h2>今日のPIN</h2><p>結果を<wbr>入力する<wbr>代表者の<wbr>方だけ、<wbr>本部の<wbr>ホワイトボードの<wbr>4けたを<wbr>入れてください。<wbr>1回で、<wbr>今日は<wbr>ずっと<wbr>使えます。</p>'+
       '<div class="daypin-row"><input id="dayPin" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]*" aria-label="今日のPIN" placeholder="0000">'+
       '<button class="btn primary" type="button" id="dayPinGo">入れる</button></div><p id="dayPinMsg" role="status"></p></div>';
   }
@@ -1376,7 +1446,7 @@ function mk_boardOrder(group, teamNos, courts) {
     if (!/^[0-9]{4}$/.test(v)) { msg.textContent='4けたの数字を入れてください。'; return; }
     btn.disabled=true; msg.textContent='確かめています…';
     var r=await pinCheck(v);
-    if (r==='ok') { ui.pinJust=true; renderMine(); return; }
+    if (r==='ok') { pinDone(); return; }
     btn.disabled=false; msg.textContent=pinMsg(r);
   });
   function scoreWrites(eventId,m,ta,tb) {
@@ -1402,18 +1472,22 @@ function mk_boardOrder(group, teamNos, courts) {
     ];
   }
   async function commitScore(eventId,m,ta,tb) {
-    const url=new URL(FS);
+    const url=new URL(FS), writes=scoreWrites(eventId,m,ta,tb);
     url.pathname=url.pathname.split('/public/')[0]+':commit';
     const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({writes:scoreWrites(eventId,m,ta,tb)}),signal:AbortSignal.timeout(15000)});
+      body:JSON.stringify({writes}),signal:AbortSignal.timeout(15000)});
     if (!res.ok) throw Error(String(res.status));
+    return writes[1].update.fields.rev.stringValue;
   }
-  async function sendReport(eventId, mid, data) {
+  /* create：まだだれの点数も送られていないときだけ書く（遅れて届いた送信や自動の送り直しで、ほかの人の点数を上書きしない） */
+  async function sendReport(eventId, mid, data, create) {
     const path = 'staff/'+BOX+'/events/'+eventId+'/reports/'+mid;
     const options = {method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000)};
     if (FAKE) {
+      if (create && (await (await fetch(FAKE+'/state')).json()).docs[path]) throw Error('409');
       const res = await fetch(FAKE+'/commit',{...options,body:JSON.stringify({writes:[{op:'set',path,data}]})});
-      if (!(await res.json()).ok) throw Error('denied');
+      if (!res.ok) throw Error(String(res.status));
+      if (!(await res.json()).ok) throw Error('403');
       return;
     }
     const fields = {};
@@ -1423,116 +1497,321 @@ function mk_boardOrder(group, teamNos, courts) {
     const url = new URL(FS);
     url.pathname = url.pathname.split('/public/')[0]+'/'+path;
     options.method='PATCH';
+    if (create) url.searchParams.set('currentDocument.exists','false');
     const res = await fetch(url,{...options,body:JSON.stringify({fields})});
     if (!res.ok) throw Error(String(res.status));
   }
+  /* ===== 届かなかった点数（この端末に残して、自動で送り直す） =====
+     送る前に端末へ保存し、サーバーに届いたと分かってから消す。置き場所（キー）は送信1回ずつ別（末尾が id）。2つのタブが同時に書いても、消すのは自分の分だけ。
+     組み合わせごとに「ここより前は使わない」時刻（OUT_C）も残し、入れ直した・消したあとに、古い点数が戻って送られないようにする。中身：e 回・d 開催日・mid 試合・a,b 組み合わせ・base,pa,pb 入れたときの結果の版と点数・n 送った回数・x 断られた回数・w 次に送る時刻。
+     送り直す前に必ず最新の公開データを読み、同じ点数なら届いていた、違う点数・取り消しなら止めて見せる */
+  var OUT_P='tk_outbox_'+BOX+':', OUT_C='tk_outcut_'+BOX+':', outCuts={}, outLive={}, outMem={}, outBusy={}, outDone={}, outDead={}, outBad=false, sheetEdit='';
+  var OUT_WAIT=[20,60,180,300], OUT_MAX=12, OUT_NG=4;
+  function outKey(en) { return OUT_P+en.k+'#'+en.id; }
+  function outCut(k) { return Math.max(outCuts[k]||0,Number(localStorage.getItem(OUT_C+k))||0); }
+  /* at より前の点数を、もう使わない印。返り値：端末に残せたか */
+  function outSetCut(k,at) { outCuts[k]=Math.max(outCuts[k]||0,at); try { if (at>(Number(localStorage.getItem(OUT_C+k))||0)) localStorage.setItem(OUT_C+k,String(at)); return outCut(k)>=at && Number(localStorage.getItem(OUT_C+k))>=at; } catch(e) { return false; } }
+  function outStored() {
+    var r={}; outBad=false;
+    try {
+      for (var i=0;i<localStorage.length;i++) {
+        var k=localStorage.key(i); if (!k || k.indexOf(OUT_P)!==0) continue;
+        var t=localStorage.getItem(k), x=null; try { x=JSON.parse(t); } catch(e) { continue; }
+        if (x && x.id && x.mid && outKey(x)===k && !outDead[x.id] && x.at>=outCut(x.k) && [x.ta,x.tb].every(function(n){return Number.isInteger(n)&&n>=0&&n<=100;}) && !(r[x.k] && r[x.k].at>=x.at)) r[x.k]=x;
+      }
+    } catch(e) { outBad=true; }
+    return r;
+  }
+  function outAll() {
+    var o=outStored();
+    /* メモリだけの点数より、別のタブで入れ直した新しい点数があれば、そちらを使う */
+    Object.keys(outMem).forEach(function(k){ if (!(o[k] && o[k].at>outMem[k].at) && !(outMem[k].at<(outCuts[k]||0))) o[k]=outMem[k]; });
+    return Object.keys(o).map(function(k){ return Object.assign(o[k],outLive[o[k].id]); });
+  }
+  function outGet(k,id) { return outAll().find(function(x){return x.k===k && (!id || x.id===id);}); }
+  function outWrite(en) { try { localStorage.setItem(outKey(en),JSON.stringify(en)); return localStorage.getItem(outKey(en))!==null; } catch(e) { return false; } }
+  function outErase(en) { try { localStorage.removeItem(outKey(en)); return localStorage.getItem(outKey(en))===null; } catch(e) { return false; } }
+  /* 新しい点数を残し、同じ組み合わせの前の点数を使えなくする。返り値：'ok' 端末に残せた・'mem' 残せない（このページを閉じるまでメモリに持つ）・'stuck' さらに前の点数も消せない */
+  function outPut(en) {
+    var old=outStored()[en.k]; if (old && en.at<=old.at) en.at=old.at+1;
+    var ok=outWrite(en); if (ok) delete outMem[en.k]; else outMem[en.k]=en;
+    var cut=outSetCut(en.k,en.at), gone=!old || outErase(old);
+    if (!ok && old && !cut && !gone) { en.stuck=true; return 'stuck'; }
+    return ok?'ok':'mem';
+  }
+  /* 消すのは、その送信と、それより前の点数だけ。返り値：開き直しても戻らないか */
+  function outDrop(k,id) {
+    var x=outGet(k,id), cut=!!x && outSetCut(k,x.at+1);
+    outDead[id]=1; if (outMem[k] && outMem[k].id===id) delete outMem[k];
+    return outErase({k:k,id:id}) || cut;
+  }
+  /* 回数・時刻は、端末に書けなくてもこのページでは覚えておく */
+  function outNote(en,ch) { outLive[en.id]=Object.assign(outLive[en.id]||{},ch); var x=outGet(en.k,en.id); if (x && outMem[x.k]!==x) outWrite(x); }
+  function outMatch(en) { return S && S.matches.find(function(m){return m.id===en.mid && m.a===en.a && m.b===en.b;}); }
+  function outOf(m) { return outAll().find(function(x){return x.mid===m.id && x.a===m.a && x.b===m.b && x.d===eventDay() && (!S.reportEvent || x.e===S.reportEvent);}); }
+  /* いまの公開データに、この点数が入っているか（届いた証拠はこれだけ） */
+  function outIn(en) {
+    if (!S || en.d!==eventDay() || (S.reportEvent && en.e!==S.reportEvent)) return false;
+    var m=outMatch(en); return !!m && mk_hasResult(m) && m.totalA===en.ta && m.totalB===en.tb;
+  }
+  function outState(en) {
+    if (outBusy[en.k]===1) return 'sending';
+    if (en.d!==eventDay() || (S.reportEvent && en.e!==S.reportEvent)) return 'gone';
+    var m=outMatch(en); if (!m) return 'gone';
+    if (outIn(en)) return 'done';
+    if (S.finished) return 'gone';
+    if (!S.reportEvent) return 'paused';
+    var has=mk_hasResult(m), was=en.pa!=='', same=has===was && (!has || (m.totalA===en.pa && m.totalB===en.pb));
+    if (m.base!==en.base || !same) return has?'conflict':'void';
+    if (!S.directScore && m.reported) return 'other';   // 運営の確認待ちに、だれかの点数が入っている（自分のものとは限らない）。自動では置き換えない
+    if (S.pinOn && !pinSaved()) return 'pin';
+    return (en.x||0)>=OUT_NG || (en.n||0)>=OUT_MAX ? 'denied' : 'held';
+  }
+  /* 送る。返り値は 'ok'（届いた）・'lost'（別の画面で変わった・消えた）・outState */
+  /* replace：確認待ちの点数を、本人が見たうえで置き換えるとき（自動の送り直しでは使わない） */
+  async function outSend(en,replace) {
+    if (outBusy[en.k]) return 'sending';
+    outBusy[en.k]=1; renderPend();
+    const m={id:en.mid,a:en.a,b:en.b,base:en.base,totalA:en.pa,totalB:en.pb}, pin0=S.pinId;
+    let code='';
+    try {
+      if (S.directScore) {
+        const ver=await commitScore(en.e,m,en.ta,en.tb), cur=outMatch(en);
+        /* 返事が来てから、手元の表示にも入れる（次の試合をすぐ出す） */
+        if (cur && cur.base===en.base && S.reportEvent===en.e) { cur.totalA=en.ta; cur.totalB=en.tb; cur.base=ver; }
+      } else await sendReport(en.e,en.mid,{a:en.a,b:en.b,ta:en.ta,tb:en.tb,base:en.base,...(S.pinOn?{pin:pinSaved()}:{})},!replace);
+    } catch(e) { code=/^\d+$/.test(String(e && e.message))?String(e.message):'net'; }
+    if (!code) { delete outBusy[en.k]; outDone[en.id]=1; outDrop(en.k,en.id); renderAll(); refresh(true); return 'ok'; }
+    /* 断られた（400番台。混雑の 408・429 は除く）回数と、次に送る時刻を残す（ページを開き直しても増え続けない） */
+    const n=(en.n||0)+1, ng=/^4/.test(code) && !/^(408|429)$/.test(code);
+    outNote(en,{n:n,x:(en.x||0)+(ng?1:0),w:Date.now()+OUT_WAIT[Math.min(n,OUT_WAIT.length)-1]*1000});
+    outBusy[en.k]=2;   // 画面には「まだ届いていません」を出し、確かめ終わるまで次の送信は始めない
+    try {
+      renderAll();
+      const read=await refresh(true);
+      if (read && code==='403' && S.pinOn && S.pinId===pin0 && S.reportEvent===en.e && pinSaved() && outGet(en.k,en.id) && en.pc!==pin0) {   // PINが作り直されていないか、1回だけ確かめる
+        outNote(en,{pc:pin0});
+        if (await pinCheck(pinSaved())==='bad') pinForget(en.e,pin0);
+      }
+    } finally { delete outBusy[en.k]; }
+    const good=outDone[en.id] || outIn(en);
+    renderAll();
+    if (good) return 'ok';
+    const now=outGet(en.k,en.id);
+    return now ? outState(now) : 'lost';
+  }
+  function outSweep() { outAll().forEach(function(en){ if (outState(en)==='done') { outDone[en.id]=1; outDrop(en.k,en.id); toast('結果は届いています'); } }); }
+  /* 自動の送り直し。soon：電波が戻った・画面に戻った・PINを入れたとき（待ち時間を飛ばす。回数は数える） */
+  var flushing=false;
+  async function outFlush(soon) {
+    if (!S || flushing || document.hidden || navigator.onLine===false || outBad) return;
+    var due=function(en){ return en.k!==sheetEdit && !outBusy[en.k] && outState(en)==='held' && (soon===true || !(en.w>Date.now())); };
+    if (!outAll().some(due)) return;
+    flushing=true;
+    try {
+      if (!(await refresh(true))) return;   // 最新の内容が読めないうちは送らない
+      outAll().forEach(function(en){ if (!outBad && due(en)) outSend(en); });
+    } finally { flushing=false; }
+  }
+  /* 電波なしの帯。届いていない点数を出しているときは、そちらに書いてあるので出さない */
+  function paintNet() {
+    var off=navigator.onLine===false && !(S && outAll().length), n=$('netBar'), t=off?'電波がありません。点数は入れられます。戻ったら自動で送ります。':'';
+    if (n.hidden===!off) return;
+    n.hidden=!off; n.textContent=t; phraseWrap(n);
+  }
+  function outWatch() {
+    setInterval(outFlush,10000);
+    var net=function(){
+      paintNet();
+      if (navigator.onLine!==false) outFlush(true);
+    };
+    window.addEventListener('online',net); window.addEventListener('offline',net); if (navigator.onLine===false) net();
+    document.addEventListener('visibilitychange',function(){ if (!document.hidden) outFlush(true); });
+  }
+  var OUT_TEXT={
+    sending:['送信中…','そのままお待ちください。'],
+    held:['まだ届いていません','このスマホに残しました。電波が戻ると自動で送るので、次の試合に進んで大丈夫です。'],
+    pin:['まだ届いていません','「自分の試合」で今日のPINを入れると送ります。'],
+    paused:['まだ届いていません','本部が結果の入力を止めています。再開したら自動で送ります。'],
+    denied:['受け付けられませんでした','点数はこのスマホに残しています。本部に伝えてください。'],
+    conflict:['違う点数が先に入っています','相手チームと点数を確かめてください。違っていたら、本部に伝えてください。'],
+    void:['結果が取り消されています','入れたあとに、本部が結果を取り消しました。本部に確かめてください。'],
+    other:['本部の確認待ちです','この試合には、先に送られた点数があります。本部と点数を確かめてください。'],
+    gone:['この点数は送れません','大会が終わったか、対戦表が変わりました。本部に点数を伝えてから消してください。']
+  };
+  /* いま選んでいるチームの点数なら「自分／相手」、ほかのチームの分ならチーム名で出す */
+  function outScore(en,ta,tb) {
+    var a=en.mine!==en.b, me=en.mine===ui.myTeam && en.d===eventDay();
+    return esc(me?'自分':en.mn)+' '+(a?ta:tb)+'点 ／ '+esc(me?'相手':en.on)+' '+(a?tb:ta)+'点';
+  }
+  function OUT_MEM(en) { return 'このスマホに保存できませんでした。'+(en.stuck?'前に入れた点数も消せていないので、本部に伝えてください。':'この画面を閉じると消えます。'); }
+  function outLabel(en) { return (en.d!==eventDay()?fmtDate(en.d)+' ':'')+en.lbl; }
+  function renderPend() {
+    var box=$('pendBar'), list=S?outAll():[];
+    box.hidden=!list.length; paintNet();
+    var h=list.map(function(en){
+      var st=outState(en), t=OUT_TEXT[st]||OUT_TEXT.held, m=outMatch(en), k=esc(en.k), send=st==='held'||st==='denied'||(st==='other'&&S.allowResend), edit=(send||st==='conflict'||st==='void')&&S.allowResend;
+      return '<div class="held"><b>'+t[0]+'</b><div class="hs"><span>'+esc(outLabel(en))+'</span> <span>'+outScore(en,en.ta,en.tb)+'</span></div>'+
+        (st==='conflict'?'<div>いま入っている点数：<span class="hs"><span>'+outScore(en,m.totalA,m.totalB)+'</span></span></div>':'')+
+        '<div>'+(outMem[en.k]?OUT_MEM(en):'')+(outMem[en.k]&&st==='held'?'つながりしだい自動で送ります。':outMem[en.k]&&st==='denied'?'本部に伝えてください。':t[1])+'</div>'+
+        (st==='sending'?'':'<div class="hb">'+(send?'<button class="btn" type="button" data-out="send" data-id="'+esc(en.id)+'" data-k="'+k+'">今すぐ送る</button>':'')+
+          (edit?'<button class="btn" type="button" data-out="edit" data-id="'+esc(en.id)+'" data-k="'+k+'">見直す</button>':'')+
+          '<button class="btn quiet" type="button" data-out="drop" data-id="'+esc(en.id)+'" data-k="'+k+'">'+(ui.dropAsk===en.id?'本当に消す':'消す')+'</button></div>')+'</div>';
+    }).join('');
+    if (box.dataset.h!==h) { box.dataset.h=h; box.innerHTML=h; phraseWrap(box); }
+  }
+  document.addEventListener('click',async function(e){
+    var b=e.target.closest && e.target.closest('[data-out]'); if (!b || !S) return;
+    var k=b.dataset.k, id=b.dataset.id, en=outGet(k,id);
+    if (!en) { renderAll(); toast('この点数は、別の画面で変わりました'); return; }
+    if (b.dataset.out==='edit') openReport(en.mid);
+    else if (b.dataset.out==='drop') {
+      if (ui.dropAsk!==id) { ui.dropAsk=id; renderPend(); return; }
+      var gone=outDrop(k,id); renderAll(); toast(gone?'消しました':'端末から消せませんでした。開き直すと送られることがあります。本部に伝えてください',!gone);
+    } else {
+      /* 今すぐ送る：いま見えている点数だけを、最新の内容を確かめてから送る */
+      var was=outState(en); b.disabled=true;
+      if (!(await refresh(true))) { b.disabled=false; toast('電波がつながりません。つながると自動で送ります',true); return; }
+      outNote(en,{n:0,x:0,w:0}); en=outGet(k,id);
+      var st=en && outState(en);
+      if (!outBad && (st==='held' || (st==='other' && was==='other' && S.allowResend))) outSend(en,st==='other'); else renderAll();
+    }
+  });
   const resultOk='<span class="result-ok">✓ 結果入力済み</span>';
   let checkOpenReport=null;
   function openReport(mid) {
     const m = S.matches.find(x=>x.id===mid), eventId = S.reportEvent;
     if (!eventId || !m || (!S.allowResend && (mk_hasResult(m) || m.reported)) || ![eventId,mid].every(x=>/^[a-zA-Z0-9_-]+$/.test(x))) return;
-    const a = teamName(m.a), b = teamName(m.b);
-    const field = (id,no) => '<label style="display:block;margin:12px 0">'+teamLabel(no)+
-      '<input id="'+id+'" style="display:block;width:100%;font:inherit;font-size:20px;padding:8px" inputmode="numeric" autocomplete="off" placeholder="0〜100点"></label>';
-    const correction = mk_hasResult(m);
-    const gameNo = teamMatches(ui.myTeam).findIndex(x=>x.id===mid)+1;
-    $('sheet').innerHTML = '<h2 id="sheetTitle">自分の'+gameNo+'試合目</h2>'+
-      '<b>'+esc(roundTitle(m)+wave(m))+'・'+m.court+'コート</b>'+
-      '<p class="sendwarn" role="note"><b>送信の前に、<wbr>対戦相手と<wbr>点数を<wbr>確認し合って<wbr>ください。</b>確認できたら、<wbr>代表者1人が<wbr>各チームの<wbr>2セット合計を<wbr>入力します。</p>'+
-      (S.pinOn && !pinSaved() ? '<label style="display:block;margin:12px 0"><b>今日のPIN</b>（本部のホワイトボードの4けた）<input id="reportPin" style="display:block;width:8em;font:inherit;font-size:20px;padding:8px;letter-spacing:.2em" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label>' : '')+
-      (correction ? '<p>確定済みの点数は '+esc(a)+' '+m.totalA+'点 ／ '+esc(b)+' '+m.totalB+'点です。'+(S.autoScore?'訂正すると順位も自動更新されます。':'訂正は運営の確認後に反映されます。')+'</p>' : '')+
-      (m.reported ? '<p>再送すると未反映の点数が置き換わります。</p>' : '')+
-      field('reportA',m.a)+field('reportB',m.b)+'<p id="reportMsg" role="status"></p>'+
+    const held = outOf(m), key = eventId+'/'+mid+'/'+m.a+'-'+m.b;
+    if (held && outBusy[held.k]) { toast('いま送信中です'); return; }
+    /* 自分のチームを必ず上にする */
+    const mine = ui.myTeam===m.b ? m.b : m.a, isMine = [m.a,m.b].includes(ui.myTeam);
+    const field = no => '<label class="side">'+(isMine?'<span class="who-tag'+(no===mine?' me-tag">自分':'">相手')+'</span>':'')+teamLabel(no)+
+      '<input id="'+(no===m.a?'reportA':'reportB')+'" inputmode="numeric" autocomplete="off" placeholder="2セットの合計（0〜100）"></label>';
+    const correction = mk_hasResult(m), next = nextMatch(ui.myTeam);
+    const other = !correction && !held && next && next.id!==mid;
+    const sideText = (ta,tb) => isMine ? '自分 '+(mine===m.a?ta:tb)+'点 ／ 相手 '+(mine===m.a?tb:ta)+'点' : esc(teamName(m.a))+' '+ta+'点 ／ '+esc(teamName(m.b))+' '+tb+'点';
+    $('sheet').innerHTML = '<h2 id="sheetTitle">'+esc(roundTitle(m)+wave(m))+'・'+m.court+'コートの結果</h2>'+
+      (other ? '<p class="other">次の試合は<wbr>'+esc(roundTitle(next))+'です。<wbr>これは<wbr>別の<wbr>試合の<wbr>入力です。</p>' : '')+
+      '<p class="sendwarn" role="note"><b>送信の前に、<wbr>対戦相手と<wbr>点数を<wbr>確認し合って<wbr>ください。</b>確認できたら、<wbr>どちらかの<wbr>チームの<wbr>代表者<wbr>1人が、<wbr>両チームの<wbr>2セット合計を<wbr>入力します。</p>'+
+      (S.pinOn && !pinSaved() ? '<label class="side"><b>今日のPIN</b>（本部の<wbr>ホワイトボードの<wbr>4けた）<input id="reportPin" style="width:8em;letter-spacing:.2em" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label>' : '')+
+      (correction ? '<p>いまの点数は<wbr> '+sideText(m.totalA,m.totalB)+'です。<wbr>'+(S.autoScore?'訂正すると<wbr>順位も<wbr>変わります。':'訂正は<wbr>運営の<wbr>確認後に<wbr>反映されます。')+'</p>' : '')+
+      (m.reported ? '<p>再送すると<wbr>未反映の<wbr>点数が<wbr>置き換わります。</p>' : '')+
+      field(mine)+field(opponent(m,mine))+'<p id="reportMsg" role="status"></p>'+
       '<button class="btn primary" id="reportSend">結果を送信</button> <button class="btn" id="reportCancel">閉じる</button>';
-    $('ov').hidden=false;
-    const send=$('reportSend'), cancel=$('reportCancel'), msg=$('reportMsg');
-    const inputs=[$('reportA'),$('reportB')];
-    if (correction) { inputs[0].value=m.totalA; inputs[1].value=m.totalB; }
+    $('ov').hidden=false; $('sheet').scrollTop=0;
+    const send=$('reportSend'), cancel=$('reportCancel'), msg=$('reportMsg'), inputs=[$('reportA'),$('reportB')];
+    let sent=null, slow=0, edited=false;
+    /* 開いた瞬間の版・点数を値で控える（m は、送信が通ると書き換わる） */
+    const day=eventDay(), base0=m.base, pa0=mk_hasResult(m)?m.totalA:'', pb0=mk_hasResult(m)?m.totalB:'', rep0=m.reported;
+    const say=(t,cls)=>{ msg.textContent=t; msg.className=cls||''; phraseWrap(msg); };
+    if (held) { inputs[0].value=held.ta; inputs[1].value=held.tb; }
+    else if (correction) { inputs[0].value=m.totalA; inputs[1].value=m.totalB; }
     if (correction) send.textContent=S.autoScore?'訂正を送信':'訂正を依頼する';
     else if (m.reported) send.textContent='点数を再送';
-    cancel.onclick=()=>{ checkOpenReport=null; $('ov').hidden=true; };
+    sheetEdit=held?held.k:'';   // 見直している間は、前の点数を自動で送らない
+    /* 閉じたあと・別の試合を開いたあとに届いた返事で、いまの画面を書き換えない（open で確かめる） */
+    let open=true;
+    cancel.onclick=()=>{ open=false; clearTimeout(slow); checkOpenReport=null; sheetEdit=''; $('ov').hidden=true; renderPend(); };
+    const finish=t=>{ say(t,'good'); send.hidden=true; inputs.forEach(el=>el.disabled=true); };
+    const sentText=()=>S.directScore?'結果入力済みです。得点を確定しました。':S.autoScore?'結果入力済みです。反映後に結果と順位が自動で更新されます。':correction?'訂正を依頼しました。運営が確認するまで順位は変わりません。':'送信しました。運営の確認後に順位に反映されます。';
     checkOpenReport=()=>{
-      if (S.finished) { cancel.onclick(); return; }
-      if (send.disabled || m.reported || correction || S.reportEvent!==eventId) return;
+      if (S.finished && !sent) { cancel.onclick(); return; }
+      if (sent) { if (!send.hidden && !send.disabled && (outDone[sent.id] || outIn(sent))) {
+        /* 前に送った点数が、直している途中で届いた：直した点数まで確定したように見せない */
+        if (edited) { say('前に送った点数（'+sideText(sent.ta,sent.tb)+'）が届きました。直すときは、閉じて「点数を訂正」から入れてください。','bad'); send.hidden=true; }
+        else finish(sentText());
+      } return; }
+      if (send.disabled || m.reported || correction || held || S.reportEvent!==eventId) return;
       const updated=S.matches.find(x=>x.id===mid && x.a===m.a && x.b===m.b);
       if (!updated || (!updated.reported && !mk_hasResult(updated))) return;
-      msg.textContent='結果入力済みです。閉じて結果を確認してください。';
-      send.hidden=send.disabled=true;
-      inputs.forEach(el=>el.disabled=true);
+      send.disabled=true; finish('結果入力済みです。閉じて結果を確認してください。');
     };
-    inputs.forEach(el=>el.oninput=()=>{ msg.textContent=''; });
+    inputs.forEach(el=>el.oninput=()=>{ say(''); if (sent) { edited=true; sheetEdit=sent.k; } });
     send.onclick=async()=>{
-      const cur=S && S.matches.find(x=>x.id===mid);
-      if (!cur || (!S.allowResend && (cur.reported || mk_hasResult(cur))) || S.reportEvent!==eventId || cur.base!==m.base || cur.a!==m.a || cur.b!==m.b) {
-        msg.textContent='試合情報が変わりました。閉じて最新の試合を確認してください。'; return;
-      }
+      /* 開いたときと同じ試合・同じ結果か（PINを確かめて待ったあとにも、もう一度見る） */
+      const fresh=()=>{
+        const cur=S && S.matches.find(x=>x.id===mid);
+        const good=cur && !(!S.allowResend && (cur.reported || mk_hasResult(cur))) && S.reportEvent===eventId && eventDay()===day && cur.base===base0 && (mk_hasResult(cur)?cur.totalA===pa0 && cur.totalB===pb0:pa0==='') && cur.a===m.a && cur.b===m.b;
+        if (!good) say('試合情報が変わりました。閉じて最新の試合を確認してください。','bad');
+        return good;
+      };
+      if (!fresh()) return;
+      if (outBusy[key]) { say('いま送信中です。そのままお待ちください。'); return; }
       const values=inputs.map(el=>el.value.normalize('NFKC').trim());
       if (!values.every(x=>/^\d{1,3}$/.test(x) && +x<=100)) {
-        msg.textContent='両チームとも0〜100の整数を入力してください。'; return;
+        say('両チームとも、0〜100の数字を入力してください。','bad'); return;
       }
       const [ta,tb]=values.map(Number);
-      if (correction && ta===m.totalA && tb===m.totalB) { msg.textContent='確定済みと同じ点数です。'; return; }
-      inputs.forEach(el=>el.disabled=true);
-      send.disabled=cancel.disabled=true;
+      if (correction && ta===pa0 && tb===pb0) { say('いまの点数と同じです。','bad'); return; }
+      inputs.forEach(el=>el.disabled=true); send.disabled=true;
+      const back=()=>{ inputs.forEach(el=>el.disabled=false); send.disabled=false; };
       if (S.pinOn && !pinSaved()) {
-        msg.textContent='PINを確かめています…';
+        say('PINを確かめています…');
         const pr=await pinCheck(String(($('reportPin')||{}).value||'').normalize('NFKC').trim());
-        if (pr!=='ok') { msg.textContent=pinMsg(pr); inputs.forEach(el=>el.disabled=false); send.disabled=cancel.disabled=false; return; }
+        if (!open) return;
+        if (pr!=='ok') { back(); say(pinMsg(pr),'bad'); return; }
         $('reportPin')?.closest('label')?.remove();
+        if (!fresh()) { back(); return; }
       }
-      msg.textContent='送信中…';
-      try {
-        if (S.directScore) await commitScore(eventId,m,ta,tb);
-        else await sendReport(eventId,mid,{a:m.a,b:m.b,ta,tb,base:m.base,...(S.pinOn?{pin:pinSaved()}:{})});
-        msg.textContent=S.directScore?'結果入力済みです。得点を確定しました。':S.autoScore?'結果入力済みです。反映後に結果と順位が自動で更新されます。':correction?'訂正を依頼しました。運営が確認するまで順位は変わりません。':'送信しました。運営の確認後に順位に反映されます。';
-        send.hidden=true;
-        refresh(true);
-      } catch (err) {
-        msg.textContent='送信を確認できません。すでに送信済みか、受付が終了した可能性があります。通信状態と最新の結果を確認し、運営にお知らせください。';
-        /* PINが作り直されていたら、覚えていたPINを捨てて入れ直してもらう */
-        if (S.pinOn && pinSaved()) {
-          const e0=S.reportEvent, id0=S.pinId, r=await pinCheck(pinSaved());
-          if (r==='bad') { pinForget(e0,id0); msg.textContent='今日のPINが変わりました。「最新にする」を押してから、自分の試合の画面でPINを入れ直してください。'; }
-        }
-        inputs.forEach(el=>el.disabled=false);
-        send.disabled=false;
-      } finally { cancel.disabled=false; }
+      const en={k:key,id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),e:eventId,d:day,at:Date.now(),mid,a:m.a,b:m.b,base:base0,ta,tb,mine,pa:pa0,pb:pb0,
+        lbl:roundTitle(m)+'・'+m.court+'コート　対 '+teamName(opponent(m,mine)),mn:teamName(mine),on:teamName(opponent(m,mine))};
+      const kept=outPut(en)==='ok'; sent=en; edited=false; sheetEdit='';
+      say('送信中…');
+      slow=setTimeout(()=>{ if (open) say(kept?'送信に時間がかかっています。閉じても、このスマホに残して送り続けます。':'送信に時間がかかっています。この画面を閉じずにお待ちください。'); },5000);
+      const r=await outSend(en,rep0);
+      clearTimeout(slow);
+      if (!open) { if (r==='ok') toast('結果が届きました'); return; }
+      if (r==='ok') { finish(sentText()); return; }
+      if (r==='lost') { say('この点数は、別の画面で変わりました。閉じて、いまの点数を確かめてください。','bad'); send.hidden=true; return; }
+      if (!['held','denied','pin'].includes(r)) { say((OUT_TEXT[r]||OUT_TEXT.gone)[0]+'。閉じて、画面の上の案内を見てください。','bad'); send.hidden=true; return; }
+      back(); send.textContent='もう一度送る';
+      const t=OUT_TEXT[r]||OUT_TEXT.held; say(t[0]+'。'+(kept?t[1]:OUT_MEM(en)),'bad');
     };
   }
   function reportButton(m,featured) {
     const done=mk_hasResult(m);
+    if (outOf(m)) return '<span class="held-tag">まだ届いていません</span>';
     if (featured && m.reported && !done) return resultOk;
     const notice=m.reported && S.autoScore?'<p class="note">送信済み・反映待ち</p>':m.reported?'<p class="note">'+(done?'訂正依頼済み':'送信済み')+'・運営の確認待ち</p>':'';
     if (!S.reportEvent || (!S.allowResend && (done || m.reported))) return notice;
-    const label=m.reported?'点数を再送':done?(S.autoScore?'点数を訂正':'訂正を依頼'):featured?'結果を<br>入力':'合計点を入力';
-    return notice+'<button class="btn '+(done || m.reported?'small':'primary')+'" type="button" data-report="'+esc(m.id)+'">'+label+'</button>';
+    const label=m.reported?'点数を<br>再送':done?(S.autoScore?'点数を<br>訂正':'訂正を<br>依頼'):'結果を<br>入力';
+    /* 赤いボタンは「次の試合」の1つだけ。先の試合・終わった試合は目立たせない */
+    return notice+'<button class="btn '+(featured?'primary':'quiet')+'" type="button" data-report="'+esc(m.id)+'">'+label+'</button>';
   }
   function renderMine() {
     var no = ui.myTeam;
-    $('pickBox').hidden = !!no && !choosing;
+    $('pickBox').hidden = !S.teams.length || (!!no && !choosing);
     if (!$('pickBox').hidden) teamPicker();
-    const finishedLink='<div class="next">大会終了　<button class="btn" data-go="rank">大会結果を見る</button></div>';
+    if (!S.teams.length && !S.finished) { $('mineBody').innerHTML=waitCard()+mapPanel(); return; }
+    const finishedLink='<div class="next"><div class="lbl">大会終了</div>'+(no?myRankLine(no):'')+'<button class="btn" data-go="rank">大会結果を見る</button></div>';
     if (!no) { $('mineBody').innerHTML=S.finished?finishedLink:pinPanel()+mapPanel(); return; }
-    var list=teamMatches(no), next=list.find(function(m){return !mk_hasResult(m);});
+    var list=teamMatches(no), next=list.find(function(m){return !played(m);});
+    /* PINを入力している途中に自動更新が来ても、入れた数字を消さない */
+    var typed=$('dayPin') ? $('dayPin').value : '', focus=!!typed && document.activeElement===$('dayPin');
     var h=pinPanel()+'<div class="myhead"><div class="nm">'+teamLabel(no)+'</div><button class="btn" data-change>変更</button></div>';
-    const last=list.slice().reverse().find(mk_hasResult);
-    if(last) {
+    if(S.finished) h+=finishedLink;
+    const last=list.slice().reverse().find(played);
+    if(last && !S.finished && !outOf(last)) {   // 届いていない試合は、上の案内に出ている
       const rival=opponent(last,no);
       h+='<div class="last-result" role="status"><div class="result-head"><b>前の試合</b>'+resultOk+'</div><span>'+esc(roundTitle(last))+'・対 '+esc(teamName(rival))+'</span>'+
         '<strong>自分 '+sideScore(last,no)+'点 ／ 相手 '+sideScore(last,rival)+'点</strong></div>';
     }
-    if(next) h+='<div class="next"><div class="lbl">次の試合</div><div class="row">'+badge(next,true)+'<div><div class="when">'+next.court+'コート</div><div class="what">'+roundTitle(next)+wave(next)+'</div></div>'+reportButton(next,true)+'</div><div class="vs">対戦相手　'+teamLabel(opponent(next,no))+'</div></div>';
-    else if(S.finished) h+=finishedLink;
-    else h+='<p class="next">'+(list.length?'このチームの試合はすべて終了しました。':'対戦表を準備しています。')+'</p>';
-    h+=mapPanel();
-    if(list.length) h+='<h2>自分の試合予定・結果</h2><ul class="plan">'+list.map(function(m,index){
-      return '<li'+(m===next?' class="cur"':'')+'>'+badge(m,false)+'<div>'+((mk_hasResult(m)||m.reported)?resultOk:'')+'<div class="t">'+(index+1)+'試合目・'+roundTitle(m)+wave(m)+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div><div class="s">'+(mk_hasResult(m)?'自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点' :(m.reported?(S.autoScore?'反映待ち':'運営の確認待ち'):'結果待ち'))+'</div>'+(m===next?'':reportButton(m))+'</div></li>';
+    if(S.finished) {}
+    else if(next) h+='<div class="next"><div class="lbl">次の試合</div><div class="row">'+badge(next,true)+'<div><div class="when">'+next.court+'コート</div><div class="what">'+roundTitle(next)+wave(next)+'</div></div>'+reportButton(next,true)+'</div><div class="vs">対戦相手　'+teamLabel(opponent(next,no))+'</div></div>';
+    else if(list.length) h+='<div class="next"><div class="lbl">自分の試合は<wbr>すべて<wbr>終わりました</div>'+myRankLine(no)+(S.matches.every(mk_hasResult)?'<p>全チームの<wbr>試合が<wbr>終わりました。<wbr>本部が<wbr>最終結果を<wbr>確認しています。</p>':'')+'<button class="btn" data-go="rank">順位を見る</button></div>';
+    else h+='<p class="next">対戦表を準備しています。</p>';
+    if(!S.finished && (next || !list.length)) h+=mapPanel(next?next.court:0);
+    if(list.length) h+='<h2>自分の試合予定・結果</h2><ul class="plan">'+list.map(function(m){
+      return '<li'+(m===next && !S.finished?' class="cur"':'')+'>'+badge(m,false)+'<div class="pb"><div class="t"><span>'+roundTitle(m)+wave(m)+'</span>'+(mk_hasResult(m)?'<span class="pts">自分 '+sideScore(m,no)+'点 ／ 相手 '+sideScore(m,opponent(m,no))+'点</span>':'')+'</div><div class="o">'+teamLabel(opponent(m,no))+'</div></div>'+(m===next?'':reportButton(m))+'</li>';
     }).join('')+'</ul>';
     var peers=S.teams.filter(function(t){return t.no!==no;});
-    if(peers.length) h+='<h2>仲間のチーム</h2><ul class="favs">'+peers.filter(function(t){return favourites.includes(t.no);}).map(function(t){
+    if(peers.length && !S.finished) h+='<h2>仲間のチーム</h2><ul class="favs">'+peers.filter(function(t){return favourites.includes(t.no);}).map(function(t){
       var q=teamMatches(t.no).find(function(m){return !mk_hasResult(m);});return '<li>'+(q?badge(q,false):'')+'<div>'+teamLabel(t.no)+'<div class="note">'+(q?roundTitle(q)+'・相手 '+esc(teamName(opponent(q,t.no))):'次の試合はありません')+'</div></div><button class="fx" data-fav="'+t.no+'">外す</button></li>';
-    }).join('')+'</ul><details><summary>仲間のチームを選ぶ</summary><ul class="pick">'+peers.map(function(t){return '<li><button data-fav="'+t.no+'">'+teamLabel(t.no)+'<span>'+(favourites.includes(t.no)?'登録済み':'追加')+'</span></button></li>';}).join('')+'</ul></details>';
+    }).join('')+'</ul><details'+(ui.favOpen?' open':'')+' id="favPick"><summary>仲間のチームを選ぶ</summary><ul class="pick">'+peers.map(function(t){return '<li><button data-fav="'+t.no+'">'+teamLabel(t.no)+'<span>'+(favourites.includes(t.no)?'登録済み':'追加')+'</span></button></li>';}).join('')+'</ul></details>';
     $('mineBody').innerHTML=h;
+    if($('favPick')) $('favPick').ontoggle=function(){ui.favOpen=this.open;};
+    if(typed && $('dayPin')) { $('dayPin').value=typed; if(focus) $('dayPin').focus(); }
   }
   function renderGames() {
     var list=sortedMatches(), groups=new Map();
@@ -1547,10 +1826,10 @@ function mk_boardOrder(group, teamNos, courts) {
     var ns=Array.from(new Set(list.map(function(m){return m.court;}))).sort(function(a,b){return a-b;});
     if(!ns.includes(selectedCourt))selectedCourt=0;
     ns.forEach(function(c){h+='<option value="'+c+'"'+(c===selectedCourt?' selected':'')+'>'+c+'コート</option>';});
-    h+='</select></label><div class="rhead"><b class="t">'+roundTitle(draw[0])+'</b>　'+draw.filter(mk_hasResult).length+' / '+draw.length+'試合終了</div>';
+    h+='</select><small class="cn-hint">赤い丸がコート番号</small></label><div class="rhead"><b class="t">'+roundTitle(draw[0])+'</b>　'+draw.filter(mk_hasResult).length+' / '+draw.length+'試合終了</div>';
     var shown=draw.filter(function(m){return !selectedCourt || m.court===selectedCourt;});
     h+=shown.length?'<ul class="mlist">'+shown.map(function(m){
-      return '<li'+(ui.myTeam && [m.a,m.b].includes(ui.myTeam)?' class="mine"':'')+'>'+badge(m,false)+'<div class="teams">'+[m.a,m.b].map(function(t){return '<div class="tm">'+teamLabel(t)+'<span class="sc">'+(mk_hasResult(m)?sideScore(m,t)+'点':'―')+'</span></div>';}).join('')+'<small>'+(mk_hasResult(m)?'結果確定':'結果待ち')+wave(m)+'</small></div></li>';
+      return '<li'+(ui.myTeam && [m.a,m.b].includes(ui.myTeam)?' class="mine"':'')+'>'+badge(m,false)+'<div class="teams">'+[m.a,m.b].map(function(t){return '<div class="tm">'+teamLabel(t)+'<span class="sc">'+(mk_hasResult(m)?sideScore(m,t)+'点':'―')+'</span></div>';}).join('')+(m.wave>1?'<small>'+m.wave+'組目</small>':'')+'</div></li>';
     }).join('')+'</ul>':'<p class="empty">このラウンドの試合はありません。</p>';
     $('gamesBody').innerHTML=h;
   }
@@ -1561,8 +1840,8 @@ function mk_boardOrder(group, teamNos, courts) {
     return row=>{
       if (!row.rank || row.played===0 || !Number.isFinite(row.total)) return '';
       const diff=top-row.total;
-      return diff===0 ? '<span class="gap leader">'+(tied?'同率1位':'首位')+'</span>'
-        : '<span class="gap">1位と'+diff+'点差</span>';
+      return diff===0 ? '<span class="gap leader">'+(tied?'同率首位':'首位')+'</span>'
+        : '<span class="gap">首位と'+diff+'点差</span>';
     };
   }
   function renderStandings() {
@@ -1662,7 +1941,7 @@ function mk_boardOrder(group, teamNos, courts) {
     if(!S)return;
     if(b.hasAttribute('data-change')){choosing=true;renderMine();$('teamQuery').focus();}
     if(b.dataset.report){openReport(b.dataset.report);return;}
-    if(b.dataset.pick){ui.myTeam=Number(b.dataset.pick);store.set('myTeam',String(ui.myTeam));choosing=false;$('teamQuery').value='';renderAll();}
+    if(b.dataset.pick){ui.myTeam=Number(b.dataset.pick);store.set('myTeam',String(ui.myTeam));store.set('myTeamDay',eventDay());choosing=false;$('teamQuery').value='';renderAll();window.scrollTo(0,0);}
     if(b.dataset.round){selectedRound=b.dataset.round;renderGames();}
     if(b.dataset.fav){var n=Number(b.dataset.fav);favourites=favourites.includes(n)?favourites.filter(function(x){return x!==n;}):favourites.concat(n);store.set('courtFavs',JSON.stringify(favourites));renderMine();}
   });
@@ -1670,8 +1949,8 @@ function mk_boardOrder(group, teamNos, courts) {
   function paintDisplayButtons(){
     var root=document.documentElement, mode=root.getAttribute('data-theme');
     var dark=mode ? mode==='dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-    $('themeSwitch').textContent=dark?'明るくする':'暗くする';
-    $('fontSwitch').textContent=root.classList.contains('bigtext')?'標準の文字':'大きい文字';
+    $('themeSwitch').innerHTML=dark?'明るく<br>する':'暗く<br>する';
+    $('fontSwitch').innerHTML=root.classList.contains('bigtext')?'標準の<br>文字':'文字を<br>大きく';
     $('themeSwitch').onclick=function(){var next=dark?'light':'dark';root.setAttribute('data-theme',next);store.set('scoreTheme',next);paintDisplayButtons();};
     $('fontSwitch').onclick=function(){root.classList.toggle('bigtext');store.set('scoreBig',root.classList.contains('bigtext')?'1':'0');paintDisplayButtons();};
   }
@@ -1679,16 +1958,27 @@ function mk_boardOrder(group, teamNos, courts) {
   if(savedTheme)document.documentElement.setAttribute('data-theme',savedTheme);
   document.documentElement.classList.toggle('bigtext',store.get('scoreBig','0')==='1');
   paintDisplayButtons();
-  $('headReload').onclick=function(){refresh(false).then(function(){if(ui.tab==='rank' && $('recordsPanel').open)loadRecords();if(LIVE.start)LIVE.start();});};
+  $('headReload').onclick=function(){checkVersion(true);refresh(false).then(function(ok){if(ok){toast('最新の内容です');outFlush(true);}if(ui.tab==='rank' && $('recordsPanel').open)loadRecords();if(LIVE.start)LIVE.start();});};
+  var hadTeams=null;
   function renderAll() {
     if (!S) return;
     if(ui.myTeam && !S.teams.some(function(t){return t.no===ui.myTeam;})) {ui.myTeam=0;store.set('myTeam','0');}
+    /* 前の回に選んだチーム（同じ「C」でも別の人たち）を、次の回に持ち越さない */
+    if(S.teams.length && (ui.myTeam || favourites.length) && store.get('myTeamDay','')!==eventDay()) {
+      ui.myTeam=0; favourites=[]; store.set('myTeam','0'); store.set('courtFavs','[]'); store.set('myTeamDay',eventDay());
+    }
     alignVenue(S);
+    outSweep();
     if(checkOpenReport) checkOpenReport();
-    const diagram = mapPanel();
-    $('gameMap').innerHTML = $('venueMap').innerHTML = diagram;
+    $('gameMap').innerHTML = mapPanel(nextCourt());
+    $('venueMap').innerHTML = mapPanel();
     renderInfo();renderMine();renderGames();renderStandings();
-    $('progressLine').textContent=S.finished ? '大会終了　'+S.matches.length+'試合'+(S.matches.length?'・結果確定':'') : S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length+'試合' : (S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
+    $('progressLine').textContent=S.finished ? (S.matches.length?'大会終了・結果確定':'大会終了') : S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length : (isReception() ? '抽選待ち' : S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
+    renderPend();
+    /* 受付中から開いたままの人を、チームが出たら「自分の試合」へ案内する */
+    var has=S.teams.length>0;
+    if(hadTeams===false && has && !S.finished) { showTab('team'); window.scrollTo(0,0); toast('チームが決まりました'); }
+    hadTeams=has;
   }
 
   function refresh(silent) {
@@ -1707,7 +1997,7 @@ function mk_boardOrder(group, teamNos, courts) {
     document.getElementById('tabs').addEventListener('click',function () { touched = true; });
     async function update() {
       if (await refresh(true)) {
-        if (first && !requested && !touched) showTab(resultAvailable() ? 'rank' : 'team');
+        if (first && !requested && !touched) showTab(resultAvailable() && !isReception() ? 'rank' : 'team');
         first = false;
         if (ui.tab === 'rank' && $('recordsPanel').open) loadRecords();
       }
@@ -1718,7 +2008,7 @@ function mk_boardOrder(group, teamNos, courts) {
        新しいデータが入ったときにサーバーから知らせてもらう（リアルタイム。届いた回数だけ数えられる）。
        それ以外の日は、開いたときに1回読むだけ。ほかのアプリから戻ったときも、前に読んでから3分たっていれば読み直す。
        画面を見ていない間は受け取りを止める */
-    function today() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+    var today = jstToday;
     function wantLive() {
       if (!S) return false;
       var unfinished = S.teams.length > 0 && (!S.matches.length || S.matches.some(function (m) { return m.totalA === '' || m.totalB === ''; }));
@@ -1734,14 +2024,14 @@ function mk_boardOrder(group, teamNos, courts) {
       LIVE.gen++; // 読み込み中の開始処理があれば、届いたあとに取りやめる
       if (LIVE.unsub) { try { LIVE.unsub(); } catch (e) {} LIVE.unsub = null; }
       clearInterval(LIVE.timer); LIVE.timer = null; LIVE.on = false;
-      if (S) $('syncStatus').textContent = (S.updatedAt || '') + ' 更新';
+      if (S) syncNormal();
     }
-    function pollLive() { LIVE.on = true; LIVE.kind = 'poll'; if (S) $('syncStatus').textContent = (S.updatedAt || '') + ' 更新（自動で更新中）'; clearInterval(LIVE.timer); LIVE.timer = setInterval(function () { if (!document.hidden) update().then(function () { if (!wantLive()) stopLive(); }); }, 60000); }
+    function pollLive() { LIVE.on = true; LIVE.kind = 'poll'; if (S) syncNormal(); clearInterval(LIVE.timer); LIVE.timer = setInterval(function () { if (!document.hidden) update().then(function () { if (!wantLive()) stopLive(); }); }, 60000); }
     function startLive() {
       if (LIVE.on || document.hidden || !wantLive()) return;
       /* 自動試験・練習ではリアルタイムの仕組みがないので、60秒ごとに読み直す */
       if (FAKE || DEMO) { pollLive(); return; }
-      LIVE.on = true; LIVE.kind = 'rt';
+      LIVE.on = true; LIVE.kind = 'rt'; if (S) syncNormal();
       var gen = ++LIVE.gen;
       var base = 'https://www.gstatic.com/firebasejs/13.2.0/';
       Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js')]).then(function (m) {
@@ -1756,7 +2046,8 @@ function mk_boardOrder(group, teamNos, courts) {
       }).catch(function () { if (gen === LIVE.gen) { LIVE.on = false; pollLive(); } });
     }
     LIVE.start = startLive; window.__live = LIVE;
-    update().then(startLive);
+    update().then(startLive).then(function(){outFlush(true);});
+    outWatch();
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { stopLive(); return; }
       if (wantLive()) startLive(); // 受け取りを始めると、最新の1件が最初に届く
@@ -1764,17 +2055,19 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.20-4', verBusy = false;
+  var PAGE_VER = '2026.12.22-1', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {
+    /* 点数の入力中と、保存できずにこの画面だけが持っている点数があるときは、ページを入れ替えない */
+    if (!$('ov').hidden || Object.keys(outMem).length) return;
     if (verBusy || (location.protocol === 'file:' && !window.__VER_URL)) return;
     if (!force && Date.now() - verAt < 60000) return;
     verBusy = true;
     /* 版は小さなファイル（version.json）で確かめる。ページ全体を取り直さない */
     fetch(window.__VER_URL ? window.__VER_URL + '?v=' + Date.now() : 'version.json?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       verBusy = false;
-      if (!t) { if (force) toast('新しい版を確かめられませんでした', true); return; }
+      if (!t) return;
       var jv = ''; try { jv = JSON.parse(t).v || ''; } catch (e) {}
       var m = jv ? [jv, jv] : t.match(/var PAGE_VER = '([^']+)'/), tried = '';
       if (m && /^\d{4}\./.test(m[1])) verAt = Date.now(); // 1分の省略は、有効な版を受け取れたときから
@@ -1782,14 +2075,15 @@ function mk_boardOrder(group, teamNos, courts) {
       if (m && m[1] !== PAGE_VER && /^\d{4}\./.test(m[1]) && (force || m[1] !== tried)) {
         try { sessionStorage.setItem('tkv_ver', m[1]); } catch (e) {}
         toast('新しい版（' + m[1] + '）に切り替えます');
-        setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + location.hash); }, 1200);
-      } else if (force) { if (m && m[1] === PAGE_VER) toast('いまの版が最新です'); else toast('新しい版を確かめられませんでした', true); }
-    }, function () { verBusy = false; if (force) toast('新しい版を確かめられませんでした', true); });
+        setTimeout(function () {
+          if (!$('ov').hidden || Object.keys(outMem).length) { try { sessionStorage.removeItem('tkv_ver'); } catch (e) {} return; }
+          location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + location.hash); }, 1200);
+      }
+    }, function () { verBusy = false; });
   }
   setTimeout(checkVersion, 4000);
   setInterval(function () { if (document.visibilityState === 'visible') checkVersion(); }, 300000);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkVersion(); });
-  if ($('verBtn')) $('verBtn').onclick = function () { checkVersion(true); };
   start();
 })();
 </script>

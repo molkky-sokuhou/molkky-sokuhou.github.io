@@ -81,7 +81,7 @@ with sync_playwright() as p:
     v.reload()
     v.click('#t-team')
     v.click('[data-pick="1"]')
-    v.wait_for_selector('#mineBody .next + h2 + .cm-plan')
+    v.wait_for_selector('#mineBody .next + h2 + .cm-note + .cm-plan')
     assert v.inner_text('#mineBody .cm-p10')=='本部'
     assert v.inner_text('#mineBody .cm-p11')=='トイレ'
     assert v.locator('#mineBody .cm-on').count()==6

@@ -58,12 +58,12 @@ with sync_playwright() as p:
     v.click('#fontSwitch')
     button.click()
     assert '対戦相手と点数を確認し合って' in v.inner_text('#sheet .sendwarn')
-    assert '2試合目' in v.inner_text('#sheetTitle') and '第3ラウンド' in v.inner_text('#sheet')
+    assert '第3ラウンド' in v.inner_text('#sheetTitle')
     assert v.locator('#sheet .memberline').all_text_contents()==['はる','ゆい・りく']
     v.fill('#reportA','101')
     v.fill('#reportB','0')
     v.click('#reportSend')
-    assert '整数' in v.inner_text('#reportMsg')
+    assert '0〜100の数字' in v.inner_text('#reportMsg')
     other=page('')
     other.click('#t-team')
     other.click('[data-pick="2"]')
@@ -88,7 +88,7 @@ with sync_playwright() as p:
     assert '自分 0点 ／ 相手 100点' in other.inner_text('.last-result')
     for tab in [v,other]:
         assert '結果入力済み' in tab.inner_text('.last-result')
-        assert '結果入力済み' in tab.inner_text('.plan li:last-child')
+        assert '100点' in tab.inner_text('.plan li:last-child')
     assert not attempt()
     v.click('[data-report="m1"]')
     v.fill('#reportA','42')

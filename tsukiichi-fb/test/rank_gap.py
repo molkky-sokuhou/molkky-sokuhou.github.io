@@ -20,7 +20,7 @@ with sync_playwright() as p:
     tab.goto('http://localhost:8765/')
     tab.click('#t-rank')
     tab.wait_for_selector('#rankBody .gap')
-    assert tab.locator('#rankBody .gap').all_text_contents()==['首位','1位と17点差','1位と18点差']
+    assert tab.locator('#rankBody .gap').all_text_contents()==['首位','首位と17点差','首位と18点差']
     for w in [320,375,390,430]:
         tab.set_viewport_size(dict(width=w,height=800))
         for big in [False,True]:
@@ -28,7 +28,7 @@ with sync_playwright() as p:
             assert tab.evaluate("document.querySelector('#rankBody table').getBoundingClientRect().right<=innerWidth"),(w,big)
     state['standings'][1].update(total=483,avg=96.6,rank=1)
     tab.click('#headReload')
-    tab.wait_for_selector('#rankBody .leader:has-text("同率1位")')
+    tab.wait_for_selector('#rankBody .leader:has-text("同率首位")')
     assert tab.locator('#rankBody .leader').count()==2
     print('OK: gaps, ties, unplayed, update, phone widths')
     browser.close()

@@ -35,7 +35,7 @@ async def main():
         lv = json.loads(await V.evaluate("JSON.stringify({on:window.__live.on,kind:window.__live.kind})"))
         ok(lv['on'], 'チームが出て、終わっていない試合があれば、自動で更新する（%s）' % lv['kind'])
         st = await V.locator('#syncStatus').text_content()
-        ok('自動で更新中' in st, '画面に「自動で更新中」と出る：' + st)
+        ok('自動更新中' in st, '画面に「自動更新中」と出る：' + st)
         await V.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
         ok(not await V.evaluate("window.__live.on"), '画面を見ていない間は止める')
         await V.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))"); await V.wait_for_timeout(300)

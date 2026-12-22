@@ -34,5 +34,5 @@ function courtDiagram(m, edit = false) {
   };
   return '<div class="cm-plan">'+[1,2,3,9,11,8,4,10,12,7,6,5].map(marker).join('')+
     '<div class="cm-fields">'+field()+'</div></div>'+
-    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+'– 未使用</div>';
+    '<div class="cm-caption">'+(m.label ? String(m.label).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'　' : '')+(m.slots.length<6?'– 未使用':'')+'</div>';
 }
