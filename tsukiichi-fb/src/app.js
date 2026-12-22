@@ -779,6 +779,7 @@ async function enter(mode) {
   B.sub(ROOT + '/hist', (list, fc) => { mark('hist', fc); RAW.hist = list.map((d) => ({ id: d.id, ...d.data })); applyHide(); renderAll(); }, onErr('hist'));
   B.subDoc(ROOT + '/conf/deploy', (d) => { S.deploy = d; renderRules(); }, () => {});
   B.subDoc(INFO, (d, fc) => { mark('info', fc); S.info = d; renderInfo(); schedulePublish(); }, onErr('info'));
+  B.subDoc(ROOT + '/conf/nas', (d, fc) => { NAS.conf = d; NAS.lost = false; if (!fc) NAS.loaded = true; renderNas(); }, () => { NAS.lost = true; renderNas(); });
   B.subDoc(ROOT + '/conf/sysMeta', (d, fc) => { S.sysConf = d; S.sysLoaded = !fc || !!d; renderSys(); }, () => {});
   bkLoad();
   clockSync();
@@ -786,7 +787,7 @@ async function enter(mode) {
   if (realUid()) refreshLegacy().catch(() => {});
   showPhase(ls.get('phase', 'entry'));
   renderAll();
-  setInterval(() => { verifyOps(); heartbeat(); renderBar(); }, 15000);
+  setInterval(() => { verifyOps(); heartbeat(); renderBar(); renderNas(); nasAuto(); }, 15000);
   setTimeout(verifyOps, 500);
 }
 let countVersion = 0, countTimer;
@@ -1730,6 +1731,7 @@ function renderEventBox() {
   const info=active?'大会を終了すると、参加者の入力を止め、順位と個人の記録を保存します。次の回は「設定」の「次の大会」から始めます。':
     finished?'大会は終了しました。次の大会の案内（開催日）を直してから、「次の回を始める」を押してください。':'最初の回を始めてください。';
   document.querySelectorAll('.finishInfo').forEach(el=>{ el.textContent=info; });
+  renderNas();
   $('evNow').innerHTML = ev ? 'いまの回：<b>' + esc(ev.name) + '</b>（' + (active ? '受付中' : '終了') + '）' : 'いまの回：まだありません';
   renderEvName(ev, active);
   $('evList').innerHTML = list.map((e) => '<li>' + esc(e.name) + '・' + (e.status === 'open' ? '受付中' : '終了 ' + hm(e.closedAt)) + '</li>').join('');
@@ -1851,7 +1853,7 @@ function openNewEvent(finishOnly=false) {
         await B.commit(W.finish(ROOT,seen,close));
         toast('大会を終了しました。記録 '+close.hist.length+'人');
         schedulePublish(0);
-        setTimeout(()=>saveBackup(true),3000);
+        NAS.own=seen; setTimeout(async()=>{await saveBackup(true);nasAuto(true);},3000);
       } catch (err) {
         toast('終了を確定できませんでした。通信状態と最新の試合結果を確認してください。',true);
       }
@@ -1860,7 +1862,7 @@ function openNewEvent(finishOnly=false) {
     const d = new Date(), e = 'e' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6);
     const writes = W.newEvent(ROOT, seen, Boolean(cur), e, name, seen && S.events[seen] ? courtsOf(S.events[seen]) : 0, close, cleanCourtMap(S.events[seen]?.courtMap, courtsOf(S.events[seen])));
     closeSheet();
-    B.commit(writes).then(() => { toast('「' + name + '」を始めました'); if (cur) setTimeout(() => saveBackup(true), 3000); }, async (err) => {
+    B.commit(writes).then(() => { toast('「' + name + '」を始めました'); if (cur) { NAS.own = seen; setTimeout(async () => { await saveBackup(true); nasAuto(true); }, 3000); } }, async (err) => {
       if ((err && err.code) === 'permission-denied' && seen) {
         try { const now2 = await B.getServer(ROOT + '/events/' + seen); if (now2 && now2.status === 'open') { toast('締める直前に、ほかの端末から結果やチームの変更が届きました。最新の順位で、もう一度「新しい回を始める」を押してください', true); return; } } catch (e) {}
       }
@@ -3515,10 +3517,152 @@ async function backupData() {
 }
 function strip(d) { const o = { ...d }; delete o.id; return o; }
 function bkName(auto) { const d = new Date(srvNow() + 9 * 3600000).toISOString(); return 'tsukiichi_' + d.slice(0, 10) + '_' + d.slice(11, 13) + d.slice(14, 16) + d.slice(17, 19) + (auto ? '_締め' : '') + '_' + (devName || 'pc').replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]/g, '').slice(0, 8) + Math.random().toString(36).slice(2, 5) + '.json'; } // 2台が同じ秒に保存しても上書きしない
+/* ----- NAS窓口（OpenList）への自動バックアップ -----
+   締めた回と覇王戦の記録のうち、まだNASに入っていないもの（conf/nas に has_… の印がないもの）があれば、NAS窓口のパスワードを入れた運営端末が送る。
+   端末ごとの「送り忘れ」ではなく、みんなで見る1件（conf/nas）と比べるので、締めた端末が閉じても、次に運営画面を開いた端末が送る。
+   パスワードは端末の localStorage だけに置く（同じブラウザーで出納帳に入れてあれば、それを使う）。Firebase にも公開データにも入れない */
+/* 送り先は固定。自動試験のときだけ、まねの窓口に差し替える */
+const NAS_URL = () => S.mode === 'test' ? window.__NAS_URL : 'https://nas-inbox.tail5806e1.ts.net', NAS_DIR = '/月いちバックアップ';
+const NAS = { conf: null, loaded: false, busy: false, err: '', lost: false, own: '', other: 0 };
+/* やり直しの回数・次の時刻・止めた理由は端末に残す（開き直しても、増え続けない） */
+function nasTry(v) { if (v === undefined) { try { return JSON.parse(ls.get('nas_try', '')) || {}; } catch (e) { return {}; } } ls.set('nas_try', JSON.stringify(v || {})); }
+const nasOn = () => S.mode === 'fire' || (S.mode === 'test' && !!window.__NAS_URL);
+function nasPw() { const v = ls.get('nas_pw', null); if (v !== null) return v; try { return localStorage.getItem('choubo-nas-pw') || ''; } catch (e) { return ''; } }
+const nasItems = (events, hist) => events.filter((e) => e.status === 'closed').map((e) => 'e:' + e.id).concat(hist.filter((h) => h.kind === 'haoh').map((h) => 'h:' + h.id + ':' + (h.ver || '')));
+/* まだNASにないもの。サーバーの最新を確かめられていないときは null（「保存済み」と言わない） */
+function nasDue() {
+  if (!NAS.loaded || NAS.lost || !['events', 'hist'].every((k) => S.sync[k] && !S.sync[k].cache)) return null;
+  const have = NAS.conf || {};
+  return nasItems(Object.keys(RAW.events).map((id) => ({ ...RAW.events[id], id })), RAW.hist).filter((x) => !have['has_' + x]);
+}
+/* 失敗の種類：net＝届かない（通信・時間切れ・窓口の外の応答）、api＝窓口が答えて断った */
+async function nasCall(path, opt, ms) {
+  const fail = (kind, m, code) => Object.assign(new Error(m), { kind, code });
+  let j = null, res;
+  try { res = await fetch(NAS_URL() + path, { ...opt, redirect: 'error', signal: AbortSignal.timeout(ms || 15000) }); j = await res.json(); } catch (e) { throw fail('net', 'net'); }
+  if (!j || typeof j.code !== 'number') throw fail('net', 'net ' + res.status);
+  if (j.code !== 200) throw fail('api', j.message || String(j.code), j.code);
+  return j;
+}
+const nasJson = (token, body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: token } : {}) }, body: JSON.stringify(body) });
+async function nasLogin(pw) {
+  try { const j = await nasCall('/api/auth/login', nasJson('', { username: 'claude', password: pw })); if (!j.data || !j.data.token) throw Object.assign(new Error('token'), { kind: 'api', code: 500 }); return j.data.token; }
+  catch (e) { e.stage = e.kind === 'api' && [400, 401, 403].includes(e.code) ? 'login' : 'reach'; throw e; } // 窓口の一時的な不調（500番台・429）は、パスワード違いにしない
+}
+async function nasPut(token, name, text) {
+  await nasCall('/api/fs/mkdir', nasJson(token, { path: NAS_DIR }), 8000).catch(() => {}); // もうあれば断られるだけ
+  const path = NAS_DIR + '/' + name, blob = new Blob([text], { type: 'application/json' });
+  try { await nasCall('/api/fs/put', { method: 'PUT', headers: { Authorization: token, 'File-Path': encodeURIComponent(path), 'Content-Type': 'application/json', 'As-Task': 'false' }, body: blob }, 60000); }
+  catch (e) {
+    /* 返事だけ消えたときは、同じ大きさのファイルがあるかを見る */
+    if (e.kind === 'net') { const g = await nasCall('/api/fs/get', nasJson(token, { path, password: '' })).catch(() => null); if (g && g.data && g.data.size === blob.size) return; }
+    e.stage = 'put'; throw e;
+  }
+}
+const nasWhy = (e) => e.stage === 'login' ? 'NAS窓口のパスワードが違うようです' : e.stage === 'reach' ? 'NAS窓口につながりません。電波か、NASの電源を確かめてください' :
+  e.stage === 'put' ? (e.kind === 'api' ? 'NAS窓口が保存を断りました：' + String(e.message).slice(0, 40) : 'NAS窓口へ送れたか確かめられませんでした') : 'バックアップを作れませんでした' + (e.code ? '（' + e.code + '）' : '');
+/* Firestore は電波がないと失敗せずに待ち続けるので、待つのは ms まで（書き込みそのものは、つながれば届く） */
+const nasWithin = (p, ms) => Promise.race([p.then(() => true), new Promise((ok) => setTimeout(() => ok(false), ms))]);
+/* 保存した印は足すだけ（1件ずつの項目を merge）。遅れて届いた古い記録が、ほかの端末の新しい印を消さない。返り値：10秒以内に記録できたか */
+function nasDone(d) {
+  const has = {}; d.items.forEach((x) => { has['has_' + x] = 1; });
+  NAS.pend = true; BK.last = srvNow(); ls.set('bk_last', BK.last); NAS.err = ''; nasTry(null); renderBackup();
+  return nasWithin(B.commit([{ op: 'merge', path: ROOT + '/conf/nas', data: { ...has, name: d.name, at: TS, by: devName, ver: VER, claim: '' } }]).then(
+    () => { if (ls.get('nas_done', '') === JSON.stringify(d)) ls.del('nas_done'); NAS.pend = false; NAS.own = ''; renderNas(); },
+    (e) => { NAS.pend = false; throw e; }), 10000);
+}
+/* 先につながるかを確かめてから中身を作る（NASが止まっている間に、Firebase を何度も読まない） */
+async function nasSend(auto) {
+  const token = await nasLogin(nasPw()), data = await backupData(), name = bkName(auto);
+  if (BK.restoring) throw { code: '復元の途中です' };
+  await nasPut(token, name, JSON.stringify(data));
+  const list = (kind) => Object.keys(data.docs).filter((p) => p.startsWith(ROOT + '/' + kind + '/') && p.split('/').length === ROOT.split('/').length + 2).map((p) => ({ ...data.docs[p], id: p.split('/').pop() }));
+  const done = { items: nasItems(list('events'), list('hist')), name };
+  ls.set('nas_done', JSON.stringify(done));   // NASには入った。記録だけ失敗したら、次は記録だけやり直す（ファイルを増やさない）
+  return { name, data, rec: await nasDone(done) };
+}
+const NAS_WAIT = [1, 3, 10, 30, 60, 180], NAS_MAX = 8;
+function nasFail(e) {
+  const t = nasTry(), n = (t.n || 0) + 1, no = (t.no || 0) + (e.stage === 'put' && e.kind === 'api' ? 1 : 0);
+  NAS.err = nasWhy(e);
+  nasTry({ n, no, at: now() + NAS_WAIT[Math.min(n, NAS_WAIT.length) - 1] * 60000, stop: e.stage === 'login' ? 'pw' : n >= NAS_MAX || no >= 3 ? 'max' : '', err: NAS.err });
+  return n;
+}
+async function nasAuto(soon) {
+  if (!B || !nasOn() || !nasPw() || NAS.busy || NAS.pend || BK.busy || BK.restoring || document.hidden || navigator.onLine === false || unsent().length) return;
+  const t = nasTry(); if (t.stop || (!soon && now() < (t.at || 0))) return;
+  const due = nasDue(); if (!due || !due.length) return;
+  /* 締めた直後は、締めた端末にまかせる。ほかの端末が送っている間（5分以内の印）も待つ */
+  if (due.some((x) => { const e = x.startsWith('e:') && RAW.events[x.slice(2)]; return e && x.slice(2) !== NAS.own && srvNow() - num(e.closedAt) < 120000; })) return;
+  const c = NAS.conf || {}; NAS.other = c.claim && c.claim !== DEV && srvNow() - num(c.claimAt) < 300000 ? 1 : 0;
+  if (NAS.other) { renderNas(); return; }
+  NAS.busy = true; renderNas();
+  try {
+    let d = null; try { d = JSON.parse(ls.get('nas_done', '')); } catch (e) {}
+    if (d && Array.isArray(d.items) && due.every((x) => d.items.includes(x))) await nasDone(d);
+    else {
+      /* 送る端末を1台にする：印を書いて少し待ち、自分の印が残っていれば送る */
+      if (!(await nasWithin(B.commit([{ op: 'merge', path: ROOT + '/conf/nas', data: { claim: DEV, claimAt: TS } }]), 10000))) throw { stage: 'reach', kind: 'net' };
+      await new Promise((ok) => setTimeout(ok, 1500));
+      const last = await B.getServer(ROOT + '/conf/nas');
+      if (!last || last.claim !== DEV) { NAS.busy = false; renderNas(); return; }
+      await nasSend(true);
+    }
+    toast('NASにバックアップしました');
+  } catch (e) {
+    if (nasFail(e) === 1) toast('NASへのバックアップがまだです。' + NAS.err, true);
+    if (NAS.conf && NAS.conf.claim === DEV && navigator.onLine !== false) B.commit([{ op: 'merge', path: ROOT + '/conf/nas', data: { claim: '' } }]).catch(() => {});   // 自分の印だけ外す（ほかの端末が代われるように）
+  }
+  NAS.busy = false; renderNas();
+}
+function nasState() {
+  const c = NAS.conf, due = nasDue(), t = nasTry(), err = NAS.err || t.err || '';
+  if (NAS.busy) return { t: 'NASに送っています…' };
+  if (NAS.pend) return { t: 'NASに保存しました。保存した記録は、電波がつながりしだい送ります。' };
+  if (NAS.lost) return { bad: true, t: 'NASに保存したか確かめられません。「最新にする」を押してください。' };
+  if (!due) return { t: 'NASに保存したか確かめています…' };
+  if (due.length) return !nasPw() ? { bad: true, t: 'まだNASに保存していません。「記録」タブの「NAS窓口の設定」でパスワードを入れると、自動で送ります。' }
+    : t.stop ? { bad: true, t: 'まだNASに保存できていません。' + err + '。' + (t.stop === 'pw' ? '「記録」タブで入れ直してください。' : '自動のやり直しを止めました。NASを確かめてから「記録」タブの「いま保存する」を押してください。') }
+    : err ? { bad: true, t: 'まだNASに保存できていません。' + err + '。運営画面を開いている間、自動でやり直します。' }
+    : unsent().length ? { bad: true, t: 'まだNASに保存していません。送信待ちの操作が届いてから送ります。' }
+    : NAS.other ? { t: 'ほかの端末がNASに送っています…' } : { t: 'このあと自動でNASに保存します。' };
+  return c && c.at && c.name ? { t: 'NASに保存済み：' + fmtDate(jstDate(num(c.at))) + ' ' + hm(num(c.at)) + (c.by ? '（' + c.by + '）' : '') } : { t: '' };
+}
+function renderNas() {
+  if (!$('nasSet')) return;
+  const on = nasOn(), st = on ? nasState() : { t: '' }, ev = S.events[S.cur] || {};
+  document.querySelectorAll('.nasLine').forEach((el) => {
+    el.hidden = !st.t || (!el.closest('#bkBox') && ev.status !== 'closed'); el.textContent = st.t; el.classList.toggle('bad', !!st.bad);
+  });
+  $('bd-rec').hidden = !st.bad;
+  $('nasSet').hidden = !on;
+  $('nasInfo').textContent = nasPw() ? 'この端末では設定済みです。大会を終えると、自動でNASに保存します。' : 'この端末ではまだ設定していません。';
+  $('nasClear').hidden = !nasPw();
+}
+async function saveNasPw() {
+  const v = $('nasPw').value.trim(); if (!v) { $('nasMsg').textContent = 'パスワードを入れてください'; return; }
+  $('nasSave').disabled = $('nasClear').disabled = true; $('nasMsg').textContent = 'NAS窓口につないでいます…';
+  let e0 = null; try { await nasLogin(v); } catch (e) { e0 = e; }
+  $('nasSave').disabled = $('nasClear').disabled = false;
+  if (e0 && e0.stage === 'login') { $('nasMsg').textContent = 'パスワードが違うようです。NAS窓口の「claude」ユーザーのパスワードを入れてください。'; return; }
+  if (!ls.set('nas_pw', v)) { $('nasMsg').textContent = 'この端末に覚えられませんでした。'; return; }
+  $('nasPw').value = ''; nasTry(null); NAS.err = '';
+  $('nasMsg').textContent = e0 ? 'パスワードは覚えましたが、いまはNAS窓口につながりません。NASの電源を確かめてください。' : 'つながりました。これからは自動で保存します。';
+  renderNas(); nasAuto(true);
+}
 async function saveBackup(auto) {
   if (BK.busy || !B) return;
   if (S.mode === 'demo' && auto) return; // 練習モードの締めでは保存しない
+  if (auto && !BK.dir) return;   // フォルダを選んでいない端末は、NAS窓口（nasAuto）だけ
+  if (NAS.busy && !auto) { renderBackup('いまNASに送っています。終わるまでお待ちください'); return; }
   BK.busy = true; renderBackup('バックアップを作っています…');
+  let why = '';
+  if (!auto && nasOn() && nasPw()) {
+    NAS.busy = true; renderNas();
+    try { const o = await nasSend(false); NAS.busy = BK.busy = false; renderNas(); renderBackup('NASの「月いちバックアップ」に保存しました：' + o.name + '（名簿 ' + o.data.counts.roster + '人・記録 ' + o.data.counts.hist + '件・開催回 ' + o.data.counts.events + '回）'); return; }
+    catch (e) { why = nasWhy(e) + '。代わりに、'; nasFail(e); }
+    NAS.busy = false; renderNas();
+  }
   try {
     const data = await backupData(), text = JSON.stringify(data), name = bkName(auto);
     let where = '';
@@ -3536,20 +3680,21 @@ async function saveBackup(auto) {
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); where = 'この端末の「ダウンロード」';
     }
     BK.last = srvNow(); ls.set('bk_last', BK.last); BK.busy = false;
-    renderBackup('保存しました：' + where + 'に ' + name + '（名簿 ' + data.counts.roster + '人・記録 ' + data.counts.hist + '件・開催回 ' + data.counts.events + '回）');
+    renderBackup(why + (why ? '' : '保存しました：') + where + 'に ' + name + '（名簿 ' + data.counts.roster + '人・記録 ' + data.counts.hist + '件・開催回 ' + data.counts.events + '回）' + (why ? 'を保存しました' : ''));
   } catch (e) { BK.busy = false; renderBackup('保存できませんでした（' + ((e && (e.code || e.name)) || '') + '）。電波とフォルダを確かめて、もう一度押してください'); }
 }
 function renderBackup(msg) {
   if (!$('bkBox')) return;
   const can = !!window.showDirectoryPicker;
-  $('bkDirLine').textContent = can ? (BK.dir ? '保存先：「' + BK.dir.name + '」フォルダ（この端末で選んだもの）。回を締めたときも自動で保存します。' : '保存先のフォルダがまだ選ばれていません。NASの共有フォルダを選んでください。')
-    : 'この端末ではフォルダを選べないので、ファイルとして保存します。iPhone は「ファイル」アプリで NAS（サーバへ接続）に移してください。パソコンの Chrome で開くと、NAS のフォルダへ直接保存できます。';
+  $('bkDirLine').textContent = can ? (BK.dir ? '保存先：「' + BK.dir.name + '」フォルダ（この端末で選んだもの）。回を締めたときも自動で保存します。' : 'NAS窓口を設定すると自動で保存します。パソコンでは、代わりにNASの共有フォルダを選んで直接保存することもできます。')
+    : 'NAS窓口を設定していない端末では、ファイルとして保存します。';
   $('bkPick').hidden = !can;
   $('bkPick').textContent = BK.dir ? '保存先を選び直す' : '保存先のフォルダを選ぶ';
   $('bkSave').disabled = BK.busy;
   const days = BK.last ? Math.floor((srvNow() - BK.last) / 86400000) : null;
   $('bkLast').textContent = BK.last ? 'この端末からの最後の保存：' + fmtDate(jstDate(BK.last)) + ' ' + hm(BK.last) + (days > 31 ? '（1か月以上たっています）' : '') : 'この端末からはまだ保存していません。';
   if (msg != null) $('bkMsg').textContent = msg;
+  renderNas();
 }
 async function pickBackupDir() {
   try { const d = await window.showDirectoryPicker({ id: 'tsukiichi-backup', mode: 'readwrite' }); BK.dir = d; await bkPut('dir_' + BOX, d); renderBackup('保存先を「' + d.name + '」にしました'); }
@@ -4081,6 +4226,8 @@ $('hoNew').onclick = () => { if (!needEvent()) openHaoh(0); };
 $('hoCopy').onclick = () => { navigator.clipboard.writeText(haohText()).then(() => toast('出場資格の一覧をコピーしました'), () => toast('コピーできませんでした', true)); };
 $('bkSave').onclick = () => saveBackup(false);
 $('bkPick').onclick = pickBackupDir;
+$('nasSave').onclick = saveNasPw;
+$('nasClear').onclick = () => { const ok = ls.set('nas_pw', ''); nasTry(null); NAS.err = ''; $('nasMsg').textContent = ok ? 'この端末からは送らないようにしました。' : 'この端末の設定を変えられませんでした。'; renderNas(); };
 $('bkFile').onchange = () => { const f = $('bkFile').files[0]; $('bkFile').value = ''; if (f) restoreBackup(f); };
 $('bkRestoreGo').onclick = applyRestore;
 $('demoOffline').onchange = () => { if (B && B.setOffline) B.setOffline($('demoOffline').checked); renderBar(); };
@@ -4330,7 +4477,7 @@ $('rulesCopy').onclick = () => {
   const fb = () => { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} toast(ok ? 'ルールの全文をコピーしました' : '全文を選択しました。コピーしてください', !ok); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, fb); else fb();
 };
-window.__tk = { S, startNext: () => openNewEvent(), seasonNo, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople, teamOptions, drawTeams, checkTeams, pairGroups, rrList, buildMatches, rebuildMatches, inSync, assignCourts, standings, evMatches, evTeams, hasRes, personStats, histRows, closingData: (e) => closingData(e), closingSummary, serverClosing, publicData, PUBST, topPoints, balance, BK, saveBackup, haohEligible, importPlan, infoNow, openHaoh, openPerson, RS, checkRules, RULES_VER, RULES_NO };
+window.__tk = { S, startNext: () => openNewEvent(), seasonNo, unsent, rejected, people, dupGroups, W, RULES, T, drawPeople, teamOptions, drawTeams, checkTeams, pairGroups, rrList, buildMatches, rebuildMatches, inSync, assignCourts, standings, evMatches, evTeams, hasRes, personStats, histRows, closingData: (e) => closingData(e), closingSummary, serverClosing, publicData, PUBST, topPoints, balance, BK, NAS, nasAuto, nasDue, saveBackup, haohEligible, importPlan, infoNow, openHaoh, openPerson, RS, checkRules, RULES_VER, RULES_NO };
 
 /* ---------- 下のメニューを画面の下にとどめる（iPhone で文字を入れたあと・画面の帯が出入りしたあとに、メニューが浮いて見える件） ---------- */
 (function () {

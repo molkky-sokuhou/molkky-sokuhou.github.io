@@ -107,7 +107,7 @@ async def main():
             R + '/roster/' + p4: {**d4, 'mergedInto': p5, 'unmergedAt': 5, 'unmergeOf': 'old'}, R + '/roster/' + p5: d5}}
         open('/tmp/v28_bk1.json', 'w').write(json.dumps(mkbk(1000))); open('/tmp/v28_bk2.json', 'w').write(json.dumps(mkbk(2000)))
         async def pick(f):
-            await A.click('.nb[data-ph=rec]'); await A.evaluate("()=>{document.querySelector('#bkBox details').open=true}")
+            await A.click('.nb[data-ph=rec]'); await A.evaluate("()=>{document.querySelector('#bkBox details:last-of-type').open=true}")
             await A.set_input_files('#bkFile', f); await A.wait_for_timeout(1200)
         await pick('/tmp/v28_bk1.json')
         ok('もう名簿・記録があります' in await A.locator('#bkMsg').text_content() and await A.locator('#bkRestoreGo').is_hidden(), '名簿が入っている箱には戻さない（空のときだけ）')

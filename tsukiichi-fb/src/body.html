@@ -157,6 +157,7 @@
         <div class="box endbox" id="endGame" hidden>
           <h2 class="h">大会を終える</h2>
           <p class="muted finishInfo"></p>
+          <p class="nasLine" role="status" hidden></p>
           <div class="stack">
             <button type="button" class="btn primary wide" id="finishGame" hidden>大会終了・結果確定</button>
             <button type="button" class="btn wide makeCard" hidden>大会結果を画像にする</button>
@@ -187,7 +188,8 @@
         </div>
         <div class="box" id="bkBox">
           <h2 class="h">バックアップ（自宅のNASへ）</h2>
-          <p class="muted" style="margin-top:0">名簿・記録・開催回（受付つき）・大会の案内を、1つのファイルに保存します。</p>
+          <p class="muted" style="margin-top:0">名簿・記録・開催回（受付つき）・大会の案内を、1つのファイルに保存します。大会を終えると、設定した端末から自動でNASに送ります。</p>
+          <p class="nasLine" role="status" hidden></p>
           <p id="bkDirLine" style="margin:0 0 6px"></p>
           <div class="actions">
             <button class="btn primary" id="bkSave" type="button">いま保存する</button>
@@ -195,6 +197,13 @@
           </div>
           <p class="muted" id="bkLast" style="margin:8px 0 0"></p>
           <p id="bkMsg" aria-live="polite" style="margin:6px 0 0"></p>
+          <details id="nasSet" style="margin-top:10px" hidden><summary style="font-weight:900;cursor:pointer">NAS窓口の設定</summary>
+            <p class="muted">NAS窓口の「claude」ユーザーのパスワードを入れます。この端末の中だけに覚え、ほかの人には送りません。ほかの人と使う端末には入れないでください。</p>
+            <p id="nasInfo" style="margin:0 0 6px"></p>
+            <div class="field"><label for="nasPw">NAS窓口のパスワード</label><input class="input" id="nasPw" type="password" autocomplete="off"></div>
+            <div class="actions"><button class="btn primary" id="nasSave" type="button">つないで覚える</button><button class="btn ghost" id="nasClear" type="button" hidden>この端末では使わない</button></div>
+            <p id="nasMsg" aria-live="polite" style="margin:6px 0 0"></p>
+          </details>
           <details style="margin-top:10px"><summary style="font-weight:900;cursor:pointer">バックアップから戻す</summary>
             <p class="muted">名簿・記録・案内を戻します。この版で保存した開催途中のデータは、復元後に空の回で同じファイルを選び直すと、受付と対戦表・得点も非公開で戻せます。</p>
             <input type="file" id="bkFile" accept=".json,application/json">
@@ -246,6 +255,7 @@
         <div class="box endbox" id="endSet">
           <h2 class="h">大会を終える</h2>
           <p class="muted finishInfo"></p>
+          <p class="nasLine" role="status" hidden></p>
           <p class="finishSync" role="status" hidden></p>
           <div class="stack">
             <button class="btn primary wide" id="finishEvent" type="button" hidden>大会終了・結果確定</button>

@@ -76,7 +76,7 @@ async def main():
         open('/tmp/v23_bk.json', 'w').write(json.dumps(bk))
         get('/reset'); await ca.close(); ca, A = await mk(b, '2台目')
         await A.click('#evGate [data-newev]'); await A.click('#evYes'); await A.wait_for_timeout(1500)
-        await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details').open=true")
+        await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details:last-of-type').open=true")
         await A.set_input_files('#bkFile', '/tmp/v23_bk.json'); await A.wait_for_timeout(1000)
         await A.click('#bkRestoreGo'); await A.click('#askYes'); await A.wait_for_timeout(4000)
         d = docs(); ra, rb = d.get(R + '/roster/' + a_, {}), d.get(R + '/roster/' + b_, {})
@@ -85,7 +85,7 @@ async def main():
         await A.click('#evGate [data-newev]'); await A.click('#evYes'); await A.wait_for_timeout(1500)
         bid = 'b' + str(round(bk['savedAt'])) + '_' + str(bk.get('savedBy') or '')[:20]
         commit([{'op': 'set', 'path': R + '/roster/' + i, 'data': {**{k: v for k, v in bk['docs'][R + '/roster/' + i].items() if k != 'mergedInto'}, 'restoredAt': 1, 'restoreOf': bid, 'unmergedAt': 2}} for i in (a_, b_, c_)])  # 同じバックアップから戻したあと「元に戻す」をした人には unmergedAt がある
-        await A.wait_for_timeout(1500); await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details').open=true")
+        await A.wait_for_timeout(1500); await A.click('.nb[data-ph=rec]'); await A.evaluate("document.querySelector('#bkBox details:last-of-type').open=true")
         await A.set_input_files('#bkFile', '/tmp/v23_bk.json'); await A.wait_for_timeout(1000)
         if await A.locator('#bkRestoreGo').is_visible(): await A.click('#bkRestoreGo'); await A.click('#askYes'); await A.wait_for_timeout(3000)
         d = docs()

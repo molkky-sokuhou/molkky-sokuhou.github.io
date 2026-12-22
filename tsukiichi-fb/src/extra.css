@@ -193,3 +193,5 @@ ol.mini li.muted { display: block; }
 .simlist .btn small { margin-left: 6px; font-weight: 700; opacity: .8; }
 .rc .rcn { display: block; font-weight: 900; }
 .rc .rcn .pf { vertical-align: .08em; }
+.nasLine { margin: 8px 0; font-weight: 700; color: var(--good); }
+.nasLine.bad { color: var(--red); }

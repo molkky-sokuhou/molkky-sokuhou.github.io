@@ -102,7 +102,7 @@ async def main():
         get('/reset'); await ca.close(); ca, A = await mk(b, '3台目')
         await A.click('#evGate [data-newev]'); await A.click('#evYes'); await A.wait_for_timeout(1500)
         await A.click('.nb[data-ph=rec]'); await A.wait_for_timeout(300)
-        await A.evaluate("document.querySelector('#bkBox details').open=true")
+        await A.evaluate("document.querySelector('#bkBox details:last-of-type').open=true")
         await A.set_input_files('#bkFile', path); await A.wait_for_timeout(800)
         ok(await A.locator('#bkRestoreGo').is_visible(), '戻すものの件数が出る：' + await A.locator('#bkMsg').text_content())
         await A.click('#bkRestoreGo'); await A.click('#askYes'); await A.wait_for_timeout(3500)
