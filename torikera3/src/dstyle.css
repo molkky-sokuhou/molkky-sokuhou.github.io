@@ -232,6 +232,7 @@ body.lock{overflow:hidden}
 .ttv.wm .tk.l1 b,.ttv.wm .tk.l2 b{font-size:min(.74rem,3.1vw)}.ttv.wm .tk.l1 span,.ttv.wm .tk.l2 span{font-size:min(.68rem,2.85vw)}
 .ttv.wm .tk.k-mg b{font-size:min(.76rem,3.05vw)}.ttv.wm .tk.t-free b{font-size:min(.76rem,3.1vw)}
 .tth .h-mg{background:#ffd23f;color:#1c1c1c}
+.ttv.wm .tsel{white-space:pre-line}.gleg .mgl{white-space:nowrap}
 .tcol.c-mg{background:color-mix(in srgb,#ffd23f 14%,transparent)}
 .tk.k-mg{background:#ffd23f;color:#1c1c1c}
 .tk.t-rest{background:#d9d3c3;color:#2a2a2a}

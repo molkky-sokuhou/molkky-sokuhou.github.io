@@ -10,7 +10,8 @@ const MINI_RULE = {
 };
 /* ミニゲームのはじめの予定（要項の時刻）。当日の準備をするまでは、時間割にもこれを出す */
 const MINI0 = [{ id: 'm1', name: 'ドローショット王', at: '13:55', place: '29・30番コート', st: 'wait' }, { id: 'm2', name: '籠棒王', at: '14:40', place: '29・30番コート', st: 'wait' }, { id: 'm3', name: 'シークレットゲーム', at: '15:20', place: '29〜42番コート', st: 'wait' }];
-const MINI_WHO = '試合に負けて大会を終えた人なら、エキスパート・ビギナーどちらも参加できます（その時刻までに終えた人から。回を追うごとに参加できる人が増えます）。時間どおりに、現地で進めます。王には小さな賞品があります。';
+const MINI_JOIN = '自分の試合が全部終わった人が参加できます（エキスパートもビギナーも）。';
+const MINI_WHO = MINI_JOIN + '回を追うごとに、参加できる人が増えます。時間どおりに、現地で進めます。王には小さな賞品があります。';
 const miniRule = (g) => String(g.rule || MINI_RULE[g.id] || '').trim();
 const T = { teams: [], byId: {} };
 /* 組の呼び名。ビギナーは組なし（ENG.ALL）なので「全チーム」 */
@@ -217,7 +218,7 @@ function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k 
 if (typeof document !== 'undefined') document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.ttv .tk[data-info], .ttv .tk-pick'); if (!b) return; const v = b.closest('.ttv'), t = v && v.querySelector('.tsel'); if (!t) return; t.textContent = b.dataset.info; v.querySelectorAll('.tk.ksel').forEach((x) => x.classList.remove('ksel')); b.classList.add('ksel'); });
 /* タイムスケジュールを1枚の画像にする。画面に描いた時間割をそのまま写す（枠の位置・色・文字を読み取って描く）ので、画面と画像がずれない */
 function ttCanvas(ttv, SC) {
-  const R = ttv.getBoundingClientRect(), HEAD = 64, PAD = 12, G = ttv.querySelector('.ttg').getBoundingClientRect(), FOOT = 40;
+  const R = ttv.getBoundingClientRect(), HEAD = 64, PAD = 12, G = ttv.querySelector('.ttg').getBoundingClientRect(), wm = ttv.classList.contains('wm'), FOOT = wm ? 60 : 40;
   const skip = (el) => el.closest('[data-noimg], .tsel, .tclash, .gleg');
   const W = Math.ceil(R.width) + PAD * 2, H = Math.ceil(G.bottom - R.top) + HEAD + FOOT;
   const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
@@ -270,6 +271,7 @@ function ttCanvas(ttv, SC) {
   const fy = H - FOOT + 14; g.setLineDash([4, 3]); g.strokeStyle = cs.color; g.lineWidth = 2; g.strokeRect(PAD, fy, 22, 14); g.setLineDash([]);
   g.fillStyle = cs.color; g.font = `400 13px ${cs.fontFamily}`; g.textBaseline = 'top'; g.fillText('はじめの予定', PAD + 28, fy);
   g.strokeStyle = '#e0241a'; g.beginPath(); g.moveTo(PAD + 130, fy + 7); g.lineTo(PAD + 152, fy + 7); g.stroke(); g.fillText('いま', PAD + 158, fy);
+  if (wm) g.fillText('ミニゲームの黄色の枠の長さは目安です', PAD, fy + 22);
   return cv;
 }
 /* 共有：まず共有シート（LINEなど）。使えない・失敗した・閉じたときは、画像を重ねて出して保存できるようにする */
@@ -301,22 +303,19 @@ function ttShare(btn) {
 }
 if (typeof document !== 'undefined') document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.ttv .ttshare'); if (b) ttShare(b); });
 /* 時間割の「ミニゲーム」の列。時刻は「お知らせ・ミニゲーム」で決めたもの（試合の時刻を動かしても変わらない）。
-   終わりの時刻が決まっているのは、はじめの予定のシークレットゲームだけ。ほかは開始だけを出し、枠の長さは目安（次のミニゲームまで） */
-const MINI_DUR = { m1: 40, m2: 35, m3: 45 };
-const hmMin = (t) => { const x = /^\s*(\d{1,2})\s*[:：]\s*(\d{2})/.exec(String(t || '').normalize('NFKC')); return x && +x[1] < 24 && +x[2] < 60 ? +x[1] * 60 + +x[2] : null; };
+   参加者に見せる終わりの時刻（fin）は、決まっているもの（はじめの予定のままのシークレットゲーム）だけ。枠の長さは絵の都合なので、時刻として出さない */
+const MINI_DUR = { m1: 40, m2: 35, m3: 45 }, MINI_MIN = 35; /* MINI_MIN：1つぶんの名前と時刻が入る枠の長さ（分） */
+const hmMin = (t) => { const x = /^(\d{1,2}):(\d{2})(?:ごろ|頃)?$/.exec(String(t || '').normalize('NFKC').replace(/\s/g, '')); return x && +x[1] < 24 && +x[2] < 60 ? +x[1] * 60 + +x[2] : null; };
 function miniSlots(conf) {
-  const src = conf && Array.isArray(conf.mini) ? conf.mini : MINI0, by = {}, none = [];
+  const src = conf && Array.isArray(conf.mini) ? conf.mini : MINI0, none = [], L = [], list = [];
   src.forEach((g) => {
-    const at = hmMin(g.at), o = MINI0.find((x) => x.id === g.id), p = o ? hmMin(o.at) : null;
-    if (at == null) { none.push(g); return; }
-    (by[at] = by[at] || []).push({ g, p, dur: MINI_DUR[g.id] || 40 });
+    const at = hmMin(g.at), o = MINI0.find((x) => x.id === g.id), p = o ? hmMin(o.at) : null, dur = MINI_DUR[g.id] || 40;
+    if (at == null) none.push(g); else L.push({ g, at, p, dur, fin: g.id === 'm3' && p === at ? at + dur : null });
   });
-  const ts = Object.keys(by).map(Number).sort((a, b) => a - b);
-  const list = ts.map((at, i) => {
-    const L = by[at], one = L.length === 1 ? L[0] : null, dur = Math.max(...L.map((x) => x.dur));
-    return { start: at, end: Math.min(at + dur, i + 1 < ts.length ? ts[i + 1] : Infinity), L, p: one ? one.p : null, dur,
-      fix: !!(one && one.g.id === 'm3' && one.p === at) };
-  });
+  L.sort((a, b) => a.at - b.at);
+  /* 開始が近い（同じをふくむ）ものは1つの枠にまとめ、中に1つずつ名前と時刻を出す */
+  L.forEach((x) => { const c = list[list.length - 1]; if (c && x.at < c.start + MINI_MIN * c.L.length) c.L.push(x); else list.push({ start: x.at, L: [x] }); });
+  list.forEach((c, i) => { const e = Math.max(c.start + MINI_MIN * c.L.length, ...c.L.map((x) => x.at + x.dur)); c.end = i + 1 < list.length ? Math.min(e, list[i + 1].start) : e; });
   return { list, none };
 }
 function ganttHTML(conf, divs) {
@@ -364,17 +363,20 @@ function ganttHTML(conf, divs) {
     let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x), LP[d][x.key] || 0, LC[d]['!' + x.key])).join('');
     if (d === 'bg' && award) { const last = L[L.length - 1]; const free = (a, b, t) => { if (b - a >= 30) html += `<div class="tk t-free" style="top:${y(a)};height:${h(a, b)}"><b>${t.replace('・', '・<wbr>')}</b><span>${ENG.hm(a)}〜</span></div>`; };
       const r3 = L.find((x) => x.key === 'r3'), aw = L.find((x) => x.key === 'aw');
-      if (r3 && aw) free(r3.end, aw.start, 'ミニゲーム・観戦'); if (last) free(last.end, award.start, '決勝の観戦'); }
+      if (r3 && aw) free(r3.end, aw.start, mini.list.some((c) => c.L.some((m) => m.at < aw.start && (m.at >= r3.end || (m.g.st !== 'done' && m.at + m.dur > r3.end)))) ? 'ミニゲーム・観戦' : '自由時間・観戦'); if (last) free(last.end, award.start, '決勝の観戦'); }
     return `<div class="tcol c-${d}">${html}</div>`;
   };
-  const miniCol = () => `<div class="tcol c-mg">${mini.list.map((x) => {
-    const diff = x.p == null ? 0 : x.start - x.p, note = diff ? (diff < 0 ? -diff + '分早い' : diff + '分おそい') : '';
-    const nm = x.L.map((o) => o.g.name).join('／'), tm = ENG.hm(x.start) + (x.fix ? '〜' + ENG.hm(x.end) : 'ごろ〜');
-    const done = x.L.every((o) => o.g.st === 'done'), on = x.L.some((o) => o.g.st === 'call' || o.g.st === 'run');
-    const kana = esc(nm).replace(/シークレットゲーム/g, 'シークレット<wbr>ゲーム').replace(/ドローショット王/g, 'ドロー<wbr>ショット王');
-    const info = 'ミニゲーム「' + nm + '」　' + tm + x.L.map((o) => (o.g.place ? '　' + o.g.place : '')).filter((v, i, a) => a.indexOf(v) === i).join('') + (note ? '（はじめの予定 ' + ENG.hm(x.p) + '。' + note + '）' : '') + '　試合が終わった人が参加できます';
-    return (note ? `<u class="tplan" style="top:${y(x.p)};height:${h(x.p, x.p + x.dur)}"></u>` : '')
-      + `<div data-k="${esc(x.L[0].g.id)}" data-info="${esc(info)}" class="tk k-mg ${on ? 'kon' : ''} ${done ? 'kend' : ''}" style="top:${y(x.start)};height:${h(x.start, x.end)}"><b>${kana}</b><span>${tm.replace('〜', '〜<wbr>')}</span>${note ? `<em>${note}</em>` : ''}</div>`;
+  const miniCol = () => `<div class="tcol c-mg">${mini.list.map((c) => {
+    const one = c.L.map((x) => {
+      const diff = x.p == null ? 0 : x.at - x.p, note = diff ? (diff < 0 ? -diff + '分早い' : diff + '分おそい') : '';
+      const tm = ENG.hm(x.at) + (x.fin ? '〜' + ENG.hm(x.fin) : 'ごろ〜'), st = { call: '集合中', run: '進行中', done: '終わり' }[x.g.st] || '';
+      const nm = esc(x.g.name).replace(/シークレットゲーム/g, 'シークレット<wbr>ゲーム').replace(/ドローショット王/g, 'ドロー<wbr>ショット王');
+      return { info: '「' + x.g.name + '」　' + tm + (x.g.place ? '　' + x.g.place : '') + (st ? '　' + st : '') + (note ? '（はじめの予定 ' + ENG.hm(x.p) + '。' + note + '）' : ''),
+        plan: note ? `<u class="tplan" style="top:${y(x.p)};height:${h(x.p, x.p + x.dur)}"></u>` : '',
+        html: `<b>${nm}</b><span>${tm.replace('〜', '〜<wbr>')}</span>${note ? `<em>${note}</em>` : ''}` };
+    });
+    const on = c.L.some((x) => x.g.st === 'call' || x.g.st === 'run'), done = c.L.every((x) => x.g.st === 'done');
+    return one.map((o) => o.plan).join('') + `<div data-k="${esc(c.L.map((x) => x.g.id).join(' '))}" data-info="${esc('ミニゲーム\n' + one.map((o) => o.info).join('\n') + '\n' + MINI_JOIN)}" class="tk k-mg ${on ? 'kon' : ''} ${done ? 'kend' : ''}" style="top:${y(c.start)};height:${h(c.start, c.end)}">${one.map((o) => o.html).join('')}</div>`;
   }).join('')}</div>`;
   const hasM = mini.list.length > 0;
   const span = (s, p, label, clash) => `<div class="tspan">${block(s, p, 't-cer', label, 0, 0, clash)}</div>`;
@@ -396,5 +398,5 @@ function ganttHTML(conf, divs) {
     ${mini.none.length ? `<p class="note" data-noimg>時刻が決まっていないミニゲーム：${mini.none.map((g) => esc(g.name)).join('、')}</p>` : ''}
     <p class="tsel" aria-live="polite">枠をタップすると、くわしい時刻が出ます</p>
     <button type="button" class="btn sub ttshare" data-noimg>画像で共有（LINEなどに送る）</button>
-    <p class="note gleg"><u class="tplan"></u>はじめの予定　<b class="tnowl"></b>いま</p></div>`;
+    <p class="note gleg"><u class="tplan"></u>はじめの予定　<b class="tnowl"></b>いま${hasM ? '<span class="mgl">黄色の枠の長さは目安です</span>' : ''}</p></div>`;
 }

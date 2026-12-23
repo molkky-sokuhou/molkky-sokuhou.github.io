@@ -111,6 +111,16 @@ async def main():
         for _ in range(14): await adm.evaluate(FILL, 'br'); await adm.wait_for_timeout(500)
         semi = await adm.evaluate("(() => { const m = window.__t3a.A.ms.find(m => m.div==='ex' && m.st==='top' && m.slot==='sf' && m.res); return m && m.teams[1]; })()")
         if semi: await as_(semi); check('じゃんけん' in await pl.inner_text('.guide'), '準決勝で負けた：じゃんけんの案内')
+        # ミニゲームの時刻：読めない形は保存しない・全角はそろえる。集合の案内は、決勝・下位の決勝に勝ったチームにも出る
+        await adm.click('[data-tab=news]'); await adm.wait_for_timeout(300)
+        await adm.fill('[data-mg="2"] [data-f=at]', '15:200'); await adm.click('[data-mg="2"] [data-ms=save]'); await adm.wait_for_timeout(400)
+        check(await adm.evaluate("window.__t3a.A.conf.mini[2].at") == '15:20', '運営：読めない時刻は保存しない')
+        await adm.fill('[data-mg="2"] [data-f=at]', '１５：２０ごろ'); await adm.click('[data-mg="2"] [data-ms=call]'); await adm.wait_for_timeout(600)
+        check(await adm.evaluate("(g => g.at + g.st)(window.__t3a.A.conf.mini[2])") == '15:20call', '運営：全角・「ごろ」つきの時刻はそろえて保存')
+        for q, l in [("m.div==='bg' && m.st==='top' && m.final", 'ビギナー優勝'), ("m.div==='bg' && m.st==='low' && m.rnd===m.R", 'ビギナー下位の優勝')]:
+            w = await adm.evaluate("(() => { const T = window.__t3a, m = T.A.ms.find(m => %s && m.res); return m && T.ENG.outcome(m, () => 0).order[0]; })()" % q)
+            check(bool(w), l + 'のチームがいる'); await as_(w); check('の集合' in await pl.inner_text('#paneMe'), l + 'にも、ミニゲームの集合の案内が出る')
+        await upd("n.mini[2].st = 'wait'")
         await adm.click('[data-tab=rank]'); await adm.wait_for_timeout(300); await D.order_all(adm, '[data-jk]', 'data-jk')
         await adm.click('[data-tab=run]'); await adm.wait_for_timeout(400)
         for d in ['ex', 'bg']: await adm.click('[data-act=pubFinal][data-div=%s]' % d); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(700)

@@ -34,11 +34,11 @@ async def main():
                 hd = await pg.eval_on_selector_all('.tth b', "L => L.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.innerText)"); check(not hd, t + '：見出しが切れない %s' % hd)
                 if SHOT: await pg.locator('.ttv').first.screenshot(path=str(SHOT / ('mini_%d_%d_%d.png' % (w, fs, dark))))
                 if w == 375 and fs == 16 and not dark:
-                    await pg.click('.tcol.c-mg .tk[data-k=m1]'); s = await pg.inner_text('.tsel'); check('ドローショット王' in s and '29・30番コート' in s and '試合が終わった人' in s, '押すと、場所と参加できる人が出る')
+                    await pg.click('.tcol.c-mg .tk[data-k=m1]'); s = await pg.inner_text('.tsel'); check('ドローショット王' in s and '29・30番コート' in s and '自分の試合が全部終わった人' in s, '押すと、場所と参加できる人が出る')
                     if SHOT:
                         import base64
                         u = await pg.evaluate("window.__t3d.ttPng(document.querySelector('.ttv'))"); (SHOT / 'mini_share.png').write_bytes(base64.b64decode(u.split(',')[1]))
-                    async def draw(conf): 
+                    async def draw(conf):
                         await pg.evaluate("(c) => { const d = document.createElement('div'); d.innerHTML = window.__t3d.ganttHTML(c, ['ex', 'bg']); document.querySelector('.ttv').replaceWith(d.firstElementChild); }", conf); return await pg.eval_on_selector_all('.tcol.c-mg .tk', CARDS)
                     M = lambda **k: [dict(id='m1', name='ドローショット王', at='13:55', place='A', st='wait'), dict(id='m2', name='籠棒王', at='14:40', place='A', st='wait'), dict(id='m3', name='シークレットゲーム', at='15:20', place='B', st='wait')]
                     base = await draw({'mini': M()})
@@ -47,8 +47,20 @@ async def main():
                     check('16:15' not in c[2][1] and '15:30ごろ〜' in c[2][1], '時刻を動かしたシークレットゲームは、決まっていない終わりの時刻を出さない')
                     if SHOT: await pg.locator('.ttv').first.screenshot(path=str(SHOT / 'mini_moved.png'))
                     c = await draw({'mini': M(), 'sch': {'ex': {'r1': {'dur': 60}}}}); check([x[2] for x in c] == [x[2] for x in base], '試合の時刻が動いても、ミニゲームは決めた時刻のまま')
-                    m = M(); m[0]['at'] = ''; m[1]['at'] = '15:20'; c = await draw({'mini': m}); check(len(c) == 1 and '籠棒王／' in c[0][1] and 'ドローショット王' in await pg.inner_text('.ttv > p.note'), '同じ時刻は1つの枠に、時刻なしは下に名前を出す')
-                    m = M(); m[0]['name'] = '<img src=x onerror=alert(1)>'; await draw({'mini': m}); check(await pg.locator('.ttv img').count() == 0, '名前は文字として出す')
+                    m = M(); m[0]['at'] = ''; m[1]['at'] = '15:20'; c = await draw({'mini': m}); check(len(c) == 1 and '籠棒王 15:20ごろ〜' in c[0][1] and '16:05' in c[0][1] and 'ドローショット王' in await pg.inner_text('.ttv > p.note'), '同じ時刻は1つの枠に1つずつ時刻つきで、時刻なしは下に名前を出す')
+                    await pg.click('.tcol.c-mg .tk'); s = await pg.inner_text('.tsel'); check('「籠棒王」　15:20ごろ〜　A' in s and '「シークレットゲーム」　15:20〜16:05　B' in s, 'まとめた枠を押すと、ゲームごとに時刻と場所が出る')
+                    CUT = "L => L.filter(e => e.scrollHeight > e.clientHeight + 1).map(e => e.innerText)"
+                    async def fits(): return not await pg.eval_on_selector_all('.tcol.c-mg .tk', CUT)
+                    m = M(); m[1]['at'] = '15:40'; c = await draw({'mini': m}); check('16:05' in ' '.join(x[1] for x in c) and '〜 15:40' not in ' '.join(x[1] for x in c) and '〜15:40' not in ' '.join(x[1] for x in c) and await fits(), '籠棒王を15:40にしても、シークレットゲームの終わりは16:05のまま')
+                    if SHOT: await pg.locator('.ttv').first.screenshot(path=str(SHOT / 'mini_group.png'))
+                    m = M(); m[1]['at'] = '13:56'; c = await draw({'mini': m}); check(len(c) == 2 and '13:55' in c[0][1] and '13:56' in c[0][1] and await fits(), '1分ちがいでも、両方の名前と時刻が読める')
+                    m = M(); m[0]['at'], m[1]['at'] = '14:40', '13:55'; c = await draw({'mini': m}); check([x[0] for x in c] == ['m2', 'm1', 'm3'] and '45分早い' in c[0][1] and '45分おそい' in c[1][1] and await fits(), '順番を入れ替えても、差は元の予定から数える')
+                    m = M() + [dict(id='m4', name='追加ゲーム', at='16:30', place='', st='wait')]; c = await draw({'mini': m}); check(len(c) == 4 and '16:30ごろ〜' in c[3][1], '4つ目を足しても出る')
+                    for bad in ['14:400', '13:55→14:05', '24:00', '9:5', 'あとで']:
+                        m = M(); m[0]['at'] = bad; c = await draw({'mini': m}); check(len(c) == 2, '読めない時刻（%s）は、時間割に出さない' % bad)
+                    m = M(); m[2]['at'] = '14:00'; m[0]['at'] = m[1]['at'] = '13:20'; await draw({'mini': m}); check('自由時間・観戦' in await pg.inner_text('.tcol.c-bg'), 'その時間にミニゲームがなければ、ビギナーの空き時間に「ミニゲーム」と出さない')
+                    m[1]['at'] = '15:00'; await draw({'mini': m}); x = 'ミニゲーム・観戦' in await pg.inner_text('.tcol.c-bg'); m[1]['st'] = 'done'; await draw({'mini': m}); check(x and '自由時間・観戦' in await pg.inner_text('.tcol.c-bg'), '空き時間の前に始まって、もう終わったミニゲームは案内しない')
+                    m = M(); m[0]['name'] = '<img src=x onerror=alert(1)>'; m[0]['place'] = '<img src=x>'; await draw({'mini': m}); await pg.click('.tcol.c-mg .tk'); check(await pg.locator('.ttv img').count() == 0 and '<img src=x>' in await pg.inner_text('.tsel'), '名前は文字として出す')
                     await draw({'mini': []}); check(await pg.locator('.ttv.wm').count() == 0 and await pg.locator('.tth b').count() == 2, 'ミニゲームがなければ2列のまま')
                 await ctx.close()
         check(not errs, 'エラーなし %s' % errs); await b.close()

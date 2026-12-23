@@ -269,7 +269,7 @@ function miniList() {
   const st = (g) => ({ call: '<b class="mst on">集合中</b>', run: '<b class="mst on">進行中</b>', done: g.king ? `<span class="mst">王：${esc(g.king)}</span>` : '<span class="mst">終わり</span>' }[g.st] || '');
   return `<h2 class="bar">ミニゲーム</h2><p class="note">${esc(MINI_WHO)}</p><div class="mlist">${L.map((g) => `<details data-mr="l${esc(g.id)}" ${D.mOpen === 'l' + g.id ? 'open' : ''}><summary><span class="mat">${esc(g.at || '')}${g.at ? 'ごろ' : ''}</span><b>${esc(g.name)}</b>${st(g)}</summary><p class="mpl">場所：${esc(g.place || '本部で案内します')}</p><p>${esc(miniRule(g) || 'ルールは集合のときに説明します。')}</p></details>`).join('')}</div>`;
 }
-/* ミニゲーム：試合が終わったチーム（負けた・全部終わった）の画面に案内 */
+/* ミニゲーム：自分の試合が全部終わったチームの画面に案内 */
 function isOut(id) {
   const all = D.grp.concat(D.brk.top || [], D.brk.low || []), stage = ((D.conf[(T.byId[id] || {}).div] || {}).stage) || 'pre';
   if (stage === 'pre' || stage === 'conf') return false;
@@ -277,10 +277,14 @@ function isOut(id) {
   if (!br.length) return true;
   return br.some((m) => { const oc = ENG.outcome(m, rankOfAll); return oc.done && oc.order && oc.order[0] !== id; });
 }
+/* 最後まで勝って、決勝・下位の決勝も終わったチーム（ミニゲームには参加できる） */
+function wonAll(id) {
+  return (D.brk.top || []).concat(D.brk.low || []).some((m) => (m.final || (m.st === 'low' && m.R && m.rnd === m.R)) && (m.teams || []).includes(id) && ENG.outcome(m, rankOfAll).done);
+}
 function miniCard(me) {
   const L = ((D.conf && D.conf.mini) || []).filter((g) => g.st === 'call' || g.st === 'run' || (g.st === 'done' && g.king && Date.now() - (g.at2 || 0) < 40 * 60000));
   if (!L.length) return '';
-  const out = isOut(me.id);
+  const out = isOut(me.id) || wonAll(me.id);
   return L.map((g) => {
     if (g.st === 'done') return `<div class="mini"><p class="mh2">ミニゲーム「${esc(g.name)}」</p><p>王が決まりました：<b>${esc(g.king)}</b></p></div>`;
     if (!out) return '';
