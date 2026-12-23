@@ -2211,7 +2211,7 @@ function ganttHTML(conf, divs) {
     let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x), LP[d][x.key] || 0, LC[d]['!' + x.key])).join('');
     if (d === 'bg' && award) { const last = L[L.length - 1]; const free = (a, b, t) => { if (b - a >= 30) html += `<div class="tk t-free" style="top:${y(a)};height:${h(a, b)}"><b>${t.replace('・', '・<wbr>')}</b><span>${ENG.hm(a)}〜</span></div>`; };
       const r3 = L.find((x) => x.key === 'r3'), aw = L.find((x) => x.key === 'aw');
-      if (r3 && aw) free(r3.end, aw.start, mini.list.some((c) => c.L.some((m) => m.at < aw.start && m.at + m.dur > r3.end)) ? 'ミニゲーム・観戦' : '自由時間・観戦'); if (last) free(last.end, award.start, '決勝の観戦'); }
+      if (r3 && aw) free(r3.end, aw.start, mini.list.some((c) => c.L.some((m) => m.at < aw.start && (m.at >= r3.end || (m.g.st !== 'done' && m.at + m.dur > r3.end)))) ? 'ミニゲーム・観戦' : '自由時間・観戦'); if (last) free(last.end, award.start, '決勝の観戦'); }
     return `<div class="tcol c-${d}">${html}</div>`;
   };
   const miniCol = () => `<div class="tcol c-mg">${mini.list.map((c) => {
