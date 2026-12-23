@@ -2078,7 +2078,16 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.22-4', FB_VER = '13.2.0', OWNER = 'maruokaken19871028@gmail.com';
+  var VER = '2026.12.23-1', FB_VER = '13.2.0';
+  /* 持ち主のアドレスは公開ページに書かない。ログインした人のアドレスの指紋が合うかで見分ける（画面の出し分け用。守りはルール）。練習は OWNER_TRY */
+  var OWNER_FP = '5ac7841c26482187', OWNER_TRY = 'owner@example.com';
+  function mailFp(m) {
+    var a = 0xdeadbeef, b = 0x41c6ce57, t = 'uzushio:' + m;
+    for (var i = 0; i < t.length; i++) { var k = t.charCodeAt(i); a = Math.imul(a ^ k, 2654435761); b = Math.imul(b ^ k, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return ('0000000' + (b >>> 0).toString(16)).slice(-8) + ('0000000' + (a >>> 0).toString(16)).slice(-8);
+  }
+  function isOwnerMail(m) { return !!m && (FAKE ? m === OWNER_TRY : mailFp(m) === OWNER_FP); }
   /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
   var RULES_NO = 8;  // 8：当日PINを全員共通の4けたに（本体の pin）。PINの確かめ（pinok）
   var RULES_NO_PREV = 7;  // 7：渦ノ極の日程調整（nittei/）を足した
@@ -2239,13 +2248,15 @@ window.UZFB_OWN = true;
   var C = { main: null, raw: null, oc: null, req: [], reqp: {}, res: [], gotBase: false, gotReq: false, gotRes: false };
   var unsubs = [], staffOn = false, user = null, rulesState = '', firstData = null;
 
-  function rulesText() {
+  /* ルールに入れる持ち主のアドレスは、いまログインしている持ち主本人のもの。違う人・空のままでは作らない（持ち主が入れなくなるルールを公開しない） */
+  function rulesText(mail) {
+    if (!isOwnerMail(mail)) throw new Error('持ち主のアカウントでログインしているときだけ公開できます');
     return "rules_version = '2';\n" +
 "// 渦潮 エントリー・当日  データベース " + DBID + "  ルールの版 " + RULES_NO + "\n" +
 "service cloud.firestore {\n" +
 "  match /databases/{database}/documents {\n" +
 "    function google() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }\n" +
-"    function owner() { return google() && request.auth.token.email == '" + OWNER + "'; }\n" +
+"    function owner() { return google() && request.auth.token.email == '" + mail + "'; }\n" +
 "    function staff() { return owner() || (google() && exists(/databases/$(database)/documents/uzadmin/members)\n" +
 "      && request.auth.token.email in get(/databases/$(database)/documents/uzadmin/members).data.emails); }\n" +
 "    function raw(box) { return get(/databases/$(database)/documents/uz/$(box)/pub/raw).data; }\n" +
@@ -2344,7 +2355,7 @@ window.UZFB_OWN = true;
 "  }\n" +
 "}\n";
   }
-  U.rules = rulesText;
+  U.rules = function () { return rulesText(user && user.email); };
 
   /* 練習用の模擬サーバー：このブラウザの localStorage に保存（同じブラウザのタブどうしで共有＝2台の代わり）。
      判定は上のルールと同じ。U.net = 'off' で電波なし、'slow' で返事が25秒来ない */
@@ -2358,7 +2369,7 @@ window.UZFB_OWN = true;
     window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(K) === 0) fire(); });
     var me = function () { try { return JSON.parse(sessionStorage.getItem(UK) || 'null'); } catch (e) { return null; } };
     var isStaff = function () { var u = me(); var members = dbGet()['uzadmin/members'] || {};
-      return !!u && u.verified === true && u.provider === 'google.com' && (u.email === OWNER || (members.emails || []).indexOf(u.email) >= 0); };
+      return !!u && u.verified === true && u.provider === 'google.com' && (isOwnerMail(u.email) || (members.emails || []).indexOf(u.email) >= 0); };
     var deny = function () { var e = new Error('permission-denied'); e.code = 'permission-denied'; return e; };
     var later = function (fn) {
       return new Promise(function (res, rej) {
@@ -2441,7 +2452,7 @@ window.UZFB_OWN = true;
           dbPutDocs(d, items.map(function (it) { return it.path; })); return true;
         });
       },
-      set: function (path, data) { return later(function () { if (!isStaff() || (path.startsWith('uzadmin/') && me().email !== OWNER)) throw deny(); var d = dbGet(); d[path] = stamp(data, Date.now()); dbPutDocs(d, [path]); }); },
+      set: function (path, data) { return later(function () { if (!isStaff() || (path.startsWith('uzadmin/') && !isOwnerMail(me().email))) throw deny(); var d = dbGet(); d[path] = stamp(data, Date.now()); dbPutDocs(d, [path]); }); },
       txn: function (path, fn) {
         return later(function () {
           if (!isStaff()) throw deny();
@@ -2453,7 +2464,7 @@ window.UZFB_OWN = true;
       },
       auth: {
         user: me,
-        signIn: function () { sessionStorage.setItem(UK, JSON.stringify({ email: OWNER, verified: true, provider: 'google.com', uid: 'fake-owner', displayName: '練習の運営' })); return Promise.resolve(); },
+        signIn: function () { sessionStorage.setItem(UK, JSON.stringify({ email: OWNER_TRY, verified: true, provider: 'google.com', uid: 'fake-owner', displayName: '練習の運営' })); return Promise.resolve(); },
         signOut: function () { sessionStorage.removeItem(UK); return Promise.resolve(); },
         onChange: function (cb) { setTimeout(function () { cb(me()); }, 0); }
       },
@@ -2785,7 +2796,7 @@ window.UZFB_OWN = true;
         for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf('uztry|uz/' + BOX) === 0) localStorage.removeItem(k); }
         if (clearDev) clearDev();   // 前の練習の未送信・自分の名前（印を取ったあとで消す）
       }
-      sessionStorage.setItem('uztry_user', JSON.stringify({ email: OWNER, verified: true, provider: 'google.com', uid: 'try-owner', displayName: 'おためし' }));
+      sessionStorage.setItem('uztry_user', JSON.stringify({ email: OWNER_TRY, verified: true, provider: 'google.com', uid: 'try-owner', displayName: 'おためし' }));
     } catch (e) { return Promise.reject(new Error('この端末に保存できないため、おためしを使えません（プライベートブラウズなど）')); }
     var off = function () { try { sessionStorage.removeItem('uztry_user'); var l2 = JSON.parse(localStorage.getItem(LOCK) || 'null'); if (l2 && l2.id === mine) localStorage.removeItem(LOCK); } catch (e) {} };
     C.main = null;
@@ -3037,13 +3048,13 @@ window.UZFB_OWN = true;
       h += '<p class="lead">申込の確認・当日の受付と進行・結果の修正・設定を行う画面です。運営のGoogleアカウントでログインしてください。</p><div class="card"><button class="btn wide" id="fbIn">' + (FAKE ? '練習の運営としてログイン' : 'Googleでログイン') + '</button><p class="errmsg" id="fbMsg">' + esc(loginMsg) + '</p></div>';
     } else {
       var who = esc(u.email || '');
-      var msg = rulesState === 'denied' ? (u.email === OWNER ? '渦潮のデータベースのルールが、まだ公開されていません（または古いです）。下の「ルールを公開」を押してください。' : 'このアカウント（' + who + '）は運営に登録されていません。マルックさんに「運営メンバー」への追加を頼んでください。')
+      var msg = rulesState === 'denied' ? (isOwnerMail(u.email) ? '渦潮のデータベースのルールが、まだ公開されていません（または古いです）。下の「ルールを公開」を押してください。' : 'このアカウント（' + who + '）は運営に登録されていません。マルックさんに「運営メンバー」への追加を頼んでください。')
         : rulesState === 'nodb' ? '渦潮のデータベースがまだありません。Firebaseのコンソールの「Firestore Database」で作ってください（データベースIDは (default) のまま）。'
         : rulesState === 'offline' ? '電波がないため確かめられません。電波の良い場所で開き直してください。'
         : rulesState === 'timeout' ? 'Firebaseから15秒返事がありません。下の「もう一度確かめる」を押してください。'
         : rulesState ? '確かめられませんでした（' + esc(rulesState) + '）。開き直してください。' : '確かめています…';
       h += '<div class="card"><p style="margin-top:0">' + who + ' でログイン中</p><p>' + msg + '</p>'
-        + (u.email === OWNER && rulesState === 'denied' ? '<button class="btn wide" id="fbPub">ルールを公開</button><p class="small muted">Googleの許可の画面が出たら「許可」を押してください。1分ほどで切り替わり、自動で開きます。</p><button class="btn wide ghost" id="fbRe2">もう一度確かめる</button>' : '')
+        + (isOwnerMail(u.email) && rulesState === 'denied' ? '<button class="btn wide" id="fbPub">ルールを公開</button><p class="small muted">Googleの許可の画面が出たら「許可」を押してください。1分ほどで切り替わり、自動で開きます。</p><button class="btn wide ghost" id="fbRe2">もう一度確かめる</button>' : '')
         + (rulesState && rulesState !== 'denied' ? '<button class="btn wide" id="fbRe">もう一度確かめる</button>' : '')
         + '<p class="errmsg" id="fbMsg">' + esc(loginMsg) + '</p><button class="btn ghost" id="fbOut">ログアウト</button></div>';
     }
@@ -3052,7 +3063,7 @@ window.UZFB_OWN = true;
     if (b) b.onclick = function () { loginMsg = ''; D.auth.signIn().then(function () { if (FAKE) checkStaff(D.auth.user()); }, function (e) { if (e && e.code === 'auth/popup-closed-by-user') return; loginMsg = 'ログインできませんでした（' + ((e && e.code) || e) + '）'; renderLoginBox(); }); };
     var o = document.getElementById('fbOut'); if (o) o.onclick = function () { U.signOut(); };
     var pb = document.getElementById('fbPub'); if (pb) { prep(); pb.onclick = function () { if (!CID || !GSI) { setMsg('準備しています…'); prep(); setTimeout(publishRules, 1200); } else publishRules(); }; }
-    var cp = document.getElementById('fbCopy'); if (cp) cp.onclick = function () { var t = rulesText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { loginMsg = 'ルールをコピーしました。コンソールに貼り付けて「公開」を押してください'; renderLoginBox(); }, function () { var ta = document.createElement('textarea'); ta.value = t; ta.rows = 8; ta.style.width = '100%'; cp.after(ta); ta.select(); }); };
+    var cp = document.getElementById('fbCopy'); if (cp) cp.onclick = function () { var t = rulesText(user && user.email); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { loginMsg = 'ルールをコピーしました。コンソールに貼り付けて「公開」を押してください'; renderLoginBox(); }, function () { var ta = document.createElement('textarea'); ta.value = t; ta.rows = 8; ta.style.width = '100%'; cp.after(ta); ta.select(); }); };
     var r2 = document.getElementById('fbRe2'); if (r2) r2.onclick = function () { loginMsg = ''; checkStaff(user); };
     var rb = document.getElementById('fbRe'); if (rb) rb.onclick = function () { checkStaff(user); };
   }
@@ -3070,7 +3081,7 @@ window.UZFB_OWN = true;
   function prep() { if (FAKE) return; D.deployClientId().then(function (c) { CID = c || ''; }, function () {}); loadGsi().then(function () { GSI = true; }, function () {}); }
   function publishRules() {
     if (FAKE) { setMsg('練習では公開しません'); return; }
-    if (!user || user.email !== OWNER) return setMsg('ルールの公開は、マルックさんのアカウントだけができます');
+    if (!user || !isOwnerMail(user.email)) return setMsg('ルールの公開は、マルックさんのアカウントだけができます');
     if (RS.busy) return;
     if (RS.token && RS.exp > Date.now() + 60000) return doPublish();
     if (!CID || !GSI) { setMsg('準備中です。数秒待ってから、もう一度押してください'); prep(); return; }
@@ -3085,10 +3096,11 @@ window.UZFB_OWN = true;
     }).requestAccessToken();
   }
   function doPublish() {
+    var text; try { text = rulesText(user && user.email); } catch (e) { RS.token = ''; return setMsg(e.message); }
     RS.busy = true; setMsg('公開しています…');
     var H = { Authorization: 'Bearer ' + RS.token, 'Content-Type': 'application/json' }, base = 'https://firebaserules.googleapis.com/v1/projects/' + CONFIG.projectId;
     var rel = 'projects/' + CONFIG.projectId + '/releases/cloud.firestore/' + DBID;
-    fetch(base + '/rulesets', { method: 'POST', headers: H, body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rulesText() }] } }) })
+    fetch(base + '/rulesets', { method: 'POST', headers: H, body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: text }] } }) })
       .then(function (r1) { if (!r1.ok) throw new Error('ルールを送れませんでした（' + r1.status + '）'); return r1.json(); })
       .then(function (rs) {
         return fetch('https://firebaserules.googleapis.com/v1/' + rel, { method: 'PATCH', headers: H, body: JSON.stringify({ release: { name: rel, rulesetName: rs.name } }) }).then(function (r2) {
@@ -3107,7 +3119,7 @@ window.UZFB_OWN = true;
 
   /* ---------- 設定タブの「システム」 ---------- */
   U.sysCard = function (p) {
-    var isOwner = user && user.email === OWNER;
+    var isOwner = !!user && isOwnerMail(user.email);
     var h = '<h3>システム（Firebase）</h3><div class="card adm-sec"><p style="margin-top:0">版 ' + esc(VER) + ' ・ ルールの版 ' + RULES_NO + ' ・ 置き場所 ' + esc(BOX) + (FAKE ? '（練習：このブラウザの中だけ）' : '') + '</p>'
       + '<p class="muted">ログイン中：' + esc(user && user.email || '') + '</p>'
       + (isOwner && !FAKE ? '<button class="btn ghost sm" id="sysPub">ルールを公開し直す</button> ' : '')
@@ -5191,7 +5203,7 @@ window.UZFB_OWN = true;
     return '<details class="card"><summary class="small" style="cursor:pointer">「ルールを公開し直す」がうまくいかないとき</summary><p class="small muted">Firebase のコンソールの「Firestore Database」→「ルール」に、下でコピーした文字を貼り付けて「公開」を押しても同じです。</p><button class="btn ghost sm" id="ruC">ルールの文字をコピー</button></details>';
   }
   function bindRules() {
-    var rc = $('ruC'); if (rc) rc.onclick = function () { var t = FB.rules(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('ルールをコピーしました'); }, function () { openSheet('<textarea rows="10" style="width:100%;font-size:12px">' + esc(t) + '</textarea><div class="btns"><button class="btn" data-close>閉じる</button></div>'); }); };
+    var rc = $('ruC'); if (rc) rc.onclick = function () { var t; try { t = FB.rules(); } catch (e) { toast('ルールのコピーは、マルックさんのアカウントだけができます'); return; } (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('ルールをコピーしました'); }, function () { openSheet('<textarea rows="10" style="width:100%;font-size:12px">' + esc(t) + '</textarea><div class="btns"><button class="btn" data-close>閉じる</button></div>'); }); };
   }
   // 運営：渦潮・渦ノ道・渦ノ極を切り替える（本番どうし・テストどうし）
   function switchSheet() {
