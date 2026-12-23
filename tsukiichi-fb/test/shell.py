@@ -50,11 +50,11 @@ with sync_playwright() as p:
     seed(); a = page('admin/'); a.wait_for_function("__tk.S.pub"); v = page('')
     for w, h in [(320, 568), (360, 640), (360, 800), (375, 667), (402, 812), (402, 874), (412, 915), (430, 932)]:
         v.set_viewport_size({'width': w, 'height': h})
-        for t in ['team', 'match', 'rank', 'rules']:
+        for t in ['team', 'rank', 'rules']:
             v.click('#t-' + t); v.evaluate("window.scrollTo(0,1e6)"); v.wait_for_timeout(50)
             r = v.evaluate(f"({{nav:{BOT}('#tabs'),h:innerHeight,x:document.documentElement.scrollWidth-innerWidth,hd:Math.round(document.querySelector('header').getBoundingClientRect().top),ver:document.querySelector('.mk-ver').getBoundingClientRect().bottom,top:document.querySelector('#tabs').getBoundingClientRect().top}})")
             if not (r['nav'] == h and r['x'] <= 0 and r['hd'] == 0 and r['ver'] <= r['top']): ok(False, f'参加者 {w} {t} {r}')
-    ok(True, '参加者画面：8つの大きさ・4つのタブで、メニューは下、帯は上のまま')
+    ok(True, '参加者画面：8つの大きさ・3つのタブで、メニューは下、帯は上のまま')
     v.click('#t-rules'); v.click('.toc a[href="#r-faq"]'); v.wait_for_timeout(900)
     r = v.evaluate("[document.querySelector('#r-faq').getBoundingClientRect().top,document.querySelector('header').getBoundingClientRect().bottom]"); ok(r[0] >= r[1] - 1 and v.evaluate("window.pageYOffset") > 100, '目次から飛ぶと、見出しが帯の下に出る ' + str(r))
     d = page('', 1200, 800, False); ok(d.evaluate(BOT + "('#tabs')") == 800, 'パソコンでも下')

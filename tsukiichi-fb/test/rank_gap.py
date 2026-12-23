@@ -25,7 +25,7 @@ with sync_playwright() as p:
         tab.set_viewport_size(dict(width=w,height=800))
         for big in [False,True]:
             tab.evaluate("b=>document.documentElement.classList.toggle('bigtext',b)",big)
-            assert tab.evaluate("document.querySelector('#rankBody table').getBoundingClientRect().right<=innerWidth"),(w,big)
+            assert tab.evaluate("document.querySelector('#rankBody .rlist').getBoundingClientRect().right<=innerWidth+1 && [...document.querySelectorAll('#rankBody .rlist button *')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)"),(w,big)
     state['standings'][1].update(total=483,avg=96.6,rank=1)
     tab.click('#headReload')
     tab.wait_for_selector('#rankBody .leader:has-text("同率首位")')

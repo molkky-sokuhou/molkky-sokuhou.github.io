@@ -46,8 +46,8 @@ async def main():
         body=docs()['public/tsukiichi_proto']['body']
         bad=[k for k in ('"exp"','"level"','"beg"','"early"','"pair"','"rid"','"dev"','"uid"','8wvI','mergedInto','keepName','"pref"','"memo"','"pin"') if k in body]
         ok(not bad,'公開データに運営だけの印（経験豊富・評価・初心者・早帰り・目印・端末・UID・まとめ）が入っていない '+str(bad))
-        await reload(V); await V.click('#t-match'); await V.wait_for_timeout(300)
-        mt=await V.inner_text('#p-match'); ok('第1ラウンド' in mt and '1コート' in mt,'参加者画面の「試合・コート」にラウンドとコートが出る')
+        await reload(V); await V.click('#t-rank'); await V.click('[data-rv=round]'); await V.wait_for_timeout(300)
+        mt=await V.inner_text('#rankBody'); ok('第1ラウンド' in mt and await V.locator('#rankBody .mlist .cn[aria-label$="コート"]').count()==await V.locator('#rankBody .mlist>li').count()>0,'参加者画面の「順位・全試合」のラウンド別に、ラウンドとコートが出る'); await V.click('[data-rv=rank]')
         # 得点→順位
         await A.click('.nb[data-ph=game]'); await A.wait_for_timeout(300)
         mid=await A.locator('#gBody .mt').first.get_attribute('data-m'); await A.click('[data-m="%s"]'%mid); await A.fill('#sc_a','57'); await A.fill('#sc_b','33'); await A.click('#scSave'); await A.wait_for_timeout(3000)

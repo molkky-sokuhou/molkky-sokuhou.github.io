@@ -716,7 +716,7 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
       <button class="btn wide" id="demoBtn" type="button">この端末の中だけで試す</button>
     </div>
     <p style="text-align:center;margin:8px 0 0"><a class="btn ghost small" href="../../tsukiichi/">参加者の画面へ戻る</a></p>
-    <p class="ver">版 2026.12.23-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+    <p class="ver">版 2026.12.23-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
   </div>
 
   <div id="app" hidden>
@@ -896,7 +896,7 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
           <p class="muted" id="hoElNote" style="margin:0 0 6px"></p>
           <ul class="plist2" id="hoEl"></ul>
           <button class="btn wide" id="hoCopy" type="button">出場資格の一覧をコピー</button>
-          <p class="muted" style="margin:8px 0 0">LINEなどに貼れる形でコピーします。参加者画面の「順位・記録」にも、同じ一覧が出ます。</p>
+          <p class="muted" style="margin:8px 0 0">LINEなどに貼れる形でコピーします。参加者画面の「順位・全試合」にも、同じ一覧が出ます。</p>
         </div>
         <div class="box" id="bkBox">
           <h2 class="h">バックアップ（自宅のNASへ）</h2>
@@ -1066,7 +1066,7 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
         </div>
         </div>
       </section>
-      <p class="ver">版 2026.12.23-1　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
+      <p class="ver">版 2026.12.23-2　<button class="btn small ghost" type="button" data-vercheck>最新にする</button></p>
     </main>
   </div>
 </div>
@@ -1281,7 +1281,7 @@ function courtDiagram(m, edit = false) {
    - staff/{BOX}/events/{e}/devices/{d}  各端末の「送信待ち」の件数と最後につながった時刻
    ルール側で：締めた回への書き込み、まとめた人への受付は断る
 */
-const VER = '2026.12.23-1';
+const VER = '2026.12.23-2';
 const FB_VER = '13.2.0';
 const STAFF_EMAIL = 'unei@tsukiichi.example';
 const BOX = 'proto';

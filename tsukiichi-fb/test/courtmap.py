@@ -46,10 +46,8 @@ with sync_playwright() as p:
     v.click('#t-team')
     v.wait_for_selector('#mineBody .cm-cell')
     assert v.locator('#mineBody .cm-cell b').all_text_contents()==expected
-    v.click('#t-match')
-    v.wait_for_selector('#gameMap .cm-cell')
-    assert v.locator('#gameMap .cm-cell b').all_text_contents()==expected
-    assert v.inner_text('#gameMap .cm-p6')=='本部' and v.inner_text('#gameMap .cm-p8')=='トイレ'
+    assert v.inner_text('#mineBody .cm-p6')=='本部' and v.inner_text('#mineBody .cm-p8')=='トイレ'
+    assert v.locator('#tabs button').count()==3
     assert v.evaluate('document.documentElement.scrollWidth<=375')
     v.click('#t-rules')
     assert v.locator('#venueMap .cm-on').count()==4

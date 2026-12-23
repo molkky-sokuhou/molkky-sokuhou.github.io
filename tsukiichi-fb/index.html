@@ -495,7 +495,7 @@ tr.cut td{border-bottom:3px double var(--red)}
 
 html.kbopen #tabs{display:none}
 html,body{overscroll-behavior-y:none}
-#tabs{z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--paper);
+#tabs{z-index:6;display:grid;grid-template-columns:repeat(3,1fr);background:var(--paper);
   border-top:2.5px solid var(--ink);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{min-height:62px;border:0;background:transparent;font-size:15px;font-weight:700;line-height:1.3;padding:6px 2px}
 #tabs button[aria-selected="true"]{background:var(--ink);color:var(--paper)}
@@ -507,7 +507,7 @@ html,body{overscroll-behavior-y:none}
 body{background:var(--paper);background-image:none;color:var(--ink);padding-bottom:calc(78px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0}.wrap{max-width:none;width:auto;padding:0;margin:0}
 header .headin{max-width:640px;margin:auto}.pre{flex-wrap:wrap}.ttl{margin:3px 0}
-#headReload,.headtools button,.courtFilter select,#teamQuery{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--ink);border-radius:6px;padding:5px 10px}
+#headReload,.headtools button,#teamQuery{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--ink);border-radius:6px;padding:5px 10px}
 #headReload{font-weight:700;min-height:44px}.headtools{display:flex;gap:6px}.headtools button{font-size:14px;font-weight:700;min-height:36px}
 #tabs{width:100%;margin:0}#tabs button{border-radius:0;font-size:16px;font-family:inherit}
 main{width:min(100%,660px);margin:auto;padding:0 14px 24px}.panel{display:block}.panel[hidden]{display:none}
@@ -515,8 +515,8 @@ body,.btn,.box .h,h1,h2,h3,.chip,.num{font-family:system-ui,-apple-system,"Hirag
 #progressLine{background:var(--ink);color:var(--paper);padding:3px 10px;margin-top:4px;font-weight:700}
 #teamQuery{display:block;width:100%;min-height:46px;margin:5px 0}.headtools{margin-left:auto}
 .pick,.plan,.mlist,.favs{padding-left:0}.pick button{color:var(--ink)}.memberline{font-size:14px}.cn{margin-top:3px}.next .row{display:flex}
-.chips{display:flex;gap:6px;flex-wrap:wrap}.teamlabel b{font-size:17px}.courtFilter{display:flex;align-items:center;gap:8px;margin:10px 0}.courtFilter select{min-height:44px}.mlist li.mine{background:color-mix(in srgb,var(--mark) 30%,transparent);border-left:4px solid var(--red);padding-left:8px}
-#pickBox,#mineBody,#gamesBody{min-width:0}h2{border:0;padding:0}#p-rules .box,#p-rank .box{background:var(--card);color:var(--ink);box-shadow:none;border:1px solid var(--soft);margin:12px 0;padding:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.teamlabel b{font-size:17px}.mlist li.mine{background:color-mix(in srgb,var(--mark) 30%,transparent);border-left:4px solid var(--red);padding-left:8px}
+#pickBox,#mineBody{min-width:0}h2{border:0;padding:0}#p-rules .box,#p-rank .box{background:var(--card);color:var(--ink);box-shadow:none;border:1px solid var(--soft);margin:12px 0;padding:12px}
 #p-rules details,#recordsPanel{margin:12px 0}#recordsPanel>summary,.favs~details>summary{padding:10px 0;font-weight:700;color:var(--blue)}
 #sampleBanner,#demoBar{background:var(--ink);color:var(--paper);text-align:center;padding:5px 12px;font-weight:700}
 #sampleDemo{color:var(--blue);margin-left:8px}#fee,.stamp{font-size:14px}.whereLine{margin:8px 0}.ttl h1{font-size:20px}
@@ -563,11 +563,16 @@ html.bigtext .next .row .cn.big{width:62px;height:62px;font-size:34px}
 .rlist .bd{width:28px;height:28px;border-radius:6px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-weight:800}
 .rlist .mb{font-size:14px;line-height:1.35}
 .rlist .tt{text-align:right;font-weight:800;font-size:18px;line-height:1.15;font-variant-numeric:tabular-nums}
-.rlist .tt small{display:block;font-size:12px;color:var(--sub);font-weight:700}
+.rlist .tt small{display:block;font-size:13px;color:var(--sub);font-weight:700}
 .rlist .rg{padding:0 4px 8px 42px}
 .rlist .g{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:5px 0;border-top:1px dashed var(--soft);font-size:14px;line-height:1.4}
 .rlist .g:first-child{border-top:0}.rlist .g .r{color:var(--sub);font-weight:700;min-width:2.2em}
 .rlist .g .p{font-weight:800;font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}.rlist .g.w .p{color:var(--ok)}
+/* 大会中の順位：試合数と平均は名前の下、まだの試合はコート番号 */
+.rlist .mb .sub{display:block;font-size:13px;color:var(--sub)}
+#rankBody .rlist .tt .gap{display:block;margin:0;word-break:keep-all}.rlist .mb .sub span{white-space:nowrap}
+.rlist .g.yet .p{font-size:14px;color:var(--sub)}
+.rhead .btn.quiet{display:block;width:100%;min-height:44px;margin-top:8px;font-size:16px}.rhead .cnt{font-weight:700}.rhead small{display:block;font-size:14px;color:var(--sub)}
 /* 上の帯：1段目に大会名と操作、2段目に進み具合と時刻 */
 header{padding:6px 14px 0}.ttl{margin:0 0 5px;gap:8px}.tname{min-width:0}.ttl h1{font-size:18px;line-height:1.3}
 #when{display:block;font:600 14px/1.35 system-ui,-apple-system,"Hiragino Sans","Yu Gothic",sans-serif;color:var(--sub);text-shadow:none}
@@ -587,7 +592,7 @@ header{padding:6px 14px 0}.ttl{margin:0 0 5px;gap:8px}.tname{min-width:0}.ttl h1
 /* 届いていない点数：どのタブでもいちばん上 */
 .pendbar{margin:12px 0;border-radius:6px;border:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--card));line-height:1.6}
 .pendbar b{color:var(--warn);font-size:18px}.pendbar .held{display:grid;gap:4px}.pendbar .held+.held{border-top:1px solid var(--warn);padding-top:8px}
-.pendbar .hs span{display:inline-block;white-space:nowrap;margin-right:.8em}.pendbar .btn.quiet{min-height:44px}.cn-hint{font-size:14px;color:var(--sub);white-space:nowrap}.pendbar .hs{font-weight:700;font-variant-numeric:tabular-nums}.pendbar .hb{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pendbar .hs span{display:inline-block;white-space:nowrap;margin-right:.8em}.pendbar .btn.quiet{min-height:44px}.pendbar .hs{font-weight:700;font-variant-numeric:tabular-nums}.pendbar .hb{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .netbar{margin:12px 0 0;border-radius:6px;font-size:15px;background:var(--card)}
 /* 点数の入力 */
 .sheet h2{font-weight:800;line-height:1.35}.sheet .side{display:block;margin:4px 0}
@@ -750,9 +755,9 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
           <li><div><b>「自分の試合」でチームを選ぶ</b>チーム名かメンバー名で探すと、次の試合とコートが大きく出ます。</div></li>
           <li><div><b>今日のPINを入れる</b>「自分の試合」にPINの欄が出たら、本部のホワイトボードに書いてある4けたの数字を1回入れます。</div></li>
           <li><div><b>自分のコートで試合</b>試合のあと、対戦相手と点数を確認し合ってから、どちらかのチームの代表者1人が「自分の試合」で両チームの2セット合計点を送ります。</div></li>
-          <li><div><b>「順位・記録」で確認</b>送った点数は、すぐに合計点と順位に入ります。点数を直すときは「自分の試合」から訂正します。ボタンがないときは本部に伝えてください。</div></li>
+          <li><div><b>「順位・全試合」で確認</b>送った点数は、すぐに合計点と順位に入ります。点数を直すときは「自分の試合」から訂正します。ボタンがないときは本部に伝えてください。</div></li>
         </ol>
-        <div class="actions" style="margin-top:10px"><button class="btn cyan" data-go="team">自分の試合へ</button><button class="btn" data-go="rank">順位・記録を見る</button></div>
+        <div class="actions" style="margin-top:10px"><button class="btn cyan" data-go="team">自分の試合へ</button><button class="btn" data-go="rank">順位・全試合を見る</button></div>
       </div>
 
       <div class="box" id="r-faq">
@@ -761,15 +766,14 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
         <details class="faq"><summary>ひとりで参加してもいい？</summary><p>もちろんです。個人エントリーなので、ひとりで来た方も抽選でチームに入ります。</p></details>
         <details class="faq"><summary>子どもも参加できる？</summary><p>小学生もガンガン投げています。家族での参加も大歓迎です。</p></details>
         <details class="faq"><summary>知り合いと同じチームで出たい</summary><p>受付のときに運営へ伝えてください。</p></details>
-        <details class="faq"><summary>途中から来る・途中で帰るときは？</summary><p>早めに帰る予定が分かっている方は、受付のときに伝えてください。抜けても2人以上残るチームに入れます。急に帰ることになったときも運営に伝えてください。大会の途中でも、チームのメンバーやチーム数を組み替えることがあります。そのときは対戦表も新しくなるので、「試合・コート」で次の相手を確認してください。それまでに取った点数はそのまま残ります。</p></details>
-        <details class="faq"><summary>「覇者」「覇王戦」って？</summary><p>毎月の大会で優勝したチームのメンバーは「覇者」です。ときどき開催される「覇王戦」（個人戦）には、前回の覇王戦の日以降に優勝した覇者だけが出場できます。今の覇者は「順位・記録」の「過去の個人成績・覇王戦を見る」で見られます。</p></details>
+        <details class="faq"><summary>途中から来る・途中で帰るときは？</summary><p>早めに帰る予定が分かっている方は、受付のときに伝えてください。抜けても2人以上残るチームに入れます。急に帰ることになったときも運営に伝えてください。大会の途中でも、チームのメンバーやチーム数を組み替えることがあります。そのときは対戦表も新しくなるので、「自分の試合」で次の相手を確認してください。それまでに取った点数はそのまま残ります。</p></details>
+        <details class="faq"><summary>「覇者」「覇王戦」って？</summary><p>毎月の大会で優勝したチームのメンバーは「覇者」です。ときどき開催される「覇王戦」（個人戦）には、前回の覇王戦の日以降に優勝した覇者だけが出場できます。今の覇者は「順位・全試合」の「過去の個人成績・覇王戦を見る」で見られます。</p></details>
         <details class="faq"><summary>どうやって申し込むの？</summary><p>インスタグラム <b id="insta">@izumi_molkky</b> にDMをください。県内の方も県外の方もお待ちしています。</p></details>
       </div>
     </section>
 
 <section id="p-team" role="tabpanel" aria-labelledby="t-team"><div id="pickBox"><h2>自分のチームを選ぶ</h2><label for="teamQuery">チーム名・メンバー名で探す</label><input id="teamQuery" type="search" placeholder="名前を入力" autocomplete="off"><ul class="pick" id="teamPickList"></ul></div><div id="mineBody"></div></section>
-<section id="p-match" role="tabpanel" aria-labelledby="t-match" hidden><div id="gamesBody"></div><div id="gameMap"></div></section>
-<section id="p-rank" role="tabpanel" aria-labelledby="t-rank" hidden><h2>順位・記録</h2><div id="rankBody"></div><div id="champBox"></div><details id="recordsPanel"><summary>過去の個人成績・覇王戦を見る</summary>
+<section id="p-rank" role="tabpanel" aria-labelledby="t-rank" hidden><h2>順位・全試合</h2><div id="rankBody"></div><div id="champBox"></div><details id="recordsPanel"><summary>過去の個人成績・覇王戦を見る</summary>
       <div class="box plain" style="display:grid;gap:10px">
         <div class="recsum" id="recSum"></div>
         <div class="chiprow" id="recYears"></div>
@@ -781,10 +785,10 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
     </details></section>
   </main>
   <p style="margin:28px 16px 0;text-align:center"><a class="to-admin" href="admin/">運営の画面</a></p>
-  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.23-1</p>
+  <p class="mk-ver" style="margin:12px 16px 20px;text-align:center;font-size:13px;line-height:1.6;color:var(--muted,#777)">版 2026.12.23-2</p>
 </div>
 </div>
-<nav id="tabs" role="tablist" aria-label="速報のページ"><button data-tab="team" id="t-team" role="tab">自分の<br>試合</button><button data-tab="match" id="t-match" role="tab">試合・<br>コート</button><button data-tab="rank" id="t-rank" role="tab">順位・<br>記録</button><button data-tab="rules" id="t-rules" role="tab">会場・<br>ルール</button></nav>
+<nav id="tabs" role="tablist" aria-label="速報のページ"><button data-tab="team" id="t-team" role="tab">自分の<br>試合</button><button data-tab="rank" id="t-rank" role="tab">順位・<br>全試合</button><button data-tab="rules" id="t-rules" role="tab">会場・<br>ルール</button></nav>
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -1222,7 +1226,7 @@ function toTop() { window.scrollTo(0, 0); }
     if (recLoading) return;
     recLoading = true;
     call('records').then(function (r) { recLoading = false; REC = r.extra; renderRecords(); })
-      .catch(function () { recLoading = false; if (!REC) $('recList').innerHTML = '<div class="box plain empty"><b>記録を読み込めませんでした</b>電波の良い場所で、もう一度「順位・記録」を開いてください。</div>'; });
+      .catch(function () { recLoading = false; if (!REC) $('recList').innerHTML = '<div class="box plain empty"><b>記録を読み込めませんでした</b>電波の良い場所で、もう一度「順位・全試合」を開いてください。</div>'; });
   }
   /* 人ごとの数（参加は日付で数える。同じ日に2件あるとき＝まとめた2人が同じ日に出ていたときは、良い方の順位で数える。運営画面と同じ） */
   function memberStats(rows) {
@@ -1312,7 +1316,7 @@ function toTop() { window.scrollTo(0, 0); }
 
 
   /* ---------- 全体 ---------- */
-  var selectedRound = '', selectedCourt = 0, choosing = false;
+  var selectedRound = '', choosing = false;
   var favourites = [];
   try { favourites = JSON.parse(store.get('courtFavs','[]')); } catch (_) {}
   if (!Array.isArray(favourites)) favourites = [];
@@ -1378,7 +1382,6 @@ function mk_boardOrder(group, teamNos, courts) {
   }
   function played(m) { return mk_hasResult(m) || m.reported || !!outOf(m); }
   function nextMatch(no) { return no ? teamMatches(no).find(function(m){return !played(m);}) : null; }
-  function nextCourt() { var m=S.finished?null:nextMatch(ui.myTeam); return m?m.court:0; }
   /* いま受付中か：開催日の当日で、チームがまだ出ていない（同じ日の大会を終えたあとは除く） */
   function eventDay() { return mk_normDate(S.settings['開催日']||''); }
   function isReception() {
@@ -1825,25 +1828,51 @@ function mk_boardOrder(group, teamNos, courts) {
     if($('favPick')) $('favPick').ontoggle=function(){ui.favOpen=this.open;};
     if(typed && $('dayPin')) { $('dayPin').value=typed; if(focus) $('dayPin').focus(); }
   }
-  function renderGames() {
-    var list=sortedMatches(), groups=new Map();
-    list.forEach(function(m){var k=roundKey(m);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);});
-    if(!list.length){$('gamesBody').innerHTML=S.finished?'<p>試合結果はありません。</p>':'<p class="empty">抽選後に対戦表が表示されます。</p>';return;}
-    var first=list.find(function(m){return !mk_hasResult(m);}) || list[list.length-1];
-    var active=groups.has(selectedRound)?selectedRound:roundKey(first);
-    var draw=groups.get(active);
-    var h='<h2>試合・コート</h2><div class="chips" aria-label="ラウンドを選ぶ">'+Array.from(groups.entries()).map(function(g){
-      return '<button class="chip'+(g[0]===active?' on':'')+'" aria-pressed="'+(g[0]===active)+'" data-round="'+g[0]+'">'+(g[1][0].cycle>1?g[1][0].cycle+'巡・':'')+'第'+g[1][0].round+'R</button>';
-    }).join('')+'</div><label class="courtFilter">コート <select id="courtSelect"><option value="0">すべて</option>';
-    var ns=Array.from(new Set(list.map(function(m){return m.court;}))).sort(function(a,b){return a-b;});
-    if(!ns.includes(selectedCourt))selectedCourt=0;
-    ns.forEach(function(c){h+='<option value="'+c+'"'+(c===selectedCourt?' selected':'')+'>'+c+'コート</option>';});
-    h+='</select><small class="cn-hint">赤い丸がコート番号</small></label><div class="rhead"><b class="t">'+roundTitle(draw[0])+'</b>　'+draw.filter(mk_hasResult).length+' / '+draw.length+'試合終了</div>';
-    var shown=draw.filter(function(m){return !selectedCourt || m.court===selectedCourt;});
-    h+=shown.length?'<ul class="mlist">'+shown.map(function(m){
+  /* 大会中：「順位」と「ラウンド別」。終わったあとの結果（resultBlock）と同じ切り替え・同じ並びで見せる。
+     順位の行を押すと、そのチームの全試合（まだの試合はコート番号）。ラウンド別は、まだ終わっていない最初のラウンドから開く */
+  /* 回が変わったら（抽選前→チームあり→次の回）、前の回で選んだラウンド・開いたチームを持ち越さない。
+     回の印（reportEvent）は入力を受け付けている間だけ公開されるので、最後に見た印と比べる。どちらかに印がないときは開催日で比べる */
+  let shown=null;
+  function newEventReset() {
+    const now={has:S.teams.length>0, ev:S.reportEvent||'', day:eventDay()}, was=shown;
+    const same=!was || (was.has===now.has && (was.ev && now.ev ? was.ev===now.ev : was.day===now.day));
+    if(same && was && !now.ev) now.ev=was.ev;
+    shown=now;
+    if(same) return;
+    selectedRound=''; ui.liveOpen=0; ui.res={view:'rank',round:'',open:0};
+  }
+  function viewSwitch() {
+    return '<div class="rseg" role="group" aria-label="見方"><button type="button" data-rv="rank" aria-pressed="'+(ui.res.view!=='round')+'">順位</button><button type="button" data-rv="round" aria-pressed="'+(ui.res.view==='round')+'">ラウンド別</button></div>';
+  }
+  function currentRound() {
+    var list=sortedMatches(), m=list.find(function(x){return !mk_hasResult(x);}) || list[list.length-1];
+    return m?roundKey(m):'';
+  }
+  function liveRounds() {
+    var groups=new Map();
+    sortedMatches().forEach(function(m){var k=roundKey(m);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);});
+    if(!groups.has(selectedRound)) selectedRound='';
+    var active=selectedRound || currentRound(), draw=groups.get(active), now=currentRound();
+    var away=active!==now && S.matches.some(function(m){return !mk_hasResult(m);});
+    var multi=S.matches.some(function(m){return m.cycle>1;});
+    return '<div class="rchips" role="group" aria-label="ラウンドを選ぶ">'+Array.from(groups.entries()).map(function(g){
+      var m=g[1][0];
+      return '<button type="button" data-lr="'+g[0]+'" aria-label="'+roundTitle(m)+'" aria-pressed="'+(g[0]===active)+'">'+(multi?m.cycle+'巡':'')+m.round+'</button>';
+    }).join('')+'</div><div class="rhead"><b class="t">'+roundTitle(draw[0])+'</b>　<span class="cnt">'+draw.filter(mk_hasResult).length+' / '+draw.length+'試合終了</span><small>赤い丸がコート番号</small>'+(away?'<button type="button" class="btn quiet" data-lr="'+now+'">いまの'+roundTitle(groups.get(now)[0])+'に戻る</button>':'')+'</div><ul class="mlist">'+draw.map(function(m){
       return '<li'+(ui.myTeam && [m.a,m.b].includes(ui.myTeam)?' class="mine"':'')+'>'+badge(m,false)+'<div class="teams">'+[m.a,m.b].map(function(t){return '<div class="tm">'+teamLabel(t)+'<span class="sc">'+(mk_hasResult(m)?sideScore(m,t)+'点':'―')+'</span></div>';}).join('')+(m.wave>1?'<small>'+m.wave+'組目</small>':'')+'</div></li>';
-    }).join('')+'</ul>':'<p class="empty">このラウンドの試合はありません。</p>';
-    $('gamesBody').innerHTML=h;
+    }).join('')+'</ul>';
+  }
+  function liveRank() {
+    const gap=gapLabels(S.standings), multi=S.matches.some(m=>m.cycle>1);
+    const mem=no=>members(no).map((p,i,a)=>'<span class="rz-nm">'+esc(p.name)+(i<a.length-1?'・':'')+'</span>').join('<wbr>');
+    return (S.matches.length?'<p class="note">チームを押すと、相手・点数・<wbr>コートが出ます</p>':'')+'<ul class="rlist">'+S.standings.map(row=>{
+      const open=ui.liveOpen===row.no, list=teamMatches(row.no);
+      return '<li class="'+(row.rank===1 && row.played?'top ':'')+(row.no===ui.myTeam?'mine':'')+'"><button type="button" data-lo="'+row.no+'" aria-expanded="'+open+'"><span class="rk">'+(row.played && row.rank?row.rank:'―')+'</span><span class="bd">'+esc(teamName(row.no))+'</span><span class="mb">'+mem(row.no)+'<span class="sub">'+(row.played?'<span>'+row.played+'試合・</span><wbr><span>平均 '+row.avg+'</span>':'まだ試合がありません')+'</span></span><span class="tt">'+(row.played?row.total:'―')+gap(row)+'</span></button>'+
+        (open?'<div class="rg">'+(list.map(m=>{
+          const rival=opponent(m,row.no), done=mk_hasResult(m), own=done?sideScore(m,row.no):0, opp=done?sideScore(m,rival):0;
+          return '<div class="g'+(!done?' yet':own>opp?' w':'')+'"><span class="r">'+(multi?m.cycle+'巡':'')+m.round+'R</span><span><b>'+esc(teamName(rival))+'</b> '+mem(rival)+'</span><span class="p">'+(done?own+' - '+opp:m.court+'コート')+'</span></div>';
+        }).join('') || '<p class="note">対戦表を準備しています。</p>')+'</div>':'')+'</li>';
+    }).join('')+'</ul>';
   }
   function gapLabels(rows) {
     const ranked=rows.filter(row=>row.played!==0 && row.rank>0 && Number.isFinite(row.total));
@@ -1852,13 +1881,16 @@ function mk_boardOrder(group, teamNos, courts) {
     return row=>{
       if (!row.rank || row.played===0 || !Number.isFinite(row.total)) return '';
       const diff=top-row.total;
-      return diff===0 ? '<span class="gap leader">'+(tied?'同率首位':'首位')+'</span>'
-        : '<span class="gap">首位と'+diff+'点差</span>';
+      return diff===0 ? '<small class="gap leader">'+(tied?'同率首位':'首位')+'</small>'
+        : '<small class="gap">首位と<wbr>'+diff+'点差</small>';
     };
   }
   function renderStandings() {
-    const gap=gapLabels(S.standings);
-    $('rankBody').innerHTML=S.standings.length?'<table><thead><tr><th>順位</th><th>チーム・メンバー</th><th>試合</th><th>合計点</th></tr></thead><tbody>'+S.standings.map(function(row){return '<tr'+(row.no===ui.myTeam?' class="mine"':'')+'><td>'+(row.played && row.rank ? row.rank : '―')+'</td><td>'+teamLabel(row.no,gap(row))+'</td><td>'+row.played+'</td><td><strong>'+row.total+'</strong><small class="memberline">平均 '+row.avg+'</small></td></tr>';}).join('')+'</tbody></table>':'<p>抽選後に順位が表示されます。</p>';
+    newEventReset();
+    /* 結果が確定したとき、見ていたラウンド・開いていたチームのまま最終結果へ移る */
+    if(S.matches.length && !S.finished) { ui.res.round=selectedRound||currentRound(); ui.res.open=ui.liveOpen; }
+    $('rankBody').innerHTML=!S.standings.length ? '<p>抽選後に、順位と全試合が出ます。</p>'
+      : !S.matches.length ? liveRank() : viewSwitch()+(ui.res.view==='round'?liveRounds():liveRank());
     var finBlock = S.finished && S.standings.length ? resultBlock(S.standings, S.matches.filter(mk_hasResult).map(function (m) { return { c: m.cycle, r: m.round, a: m.a, b: m.b, ta: Number(m.totalA), tb: Number(m.totalB) }; }), ui.myTeam) : '';
     var prevBlock = !S.teams.length && S.previousResult ? resultBlock(S.previousResult.standings, S.previousResult.matches, 0) : '';
     if (finBlock) {
@@ -1880,7 +1912,8 @@ function mk_boardOrder(group, teamNos, courts) {
   }
   /* 大会結果（終わった回・前回）：順位の行を押すとそのチームの全試合、ラウンド別は全試合に両チームのメンバー。
      試合と順位の合計点が合わないときは、古い表（順位だけ）を出す */
-  ui.res = ui.res || { view: 'rank', round: '', open: 0 };
+  ui.res = ui.res || { view: 'rank', round: '', open: 0 };   // view は大会中と共通
+  ui.liveOpen = 0;   // 大会中の順位で、開いているチーム
   function resultBlock(st, ms, mine) {
     st = (st || []).filter(function (t) { return t.no; });
     ms = ms || [];
@@ -1898,7 +1931,7 @@ function mk_boardOrder(group, teamNos, courts) {
     var R = ui.res; if (rounds.indexOf(R.round) < 0) R.round = rounds[0];
     var mem = function (t) { return esc(t.members).split('・').map(function (n) { return '<span class="rz-nm">' + n + '</span>'; }).join('・'); };
     var top = st.reduce(function (a, t) { return t.played && t.total > a ? t.total : a; }, -Infinity);
-    var h = '<div class="rseg" role="group" aria-label="結果の見方"><button type="button" data-rv="rank" aria-pressed="' + (R.view === 'rank') + '">順位</button><button type="button" data-rv="round" aria-pressed="' + (R.view === 'round') + '">ラウンド別</button></div>';
+    var h = viewSwitch();
     if (R.view === 'round') {
       h += '<div class="rchips">' + rounds.map(function (k) { var m = ms.find(function (x) { return key(x) === k; }); return '<button type="button" data-rr="' + k + '" aria-pressed="' + (k === R.round) + '">' + (multi ? m.c + '巡' + m.r : m.r) + '</button>'; }).join('') + '</div>';
       ms.filter(function (m) { return key(m) === R.round; }).sort(function (x, y) { return x.a - y.a; }).forEach(function (m) {
@@ -1924,11 +1957,14 @@ function mk_boardOrder(group, teamNos, courts) {
     return h + '</ul><p class="note">チームを押すと、全試合の相手と点数が出ます</p>';
   }
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('#rankBody [data-rv],#rankBody [data-rr],#rankBody [data-ro]');
+    var b = e.target.closest && e.target.closest('#rankBody [data-rv],#rankBody [data-rr],#rankBody [data-ro],#rankBody [data-lr],#rankBody [data-lo]');
     if (!b) return;
     var R = ui.res;
     if (b.dataset.rv) R.view = b.dataset.rv;
     if (b.dataset.rr) R.round = b.dataset.rr;
+    /* いまのラウンドを選んだときは固定しない（終わったら次のラウンドへ進む） */
+    if (b.dataset.lr) selectedRound = b.dataset.lr === currentRound() ? '' : b.dataset.lr;
+    if (b.dataset.lo) ui.liveOpen = ui.liveOpen === Number(b.dataset.lo) ? 0 : Number(b.dataset.lo);
     if (b.dataset.ro) R.open = R.open === Number(b.dataset.ro) ? 0 : Number(b.dataset.ro);
     renderStandings();
   });
@@ -1937,7 +1973,10 @@ function mk_boardOrder(group, teamNos, courts) {
   }
   function showTab(name) {
     if(name==='rec'){name='rank';$('recordsPanel').open=true;}
-    if(!['team','match','rank','rules'].includes(name))name='team';
+    /* 前の「試合・コート」タブの行き先（#match）は、ラウンド別へ */
+    if(name==='match'){name='rank';ui.res.view='round';if(S)renderStandings();}
+    if(!['team','rank','rules'].includes(name))name='team';
+    if(name==='rank' && ui.tab!=='rank' && selectedRound){selectedRound='';if(S)renderStandings();}
     ui.tab=name;
     document.querySelectorAll('#tabs [data-tab]').forEach(function(b){
       b.setAttribute('aria-selected',String(b.dataset.tab===name));
@@ -1949,15 +1988,14 @@ function mk_boardOrder(group, teamNos, courts) {
   $('recordsPanel').ontoggle=function(){if(this.open)loadRecords();};
   document.addEventListener('click',function(e){
     var b=e.target.closest('button'); if(!b)return;
+    if(b.dataset.go==='rank' && ui.res.view!=='rank'){ui.res.view='rank';if(S)renderStandings();}   // 「順位を見る」からは順位を出す
     if(b.dataset.tab || b.dataset.go){showTab(b.dataset.tab||b.dataset.go);toTop();return;}
     if(!S)return;
     if(b.hasAttribute('data-change')){choosing=true;renderMine();$('teamQuery').focus();}
     if(b.dataset.report){openReport(b.dataset.report);return;}
     if(b.dataset.pick){ui.myTeam=Number(b.dataset.pick);store.set('myTeam',String(ui.myTeam));store.set('myTeamDay',eventDay());choosing=false;$('teamQuery').value='';renderAll();toTop();}
-    if(b.dataset.round){selectedRound=b.dataset.round;renderGames();}
     if(b.dataset.fav){var n=Number(b.dataset.fav);favourites=favourites.includes(n)?favourites.filter(function(x){return x!==n;}):favourites.concat(n);store.set('courtFavs',JSON.stringify(favourites));renderMine();}
   });
-  document.addEventListener('change',function(e){if(e.target.id==='courtSelect'){selectedCourt=Number(e.target.value);renderGames();}});
   function paintDisplayButtons(){
     var root=document.documentElement, mode=root.getAttribute('data-theme');
     var dark=mode ? mode==='dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -1982,9 +2020,8 @@ function mk_boardOrder(group, teamNos, courts) {
     alignVenue(S);
     outSweep();
     if(checkOpenReport) checkOpenReport();
-    $('gameMap').innerHTML = mapPanel(nextCourt());
     $('venueMap').innerHTML = mapPanel();
-    renderInfo();renderMine();renderGames();renderStandings();
+    renderInfo();renderMine();renderStandings();
     $('progressLine').textContent=S.finished ? (S.matches.length?'大会終了・結果確定':'大会終了') : S.matches.length ? '試合結果　'+S.matches.filter(mk_hasResult).length+' / '+S.matches.length : (isReception() ? '抽選待ち' : S.previousResult ? '前回の大会結果を掲載中' : '対戦表の発表前');
     renderPend();
     /* 受付中から開いたままの人を、チームが出たら「自分の試合」へ案内する */
@@ -2010,6 +2047,7 @@ function mk_boardOrder(group, teamNos, courts) {
     async function update() {
       if (await refresh(true)) {
         if (first && !requested && !touched) showTab(resultAvailable() && !isReception() ? 'rank' : 'team');
+        if (first && requested === 'match' && !touched) showTab('match');   // 覚えていた前の回から切り替わっても、ラウンド別のまま
         first = false;
         if (ui.tab === 'rank' && $('recordsPanel').open) loadRecords();
       }
@@ -2067,7 +2105,7 @@ function mk_boardOrder(group, teamNos, courts) {
     });
   }
   /* 新しい版への自動切り替え（ホーム画面に追加したアプリでも）。開いたとき・画面に戻ったとき・5分ごと・「最新にする」で、このページを取り直して版を比べる */
-  var PAGE_VER = '2026.12.23-1', verBusy = false;
+  var PAGE_VER = '2026.12.23-2', verBusy = false;
   /* 画面に戻るたびの確認は、前に受け取ってから1分以内なら省く（「最新にする」はいつでも確かめる） */
   var verAt = 0;
   function checkVersion(force) {
