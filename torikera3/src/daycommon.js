@@ -89,7 +89,7 @@ function setRow(m, i, res) {
 function wireGrid(box, m) {
   const gb = box.querySelector('.gb');
   const add = box.querySelector('[data-add]'), del = box.querySelector('[data-del]');
-  if (add) add.onclick = () => { const i = gb.children.length; if (i >= 8) return; gb.insertAdjacentHTML('beforeend', setRow(m, i, null)); };
+  if (add) add.onclick = () => { const i = gb.children.length; if (i >= (m.fmt === 't3k2' ? 3 : 8)) { toast(m.fmt === 't3k2' ? 'この試合は3セットまでです。決まらないときは、勝ったセットの数、次に総得点で決めます' : 'これ以上は足せません', true); return; } gb.insertAdjacentHTML('beforeend', setRow(m, i, null)); };
   if (del) del.onclick = () => { if (gb.children.length > 1) gb.lastElementChild.remove(); };
 }
 /* 表から結果を読む。誤りがあれば { err } */
@@ -123,6 +123,7 @@ function readGrid(box, m) {
   }
   if ((m.fmt === 'f2' || m.fmt === 't3f2') && s.length > 2) return { err: 'この試合は2セットです。3セット目からあとを消してください' };
   if ((m.fmt === 'f2' || m.fmt === 't3f2') && s.length < 2 && !r.end) return { err: '2セットぶん入れてください（時間切れで2セット目に入れなかったときは0と0）' };
+  if (m.fmt === 't3k2' && s.length > 3) return { err: 'この試合は3セットまでです。4セット目からあとを消してください' };
   const oc = ENG.outcome(Object.assign({}, m, { res: r }), () => 0);
   if (f && f.first && !oc.done) return { err: f.first + 'セットを取ったチームがまだありません。セットを足すか、時間切れを選んでください' };
   if (m.fmt === 'pre' && s.some((x) => x.length !== n)) return { err: '得点の数が合いません' };
@@ -164,10 +165,10 @@ function regOf(m) {
     const n = m.fmt === 'k3' ? 3 : 2, min = m.fmt === 'k3' ? 50 : 35;
     return { s: `1対1・${n}セット先取・${min}分・1セット12ターンまで`, l: [`1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え。${n === 2 ? '1-1' : '2-2'}のセットはドローショットで先攻・後攻を決める`, '12ターンで同点のセットは勝ちに数えず、もう1セット', stop, '時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 予選の全体順位 → モルックアウト（途中のセットは勝ちに数えない）'] };
   }
-  if (ex && m.fmt === 't3k2') return { s: '3チーム戦・2セット先取・40分・1セット12ターンまで・1チームだけ勝ち抜け', l: [fifty, '投げる順番：1セット目はじゃんけん、2セット目はその逆、3セット目はドローショットで近いチームから選ぶ', rest, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト', stop, '時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 途中も含めた総得点 → モルックアウト（途中のセットは勝ちに数えない。セットとセットの間で時間切れのときは、途中のセットの得点は使わない）'] };
+  if (ex && m.fmt === 't3k2') return { s: '3チーム戦・2セット先取（最大3セット）・40分・1セット12ターンまで・1チームだけ勝ち抜け', l: [fifty, '投げる順番：1セット目はじゃんけん、2セット目はその逆、3セット目はドローショットで近いチームから選ぶ', '同点で終わったセットは、だれの勝ちにも数えない', rest, '最大3セット（4セット目はしない）。2セット取ったチームがいないとき・時間切れのときは、勝ったセットの数 → 総得点 → モルックアウト（途中のセットは勝ちに数えず、得点だけ入れる）', stop] };
   if (m.fmt === 't3f2' && m.final) return { s: '3チーム戦・2セット・時間とターン数の制限なし・1位〜3位が決まる', l: [fifty, '投げる順番：1セット目はじゃんけん、次のセットはその逆', rest, '優勝：勝ったセットの数 → 総得点 → モルックアウト', '2位と3位が並んだときは、その2チームでモルックアウト'] };
-  if (m.fmt === 't3f2') return { s: '3チーム戦・2セット・30分・1セット10ターンまで・1チームだけ勝ち抜け', l: [fifty, '投げる順番：1セット目はじゃんけん、次のセットはその逆', rest, stop, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト'] };
-  if (m.fmt === 'f2') return { s: '1対1・2セット・30分・1セット10ターンまで（下位の2チーム戦）', l: ['1セット目はじゃんけんで先攻・後攻を決める', stop, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト'] };
+  if (m.fmt === 't3f2') return { s: '3チーム戦・2セット・40分・1セット10ターンまで・1チームだけ勝ち抜け', l: [fifty, '投げる順番：1セット目はじゃんけん、次のセットはその逆', rest, stop, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト'] };
+  if (m.fmt === 'f2') return { s: '1対1・2セット・40分・1セット10ターンまで（下位の2チーム戦）', l: ['1セット目はじゃんけんで先攻・後攻を決める', stop, '勝ち抜け：勝ったセットの数 → 総得点 → モルックアウト'] };
   return null;
 }
 function regHTML(m, open) {
@@ -178,8 +179,8 @@ function regHTML(m, open) {
 /* ===== タイムスケジュール（横のバー）。運営が時刻を動かすと、バーが伸び縮み・前後に動く =====
    うすい枠は、はじめの予定（要項の時刻）。今の時刻に赤い縦線 */
 const TT_SHORT = {
-  ex: { p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', p5: '予選5', lunch: '昼休憩', r1: '1回戦（本戦・下位）', r2: '2回戦（本戦・下位）', qf: '準々決勝', lsf: '下位 準決勝', sf: '準決勝', lfin: '下位 決勝', fin: '決勝', award: '表彰式' },
-  bg: { lec: 'レクチャー', p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', lunch: '昼休憩', r1: '準決勝・下位1回戦', r2: '決勝・下位準決勝', r3: '下位 決勝' }
+  ex: { p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', p5: '予選5', lunch: '昼休憩', r1: '1回戦（本戦・下位）', r2: '2回戦（本戦・下位）', qf: '準々決勝', lsf: '下位 準決勝', sf: '準決勝', lfin: '下位 決勝', bgaw: 'ビギナー表彰', fin: '決勝', award: '表彰式' },
+  bg: { lec: 'レクチャー', p1: '予選1', p2: '予選2', p3: '予選3', p4: '予選4', lunch: '昼休憩', r1: '準決勝・下位1回戦', r2: '決勝・下位準決勝', r3: '下位 決勝', aw: '表彰（1番コート）' }
 };
 /* 回の状態：done 終えた記録あり／run 始めた記録あり／idone・irun 記録はないが、前の回が終わっていて予定の時刻を過ぎた（押し忘れとみなす）／'' まだ。
    前の回が進行中・まだのときは、予定の時刻を過ぎていても「まだ」（延びて待っている） */
@@ -198,7 +199,7 @@ function slotStates(div, conf, now) {
   L.forEach(st);
   return out;
 }
-function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k === 'fin' ? 'fin' : k === 'lec' ? 'lec' : /^l/.test(k) || k === 'r3' ? 'low' : 'top'; }
+function ttKind(k) { return /^p\d/.test(k) ? 'pre' : k === 'lunch' ? 'rest' : k === 'fin' ? 'fin' : k === 'lec' ? 'lec' : k === 'aw' || k === 'bgaw' ? 'rest' : /^l/.test(k) || k === 'r3' ? 'low' : 'top'; }
 /* 縦の時間割（2列：エキスパート｜ビギナー）。時刻を動かすと、ブロックが上下に動き、長さが伸び縮みする。
    点線の枠ははじめの予定、赤い横線は今。同じ時間に2つある枠（本戦と下位）は列の中で左右に分ける */
 /* 時間割の枠をタップしたら、下にくわしい時刻を出す（短い枠では中の文字が切れるため） */
@@ -330,7 +331,9 @@ function ganttHTML(conf, divs) {
   const col = (d) => {
     const L = cur[d].filter((x) => x.key !== 'award');
     let html = L.map((x) => block(x, plan[d].find((o) => o.key === x.key), 'k-' + d + ' t-' + ttKind(x.key), TT_SHORT[d][x.key] || x.label, laneOf(d, x), LP[d][x.key] || 0, LC[d]['!' + x.key])).join('');
-    if (d === 'bg' && award) { const last = L[L.length - 1]; if (last && award.start - last.end >= 30) html += `<div class="tk t-free" style="top:${y(last.end)};height:${h(last.end, award.start)}"><b>交流戦・観戦</b><span>${ENG.hm(last.end)}〜</span></div>`; }
+    if (d === 'bg' && award) { const last = L[L.length - 1]; const free = (a, b, t) => { if (b - a >= 30) html += `<div class="tk t-free" style="top:${y(a)};height:${h(a, b)}"><b>${t}</b><span>${ENG.hm(a)}〜</span></div>`; };
+      const r3 = L.find((x) => x.key === 'r3'), aw = L.find((x) => x.key === 'aw');
+      if (r3 && aw) free(r3.end, aw.start, 'シークレットゲーム・観戦'); if (last) free(last.end, award.start, '決勝の観戦'); }
     return `<div class="tcol c-${d}">${html}</div>`;
   };
   const span = (s, p, label, clash) => `<div class="tspan">${block(s, p, 't-cer', label, 0, 0, clash)}</div>`;

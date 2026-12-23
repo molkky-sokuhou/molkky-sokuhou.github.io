@@ -34,7 +34,7 @@ async def main():
         ex1 = [m for m in br if m['div'] == 'ex' and m['st'] == 'top' and m['rnd'] == 1]
         check(len(ex1) == 16 and sorted(m['court'] for m in ex1) == list(range(1, 17)), '本戦1回戦16試合は1〜16コート')
         l1 = [m for m in br if m['div'] == 'ex' and m['st'] == 'low' and m['rnd'] == 1 and not m.get('bye')]
-        check(len(l1) == 9 and min(m['court'] for m in l1) == 17 and max(m['court'] for m in l1) <= 30, '下位1回戦9試合は17〜25コート')
+        check(len(l1) == 10 and min(m['court'] for m in l1) == 17 and max(m['court'] for m in l1) == 26, '下位1回戦10試合は17〜26コート（シードなし）')
         bg1 = [m for m in br if m['div'] == 'bg' and m['rnd'] == 1 and not m.get('bye')]
         check(all(31 <= m['court'] <= 40 for m in bg1), 'ビギナーの午後は31〜40コート %s' % sorted(m['court'] for m in bg1))
         slots = {}

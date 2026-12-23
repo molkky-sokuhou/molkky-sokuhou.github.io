@@ -169,7 +169,7 @@ function matchCard(m, big) {
     const mark = oc.order ? (oc.order[0] === me ? '<b class="mk win">○ 勝ち</b>' : '<b class="mk lose">× 負け</b>') : oc.done ? '<b class="mk draw">△ 引き分け</b>' : '';
     const setTxt = (i) => m.res.s.map((x, j) => x[i] + ((m.res.dq && (m.res.dq[j] || []).includes(i)) ? '<small>失格</small>' : '') + (m.res.p && j === m.res.s.length - 1 ? '<small>途中</small>' : '')).join('<i>・</i>');
     res = `<div class="rs">${mark}<ul class="sc2">${m.teams.map((t, i) => `<li class="${t === me ? 'me' : ''}"><b class="tnm">${esc(tn(t))}</b><span>セットの得点 ${setTxt(i)}</span><span>勝ちセット <b>${oc.wins[i]}</b>　合計 <b>${oc.pts[i]}</b>点</span></li>`).join('')}</ul>
-      <p class="by">${m.res.by === me ? '自分のチーム' : esc(tn(m.res.by))}が入れました${m.rat ? '（' + fmtTime(m.rat) + '）' : ''}${m.res.by !== me && m.res.by ? '。違っていたら本部へ' : ''}</p></div>`;
+      <p class="by">${m.res.by === me ? '自分のチーム' : esc(tn(m.res.by))}が入れました${m.res.late ? '（遅刻のため、受付していたチームが2セットとも50-0の勝ち）' : ''}${m.rat ? '（' + fmtTime(m.rat) + '）' : ''}${m.res.by !== me && m.res.by ? '。違っていたら本部へ' : ''}</p></div>`;
   }
   const qn = q ? `<div class="qbox"><p><b>まだ届いていません。</b>この端末に保存しています。電波が戻ると自動で送ります。</p><button type="button" class="btn main" data-flush>今すぐ送る</button></div>` : '';
   const sending = D.sending[m.id] ? `<p class="sendingL">送信中…</p>` : '';
@@ -244,16 +244,17 @@ function guide(me, L, next, stage) {
   if (lo && lo.tie) return box('本部で決着をつけます', '<p>同点なので、モルックアウトで決めます。本部に来てください。</p>');
   if (last && last.none) return box('本部で確認しています', '<p>次の試合が決まると、ここに出ます。</p>');
   if (last && last.final && !(lo && lo.done)) return box('本部で決勝の結果を確認しています', '<p>本部の案内を待ってください。</p>');
-  if (last && last.final) return box('決勝が終わりました', '<p>表彰があります。本部の案内を待ってください。</p>');
+  const aw = div === 'bg' ? slotOfKey('bg', 'aw', D.conf) : null, awT = aw ? `<p>ビギナーの表彰は、${ENG.hm(aw.start)}ごろから1番コートで行います。</p>` : '';
+  if (last && last.final) return box('決勝が終わりました', awT || '<p>表彰があります。本部の案内を待ってください。</p>');
   if (isOut(me.id)) {
     const semi = last && last.st === 'top' && (div === 'ex' ? last.slot === 'sf' : last.slot === 'r1');
     const jk = (D.ties || {})[div === 'ex' ? 'j:ex3' : 'j:bg4'];
     if (semi && jk) return box('準決勝、おつかれさまでした', '<p>順位は、結果の発表をお待ちください。</p>');
     if (semi) return box('準決勝、おつかれさまでした', `<p>${div === 'ex' ? '3位・4位' : '4位'}は、準決勝で負けたチームのじゃんけんで決めます。本部に来てください。</p>`);
-    return box('試合はこれで全部です。おつかれさまでした', '<p>このあとはミニゲームに参加できます。時刻と場所は、この下の「ミニゲーム」にあります。</p>');
+    return box('試合はこれで全部です。おつかれさまでした', '<p>このあとはミニゲームに参加できます。時刻と場所は、この下の「ミニゲーム」にあります。</p>' + awT);
   }
   const won = lo && lo.done && lo.order && lo.order[0] === me.id;
-  return box(won ? '勝ち上がりました' : last ? '本部で確認しています' : 'シードです（1回戦はありません）', '<p>次の相手は、ほかの試合が終わると決まります。決まると、ここにコートと時刻が出ます。</p>');
+  return box(won ? '勝ち上がりました' : last ? '本部で確認しています' : br.some((m) => m.bye) ? 'シードです（この回は試合がありません）' : '次の組み合わせを待っています', '<p>次の相手は、ほかの試合が終わると決まります。決まると、ここにコートと時刻が出ます。</p>');
 }
 function wireMe(el) {
   /* 開いたルールは、画面を描き直しても開いたまま */
@@ -294,7 +295,7 @@ function finalCard(div) {
 
 /* ===== 組 ===== */
 const RULE_LINE = {
-  ex: '順位の決め方：勝ったセットの数 → 総得点。並んだら、2チームなら直接対決、3チーム以上ならモルックアウト。各組の上位3チームと、4位のうち成績のよい2チームが本戦へ。',
+  ex: '順位の決め方：勝ったセットの数 → 総得点（「試合なし」で試合数がちがうときは、1試合あたりで比べます）。並んだら、2チームなら直接対決、3チーム以上ならモルックアウト。本戦は、8組以上なら32チーム、7組以下なら16チーム。各組の1位、2位…の順に選び、同じ順位の全員が入れないときは成績のよいチームからです。',
   bg: '組はありません。予選は全チームで1つの順位表です。実際に行った1試合あたりの勝ったセットの数、次に1試合あたりの得点で比べます（休みの回と「試合なし」は数えません）。大会欠席を除いて9チーム以上なら上位9チーム、8チーム以下なら上位3チームが本戦へ。本戦に関わる同点はモルックアウト、下位トーナメントの並びだけに関わる同点は1試合あたりの失点が少ない順、それでも並べば抽選の番号の小さい順です。'
 };
 function grpMatchesOf(div, g) {
@@ -404,9 +405,9 @@ function drawModal() {
   } else if (M.step === 'sending') {
     body = `<div class="sendbox busy"><p><b>送信中です</b>（${esc(mName(m))}・コート ${m.court || ''}）。そのまま待ってください。</p><p class="note" id="slow" hidden>時間がかかっています。電波の良い所へ移ってください。</p></div>`;
   } else if (M.step === 'done') {
-    body = `<div class="done"><p class="big">登録完了</p><p>本部に届きました（${fmtTime(M.at || Date.now())} 受付）。</p></div>${sheetNote()}${close}`;
+    body = `<div class="done"><p class="big">登録完了</p><p>本部に届きました（${fmtTime(M.at || Date.now())} 受付）。</p></div>${sheetNote(m)}${close}`;
   } else if (M.step === 'queued') {
-    body = `<div class="sendbox warn"><p class="big">まだ届いていません</p><p>結果はこのスマホに保存しました。電波が戻ると自動で送ります。届いたら知らせます。</p><button type="button" class="btn main wide" data-flush>今すぐ送る</button></div>${sheetNote()}${close}`;
+    body = `<div class="sendbox warn"><p class="big">まだ届いていません</p><p>結果はこのスマホに保存しました。電波が戻ると自動で送ります。届いたら知らせます。</p><button type="button" class="btn main wide" data-flush>今すぐ送る</button></div>${sheetNote(m)}${close}`;
   } else if (M.step === 'error') {
     body = `<div class="sendbox bad"><p class="big">登録できませんでした</p><p>${M.msg || ''}</p></div>${close}`;
   }
@@ -417,7 +418,8 @@ function drawModal() {
   if (M.step === 'grid' && $('gOk')) { wireGrid(S, m); $('gOk').onclick = () => { const r = readGrid(S, m); if (r.err) { $('gE').hidden = false; $('gE').textContent = r.err; return; } M.res = r.res; M.step = 'confirm'; drawModal(); }; }
   if (M.step === 'confirm') { $('back').onclick = () => { M.step = 'grid'; drawModal(); }; $('send').onclick = () => startSend(m); }
 }
-function sheetNote() { return D.conf && D.conf.sheet !== false ? '<p class="sheetN">スコアシートを本部に出してください</p>' : ''; }
+/* 予選の紙は本部がコートごとにまとめて集める。本戦・下位は試合ごとに本部へ（2026-12-23） */
+function sheetNote(m) { return D.conf && D.conf.sheet !== false ? `<p class="sheetN">${m && m.st === 'pre' ? 'スコアシートはコートに置いておいてください' : 'スコアシートを本部に出してください'}</p>` : ''; }
 /* 送る：端末に保存 → 送る → 返事で届いたと分かったら消す */
 async function startSend(m) {
   const M = D.modal, token = M.token, me = D.me;

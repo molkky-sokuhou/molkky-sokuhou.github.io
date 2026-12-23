@@ -13,7 +13,7 @@ const encDraft = (g) => { const o = {}; Object.keys(g).forEach((d) => { o[d] = g
 const decDraft = (g) => { const o = {}; Object.keys(g || {}).forEach((d) => { o[d] = (g[d] || []).map((x) => (Array.isArray(x) ? x : x.t || [])); }); return o; };
 const DIVS2 = ['ex', 'bg'];
 const STAGES = ['エントリー', '組み合わせ発表', '受付', '予選', '予選確定', '本戦', '表彰'];
-const MINI0 = [{ id: 'm1', name: 'ドローショット王', at: '13:55', place: '29・30番コート', st: 'wait' }, { id: 'm2', name: '籠棒王', at: '14:40', place: '29・30番コート', st: 'wait' }, { id: 'm3', name: 'シークレット', at: '15:20', place: '29・30番コート', st: 'wait' }];
+const MINI0 = [{ id: 'm1', name: 'ドローショット王', at: '13:55', place: '29・30番コート', st: 'wait' }, { id: 'm2', name: '籠棒王', at: '14:40', place: '29・30番コート', st: 'wait' }, { id: 'm3', name: 'シークレットゲーム', at: '15:20', place: '29〜42番コート', st: 'wait' }];
 function errText2(e) { const c = (e && e.code) || ''; return c === 'permission-denied' ? '書き込みを断られました（ルールが古いか、運営メンバーでない可能性）' : c === 'timeout' || c === 'unavailable' ? '電波が弱くて届きませんでした。もう一度押してください' : (e && e.message) || '保存できませんでした'; }
 async function run(label, fn) { try { await within(fn(), 20000); if (label) toast(typeof label === 'function' ? label() : label); return true; } catch (e) { toast(errText2(e), true); return false; } }
 function log(what, extra) { const id = Date.now() + '-' + randKey(6); B.batch([{ op: 'set', path: P('log', id), data: clean(Object.assign({ at: Date.now(), by: (A.me && A.me.email) || '', what, day: true }, extra || {})) }]).catch(() => {}); }
@@ -55,7 +55,7 @@ function startSubs() {
   sub(P('dconf', 'teams'), (x) => { A.teams = x; setTeams((x && x.rows) || []); });
   sub(P('dconf', 'ties'), (x) => { A.ties = x || {}; });
   sub(P('dconf', 'final'), (x) => { A.final = x; });
-  sub(P('dstaff', 'recv'), (x) => { A.recv = (x && x.t) || {}; });
+  sub(P('dstaff', 'recv'), (x) => { A.recv = (x && x.t) || {}; A.late = (x && x.l) || {}; A.nx = (x && x.n) || {}; A.prv = (x && x.p) || {}; });
   sub(P('dstaff', 'solo'), (x) => { A.solo = x || { teams: [] }; });
   sub(P('dstaff', 'bill'), (x) => { A.bill = x || { rows: {} }; });
   sub(P('dstaff', 'tundo'), (x) => { A.tundo = (x && x.st) || []; });
@@ -95,6 +95,18 @@ const divMs = (div, st) => A.ms.filter((m) => m.div === div && (!st || m.st === 
 const isDone = (m) => m.none || (m.res && ENG.outcome(m, rankOf).done && !ENG.outcome(m, rankOf).tie);
 const rankOf = (id) => (T.byId[id] || {}).orank || 9999;
 const recvAt = (id) => A.recv[id] || 0;
+const lateOf = (id) => !!(A.late || {})[id]; // 「遅れる」と連絡があったチーム
+const nxOf = (id) => !!(A.nx || {})[id]; // 大会欠席が決まったチーム（10:15までに連絡も受付もなかった）
+const LIMIT = 616; // 連絡の締め切り 10:15（要項）。10:15のうちは間に合ったとして、10:16から締め切り後
+const pastLimit = (at) => ((at || serverNow()) - dayStartOf(A.conf)) / 60000 >= LIMIT;
+/* 予選で、開始までに受付していないチームがいる試合の扱い（2026-12-23）。
+   遅刻（遅れる連絡があった・この回の途中で受付した）で、相手が来ていれば、相手が50-0を2セットの勝ち。
+   連絡も受付もない（大会欠席。nx に入ったチームは、あとから来ても出られない）か、両方いないときは「試合なし」。一度決めた結果は、あとから来ても・来なくても変えない */
+function absOf(m, rv, lt, nx, startMs) {
+  const abs = (m.teams || []).filter((x) => nx[x] || !rv[x] || rv[x] > startMs); if (!abs.length) return null;
+  const late = abs.length === 1 && m.teams.length === 2 && !nx[abs[0]] && !!(lt[abs[0]] || rv[abs[0]]);
+  return { m, abs, late };
+}
 function teamsOf(div) { return T.teams.filter((t) => t.div === div); }
 function groupsOf(div) { return [...new Set(teamsOf(div).map((t) => t.grp).filter(Boolean))].sort(); }
 function tablesOf(div) {
@@ -184,7 +196,7 @@ function nextHTML(div, s) {
     }
     const curKey = cur && /^p\d$/.test(cur.key) ? cur.key : null;
     if (wait.length) h += `<p><b>結果待ち ${wait.length}試合</b></p>${waitList(wait)}`;
-    if (curKey) h += btn('endSlot', div, esc(cur.label) + 'を終える', curKey, 'sub') + '<p class="note">終えると、この回の開始までに受付していないチームの試合を「試合なし」にします。結果待ちはそのまま残ります。</p>';
+    if (curKey) h += btn('endSlot', div, esc(cur.label) + 'を終える', curKey, 'sub') + '<p class="note">終えると、この回の開始までに受付していないチームの試合を、遅刻（遅れる連絡あり）なら相手の50-0の勝ち、連絡がなければ「試合なし」にします。結果待ちはそのまま残ります。</p>';
     if (next && !next.started && /^p\d$/.test(next.key)) h += btn('startNow', div, esc(next.label) + 'を今から始める', next.key, cur && wait.length ? 'sub' : 'main');
     return h;
   }
@@ -207,7 +219,7 @@ function nextHTML(div, s) {
     const need = awardNeeds(div);
     h += need.length ? `<p><b>表彰の前に：</b>${need.join('、')}</p>${go('rank', '「順位・決着」で入れる')}` : pubd(div) ? '<p><b>結果を公開しました。</b></p>' : `<p><b>次にやること：結果を公開する</b>（参加者の画面にこの部門の順位とミニゲームの王が出ます）。</p>${btn('pubFinal', div, SHORT[div] + 'の結果を公開する')}`;
   }
-  if (next && !next.started && s !== 6) h += btn('startNow', div, esc(next.label) + 'を今から始める', next.key, 'sub');
+  if (next && !next.started && s !== 6 && next.key !== 'aw') h += btn('startNow', div, esc(next.label) + 'を今から始める', next.key, 'sub');
   return h;
 }
 
@@ -267,6 +279,7 @@ function resetPlan() {
       slotsOf(div, c2).forEach((x) => {
         if (st[x.key] !== '') return; /* 始まった回（記録・みなし）は変えない */
         ['gap', 'dur', 'fix'].forEach((f) => { if (n.sch[f]) delete n.sch[f][x.full]; });
+        if (x.full === 'ex.sf' && n.sfShort) { n.sch.dur = n.sch.dur || {}; n.sch.dur[x.full] = 35; } /* 準決勝を短縮しているときは35分のまま */
       });
     });
     n.timeAt = Date.now();
@@ -282,29 +295,36 @@ function setPhase(p) {
   const txt = { wait: '当日ページを「公開待ち」に戻します（参加者は組み合わせを見られなくなります）。', pair: '当日ページを公開します。参加者に組・コート・時刻が見えます（結果入力はまだ）。', live: '結果入力を開きます。参加者がPINで結果を入れられるようになります。', done: '大会を終えます。結果入力を閉じます（見るのはそのまま）。' }[p];
   confirmBox('当日ページの段階', txt, async () => { if (await updConf((c) => { c.phase = p; }, '切り替えました')) log('段階を' + p + 'に'); });
 }
-/* 回を終える：開始時刻までに受付していないチームの試合を「試合なし」に */
+/* 回を終える：開始時刻までに受付していないチームの試合を、遅刻なら相手の勝ち、欠場なら「試合なし」に */
 function endSlot(div, key) {
   const c = A.conf, sl = slotOfKey(div, key, c), startMs = sl.started ? c.sch.act[div + '.' + key].s : msOf(c, sl.start), lk = !!ENG.linkOf(div, key);
   const L = divMs(div, 'pre').filter((m) => m.slot === key && !m.res && !m.none);
-  const ab = L.map((m) => ({ m, abs: m.teams.filter((t) => !recvAt(t) || recvAt(t) > startMs) })).filter((x) => x.abs.length);
+  const ab = L.map((m) => absOf(m, A.recv, A.late || {}, A.nx || {}, startMs)).filter(Boolean), abL = ab.filter((x) => x.late), abN = ab.filter((x) => !x.late);
+  const abT = (x) => esc(x.m.court + 'コート ' + x.m.teams.map(tn).join(' 対 ') + '（' + (x.late ? '遅刻：' : '欠場：') + x.abs.map(tn).join('・') + '）');
   const withRes = divMs(div, 'pre').filter((m) => m.slot === key && m.res && !m.none && m.teams.some((t) => !recvAt(t) || recvAt(t) > startMs));
-  confirmBox(sl.label + 'を終える', `${ab.length ? `受付していないチームがいる${ab.length}試合を「試合なし」にします：<br>${ab.map((x) => esc(x.m.court + 'コート ' + x.m.teams.map(tn).join(' 対 ') + '（欠場：' + x.abs.map(tn).join('・') + '）')).join('<br>')}` : '「試合なし」にする試合はありません。'}${withRes.length ? `<br><b>受付していないチームの試合に、結果が入っているものがあります（そのまま残します。どうするか本部で決めてください）：</b><br>${withRes.map((m) => esc(m.court + 'コート ' + m.teams.map(tn).join(' 対 '))).join('<br>')}` : ''}<br>終わった時刻を記録し、あとの時刻を計算し直します。`, async () => {
+  confirmBox(sl.label + 'を終える', `${abL.length ? `<b>遅刻：待っていたチームの勝ち（50-0を2セット）</b>にする${abL.length}試合：<br>${abL.map(abT).join('<br>')}<br>` : ''}${abN.length ? `<b>欠場：「試合なし」</b>にする${abN.length}試合：<br>${abN.map(abT).join('<br>')}<br>遅れる連絡があったチームは、先に「受付」で「遅れる連絡」を押してください。` : ab.length ? '' : '遅刻・欠場の試合はありません。'}${withRes.length ? `<br><b>受付していないチームの試合に、結果が入っているものがあります（そのまま残します。どうするか本部で決めてください）：</b><br>${withRes.map((m) => esc(m.court + 'コート ' + m.teams.map(tn).join(' 対 '))).join('<br>')}` : ''}<br>終わった時刻を記録し、あとの時刻を計算し直します。`, async () => {
     let done = [], changed = false;
-    const shown = sj(ab.map((x) => [x.m.id, x.abs]).concat(withRes.map((m) => m.id)));
+    const shown = sj(ab.map((x) => [x.m.id, x.abs, x.late]).concat(withRes.map((m) => m.id)));
     const ok = await run('', () => B.tx(async (t) => {
-      const rv = ((await t.get(P('dstaff', 'recv'))) || {}).t || {};
+      const rd = (await t.get(P('dstaff', 'recv'))) || {}, rv = rd.t || {}, lt = rd.l || {}, nx = Object.assign({}, rd.n || {});
       const cur = []; for (const m of divMs(div, 'pre').filter((x) => x.slot === key)) cur.push(decM(Object.assign((await t.get(P('dm', m.id))) || {}, { id: m.id })));
       const c0 = (await t.get(P('dconf', 'main'))) || {};
       const a1 = ((c0.sch || {}).act || {})[div + '.' + key] || {}, a0 = lk && a1.inf ? {} : a1; /* つながった回の「みなし」は記録なしと同じ */
       if (a0.e) { changed = 'ended'; return; }
       if (c0.phase !== 'live' || ['main', 'done'].includes((c0[div] || {}).stage)) { changed = 'stage'; return; }
       if ((a0.s || 0) !== (sl.started ? startMs : 0)) { changed = true; return; }
-      const nAb = cur.filter((d) => !d.res && !d.none).map((d) => ({ m: d, abs: (d.teams || []).filter((x) => !rv[x] || rv[x] > startMs) })).filter((x) => x.abs.length);
+      const nAb = cur.filter((d) => !d.res && !d.none).map((d) => absOf(d, rv, lt, nx, startMs)).filter(Boolean);
       const nRes = cur.filter((d) => d.res && !d.none && (d.teams || []).some((x) => !rv[x] || rv[x] > startMs));
-      changed = sj(nAb.map((x) => [x.m.id, x.abs]).concat(nRes.map((m) => m.id))) !== shown;
+      changed = sj(nAb.map((x) => [x.m.id, x.abs, x.late]).concat(nRes.map((m) => m.id))) !== shown;
       if (changed) return;
       done = [];
-      nAb.forEach((x) => { t.update(P('dm', x.m.id), { none: true, abs: x.abs, uat: TS }); done.push(x.m.id); });
+      nAb.forEach((x) => {
+        if (x.late) { const k = x.m.teams.indexOf(x.abs[0]), one = k === 0 ? [0, 50] : [50, 0]; t.update(P('dm', x.m.id), { res: encRes({ s: [one, one.slice()], by: 'staff', teams: x.m.teams.slice(), n: randKey(12), late: x.abs[0] }), rat: TS, uat: TS }); }
+        else t.update(P('dm', x.m.id), { none: true, abs: x.abs, uat: TS });
+        done.push(x.m.id);
+      });
+      /* 10:15を過ぎて、連絡も受付もないチームは、ここで大会欠席に決める（あとから来ても出られない） */
+      if (pastLimit()) { let add = false; nAb.forEach((x) => x.abs.forEach((i) => { if (!rv[i] && !lt[i] && !nx[i]) { nx[i] = serverNow(); add = true; } })); if (add) t.set(P('dstaff', 'recv'), { t: rv, l: lt, n: nx, p: rd.p || {} }); }
       const n = clean(c0); delete n.id; n.sch = n.sch || {}; n.sch.act = n.sch.act || {}; const k = div + '.' + key;
       n.sch.act[k] = { s: a0.s || startMs, e: Date.now() };
       /* 「時間が変わりました」は、このあとの回の始まりが1分以上動いたときだけ出す（予定どおりに終えたのに出ると、参加者が時刻を探し直す） */
@@ -323,10 +343,11 @@ function startNow(div, key) {
   const prev = slotsOf(div, A.conf).filter((s) => s.end <= sl.start && !s.ended && s.started);
   /* 確認を開いた時点の記録（この回と、一緒に終える前の回）。保存のときに読み直して違えば止める（ほかの運営の記録を消さない） */
   const seen = (c) => sj([div + '.' + key].concat(prev.map((p) => p.full)).map((k) => (((c.sch || {}).act || {})[k] || null)));
-  const seen0 = seen(A.conf), day0 = A.conf.day;
-  confirmBox(sl.label + 'を今から始める', `開始を今（${fmtTime(serverNow())}）にして、あとの回もそろえて動かします（固定した時刻はそのまま）。参加者の画面に新しい時刻が出ます。${prev.length ? '<br><b>前の回がまだ「終える」になっていません。前の回も今の時刻で終えたことにします。</b>' : ''}`, () => updTime((n) => {
+  const seen0 = seen(A.conf), day0 = A.conf.day, sfWarn = div === 'ex' && key === 'sf' && !A.conf.sfShort && sfLate(A.conf) > 20;
+  confirmBox(sl.label + 'を今から始める', `開始を今（${fmtTime(serverNow())}）にして、あとの回もそろえて動かします（固定した時刻はそのまま）。参加者の画面に新しい時刻が出ます。${prev.length ? '<br><b>前の回がまだ「終える」になっていません。前の回も今の時刻で終えたことにします。</b>' : ''}${sfWarn ? '<br><b>予定より20分を超えて遅れています。短縮するときは、始める前に「時間」のタブで準決勝を2先・35分にして、放送で伝えます。</b>' : ''}`, () => updTime((n) => {
     if (n.day !== day0) throw new Error('確認のあとに大会日が変わりました。画面を見直してください');
     if (seen(n) !== seen0) throw new Error('確認のあとに、ほかの運営がこの回の記録を変えました。画面を見直してください');
+    if (div === 'ex' && key === 'sf' && !sfWarn && !n.sfShort && sfLate(n) > 20) throw new Error('準決勝の遅れが20分を超えました。短縮するか決めてから、もう一度押してください');
     n.sch = n.sch || {}; n.sch.act = n.sch.act || {}; const now = serverNow();
     prev.forEach((p) => { const k = p.full, o = n.sch.act[k] || {}; if (o.e && !o.inf) return; n.sch.act[k] = { s: o.s && !(o.inf && p.link) ? o.s : msOf(A.conf, p.start), e: now }; }); /* 本当の終わりがあればそのまま。書くときは「みなし」の印を残さない */
     n.sch.act[div + '.' + key] = { s: now };
@@ -352,7 +373,9 @@ function courtsFor(div, list) {
 }
 function confirmPre(div, fixOnly) {
   const tb = tablesOf(div), out = {};
-  teamsOf(div).forEach((t) => { if (!recvAt(t.id)) out[t.id] = 1; });
+  teamsOf(div).forEach((t) => { if (!recvAt(t.id) || nxOf(t.id)) out[t.id] = 1; });
+  /* 受付がないのに、実際に試合をした結果がある（受付の押し忘れかもしれない） */
+  const odd = Object.keys(out).filter((i) => divMs(div, 'pre').some((m) => m.res && !m.res.late && m.teams.includes(i)));
   Object.keys(tb).forEach((g) => { tb[g] = ENG.groupTable(div, g, teamsOf(div).filter((t) => t.grp === g).map((t) => t.id), divMs(div, 'pre').filter((m) => m.grp === g), A.ties, out, (id) => (T.byId[id] || {}).no || 0); });
   const ov = ENG.overall(div, tb, A.ties), q = ENG.qualify(div, ov, Object.keys(tb).length);
   const pend = Object.values(tb).flatMap((t) => t.pend).concat(ov.pend);
@@ -365,7 +388,7 @@ function confirmPre(div, fixOnly) {
   all.forEach((m) => { m.br = div + '-' + m.st; m.res = null; m.none = false; if (m.ref) { m.lock = true; m.lockWhy = 'ref'; } if (pend.length && m.rnd === 1 && !m.ref) { m.lock = true; m.lockWhy = 'tie'; } });
   const ranks = {}; ov.rows.forEach((r) => { ranks[r.id] = r.orank; });
   const absent = Object.keys(out);
-  const msg = `${fixOnly ? '決着を反映して、表を作り直します。' : '予選を確定して、本戦と下位トーナメントを作ります。'}<br>本戦 ${q.top.length}チーム・下位 ${q.low.length}チーム${absent.length ? `<br>大会欠席（一度も受付していない）：${absent.map((i) => esc(tn(i))).join('、')}` : ''}${pend.length ? `<br><b>同点の決着待ちが${pend.length}か所あるので、仮の順番で作り、1回戦の入力を止めます。</b>` : ''}`;
+  const msg = `${fixOnly ? '決着を反映して、表を作り直します。' : '予選を確定して、本戦と下位トーナメントを作ります。'}<br>本戦 ${q.top.length}チーム・下位 ${q.low.length}チーム${absent.length ? `<br>大会欠席（受付なし）：${absent.map((i) => esc(tn(i))).join('、')}` : ''}${odd.length ? `<br><b>受付がないのに試合の結果があるチーム：${odd.map((i) => esc(tn(i))).join('、')}。受付の押し忘れなら、やめて先に「受付」のタブで直してください（大会欠席になっていれば、先に「欠席を取り消す」）（このままだと大会欠席になり、午後に出られません）。</b>` : ''}${pend.length ? `<br><b>同点の決着待ちが${pend.length}か所あるので、仮の順番で作り、1回戦の入力を止めます。</b>` : ''}`;
   /* 確認の窓を開いた時点の予選の結果と決着（実行のときに、これと同じかを確かめる） */
   const preSnap = sj(divMs(div, 'pre').map((m) => [m.id, m.res ? encRes(m.res) : null, !!m.none]));
   const tieSnap = sj((() => { const x = clean(A.ties || {}); delete x.id; return x; })());
@@ -382,8 +405,8 @@ function confirmPre(div, fixOnly) {
       const tm = (await t.get(P('dconf', 'teams'))) || { rows: [] };
       c0m = await t.get(P('dconf', 'main'));
       if (((c0m || {}).mver || 0) !== mver0) { why = 'ほかの運営が、同時に組み合わせや本戦を作りました'; return; }
-      const rv = ((await t.get(P('dstaff', 'recv'))) || {}).t || {};
-      const out2 = tm.rows.filter((x) => x.div === div && !rv[x.id]).map((x) => x.id).sort();
+      const rd2 = (await t.get(P('dstaff', 'recv'))) || {}, rv = rd2.t || {}, nx2 = rd2.n || {};
+      const out2 = tm.rows.filter((x) => x.div === div && (!rv[x.id] || nx2[x.id])).map((x) => x.id).sort();
       if (why) return;
       why = sj(pre) !== preSnap ? '予選の結果が、確認のあとに変わりました' : sj(ti2) !== tieSnap ? '決着が、確認のあとに変わりました' : sj(out2) !== sj(Object.keys(out).sort()) ? '受付が、確認のあとに変わりました' : cur.some(([, d]) => d && d.res && !d.bye) ? '本戦・下位に結果が入りました' : '';
       if (why) return;
@@ -392,7 +415,7 @@ function confirmPre(div, fixOnly) {
       const rows = clean(tm.rows).map((x) => (x.div === div ? Object.assign(x, { orank: ranks[x.id] || 0, out: !!out[x.id] }) : x));
       t.set(P('dconf', 'teams'), { rows, at: Date.now() });
       const mv = ((await Promise.resolve(c0m)) || {}).mver || 0;
-      t.update(P('dconf', 'main'), { mver: mv + 1, [div]: { stage: 'main', top: q.top, wait: pend.length ? '本部で同点の決着（モルックアウト）を待っています。本戦1回戦は、決着がついてから入力できます。' : '' } });
+      t.update(P('dconf', 'main'), { mver: mv + 1, ...(div === 'ex' && c0m && c0m.sfShort ? (() => { const sch = JSON.parse(JSON.stringify(c0m.sch || {})); if (sch.dur) delete sch.dur['ex.sf']; return { sfShort: false, sch }; })() : {}), [div]: { stage: 'main', top: q.top, wait: pend.length ? '本部で同点の決着（モルックアウト）を待っています。本戦1回戦は、決着がついてから入力できます。' : '' } });
     }));
     if (ok && why) { toast(why + '。今の内容で確かめ直してください', true); return; }
     if (ok) { toast(fixOnly ? '表を直しました' : '本戦を出しました'); log(fixOnly ? '表を直す' : '予選確定', { div, top: q.top.length, low: q.low.length, pend: pend.length }); }
@@ -479,10 +502,12 @@ function paneRecv() {
   const list = (div) => teamsOf(div).filter((t) => !q || t.name.toLowerCase().includes(q) || kana(t).includes(q)).sort((a, b) => kana(a).localeCompare(kana(b), 'ja'));
   const filt = A.rOnly ? (t) => !recvAt(t.id) : () => true;
   el.innerHTML = `<label class="fl">さがす（チーム名・ふりがな。両方の部門から）<input id="rq" value="${esc(A.rq || '')}" autocomplete="off"></label><label class="ck"><input type="checkbox" id="rOnly" ${A.rOnly ? 'checked' : ''}> まだ受付していないチームだけ</label>
-    ${DIVS2.map((div) => { const all = teamsOf(div), n = all.filter((t) => recvAt(t.id)).length; return `<h2 class="bar">${SHORT[div]}　受付 ${n}／${all.length}</h2><p class="note">参加費（1チーム3,000円）を受け取ったら押します。押し間違えたら、もう一度押すと取り消せます。</p>${list(div).filter(filt).map((t) => recvRow(t)).join('') || '<p class="note">いません</p>'}`; }).join('')}`;
+    ${DIVS2.map((div) => { const all = teamsOf(div), n = all.filter((t) => recvAt(t.id)).length; return `<h2 class="bar">${SHORT[div]}　受付 ${n}／${all.length}</h2><p class="note">参加費（1チーム3,000円）を受け取ったら押します。押し間違えたら、もう一度押すと取り消せます。「遅れる」と連絡があったチームは「遅れる連絡」を押します（間に合わなかった予選は、相手の50-0の勝ち）。10:15までに連絡も受付もないチームは大会欠席です。</p>${list(div).filter(filt).map((t) => recvRow(t)).join('') || '<p class="note">いません</p>'}`; }).join('')}`;
   $('rq').oninput = (e) => { A.rq = e.target.value; clearTimeout(A.rqT); A.rqT = setTimeout(() => { paint(true); const x = $('rq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
   $('rOnly').onchange = (e) => { A.rOnly = e.target.checked; paint(true); };
   el.querySelectorAll('[data-rv]').forEach((b) => { b.onclick = () => toggleRecv(b.dataset.rv); });
+  el.querySelectorAll('[data-nx]').forEach((b) => { b.onclick = () => { const id = b.dataset.nx, seen = seenNow(id); confirmBox('大会欠席を取り消す', `<b>${esc(tn(id))}</b> が、10:15までに連絡していたと分かったときだけ押します。「遅れる連絡あり」に直します。もう終わった回の「試合なし」はそのままです。`, () => setRecv(id, (x) => { delete x.n[id]; x.l[id] = serverNow(); }, '大会欠席を取り消しました', seen)); }; });
+  el.querySelectorAll('[data-lt]').forEach((b) => { b.onclick = () => toggleLate(b.dataset.lt); });
   el.querySelectorAll('[data-rn]').forEach((b) => { b.onclick = () => renameTeam(b.dataset.rn); });
 }
 function phonesOf(id) {
@@ -491,11 +516,50 @@ function phonesOf(id) {
 }
 function recvRow(t) {
   const at = recvAt(t.id), ph = phonesOf(t.id)[0];
-  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${gShow(t.grp) ? t.grp + '組' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${ph ? `<a class="lnk" href="tel:${esc(ph)}">電話する</a>` : ''}<button type="button" class="lnk" data-rn="${esc(t.id)}">名前を直す</button></span><button type="button" class="rbtn" data-rv="${esc(t.id)}">${at ? '受付済み' : '受付する'}</button></div>`;
+  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${gShow(t.grp) ? t.grp + '組' : ''}${nxOf(t.id) ? '　大会欠席' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${ph ? `<a class="lnk" href="tel:${esc(ph)}">電話</a>` : ''}<button type="button" class="lnk" data-rn="${esc(t.id)}">名前</button>${nxOf(t.id) ? `<button type="button" class="lnk" data-nx="${esc(t.id)}">欠席を取り消す</button>` : at ? '' : `<button type="button" class="lnk ltb" aria-pressed="${lateOf(t.id)}" data-lt="${esc(t.id)}">${lateOf(t.id) ? '<b>遅れる連絡 ✓</b>' : '遅れる連絡'}</button>`}</span><button type="button" class="rbtn" data-rv="${esc(t.id)}" ${nxOf(t.id) ? 'disabled' : ''}>${nxOf(t.id) ? '出られません' : at ? '受付済み' : '受付する'}</button></div>`;
+}
+/* 受付の記録 dstaff/recv：t 受付した時刻、l 遅れる連絡、n 大会欠席、p 取り消した受付の元の時刻。
+   画面で見ていた値と保存先の値が違えば（ほかの運営が先に押した）、書かずに止める。受付の時刻は、最初に押した時刻を守る */
+const recvSeen = (r, id) => sj(['t', 'l', 'n', 'p'].map((k) => (r[k] || {})[id] || 0));
+const seenNow = (id) => recvSeen({ t: A.recv, l: A.late, n: A.nx, p: A.prv }, id); // 確認の窓を開く前に取っておく（開いているあいだに届いた変更を、見たことにしない）
+async function setRecv(id, fn, label, seen0) {
+  const seen = seen0 || seenNow(id); let stale = false;
+  const ok = await run('', () => B.tx(async (t) => {
+    const x = (await t.get(P('dstaff', 'recv'))) || {}, r = { t: Object.assign({}, x.t || {}), l: Object.assign({}, x.l || {}), n: Object.assign({}, x.n || {}), p: Object.assign({}, x.p || {}) };
+    stale = recvSeen(r, id) !== seen; if (stale) return;
+    fn(r); t.set(P('dstaff', 'recv'), r);
+  }));
+  if (ok && stale) { toast(tn(id) + '：ほかの運営が先に押しています。いまの表示を確かめてください', true); return false; }
+  if (ok) { toast(tn(id) + '：' + label); log('受付', { id, what: label }); }
+  return ok;
+}
+function choose(title, html, opts) {
+  const S = $('ovS'); $('ov').hidden = false;
+  S.innerHTML = `<h2>${esc(title)}</h2><p>${html}</p><div class="row">${opts.map((o, i) => `<button type="button" class="btn ${i ? 'sub' : 'main'}" data-ch="${i}">${esc(o[0])}</button>`).join('')}<button type="button" class="btn sub" id="cNo">やめる</button></div>`;
+  $('cNo').onclick = closeOv; S.querySelectorAll('[data-ch]').forEach((b) => { b.onclick = () => { closeOv(); opts[Number(b.dataset.ch)][1](); }; });
 }
 async function toggleRecv(id) {
-  const on = !recvAt(id);
-  await run(on ? tn(id) + '：受付しました' : tn(id) + '：受付を取り消しました', () => B.tx(async (t) => { const x = (await t.get(P('dstaff', 'recv'))) || {}; const m = Object.assign({}, x.t || {}); if (on) m[id] = Date.now(); else delete m[id]; t.set(P('dstaff', 'recv'), { t: m }); }));
+  /* 締め切りの判断と記録には、ボタンを押した時刻を使う（通信の遅れで締め切りをまたがないように） */
+  const at0 = serverNow(), past = pastLimit(at0), seen = seenNow(id), save = (fn, label) => setRecv(id, fn, label, seen);
+  if (nxOf(id)) { toast('大会欠席に決まっています', true); return; }
+  if (recvAt(id)) {
+    const off = () => save((r) => { r.p[id] = r.t[id]; delete r.t[id]; }, '受付を取り消しました');
+    if (!past) return off();
+    return confirmBox('受付を取り消す', `<b>${esc(tn(id))}</b> の受付（${fmtTime(recvAt(id))}）を取り消します。`, off, '取り消す');
+  }
+  const now = (r) => { r.t[id] = at0; delete r.p[id]; }, old = (A.prv || {})[id];
+  /* 取り消した受付の直しか、（10:15を過ぎていれば）連絡があったかを確かめる */
+  if (old) return choose('受付する', `<b>${esc(tn(id))}</b> は、${fmtTime(old)} の受付を一度取り消しています。`, [['元の時刻（' + fmtTime(old) + '）に戻す', () => save((r) => { r.t[id] = r.p[id]; delete r.p[id]; }, '元の時刻の受付に戻しました')], ['いま来たので、今の時刻で受付する', () => late()]]);
+  return late();
+  function late() {
+    if (!past || lateOf(id)) return save(now, '受付しました');
+    return choose('10:15を過ぎています', `<b>${esc(tn(id))}</b> から、10:15までに「遅れる」と連絡がありましたか？<br>連絡がなければ大会欠席で、今日の試合には出られません。`, [['連絡があった（受付する）', () => save((r) => { r.l[id] = at0; now(r); }, '遅れる連絡ありで受付しました')], ['連絡はなかった（大会欠席）', () => save((r) => { r.n[id] = at0; }, '大会欠席にしました')]]);
+  }
+}
+async function toggleLate(id) {
+  const at0 = serverNow(), on = !lateOf(id), seen = seenNow(id), go2 = () => setRecv(id, (r) => { if (on) r.l[id] = at0; else delete r.l[id]; }, on ? '遅れる連絡ありにしました' : '遅れる連絡を取り消しました', seen);
+  if (!pastLimit(at0)) return go2();
+  return confirmBox(on ? '遅れる連絡を記録する' : '遅れる連絡を取り消す', on ? `<b>${esc(tn(id))}</b> から、<b>10:15までに</b>「遅れる」と連絡があったときだけ押してください（10:15を過ぎてからの連絡は、大会欠席です）。` : `<b>${esc(tn(id))}</b> の「遅れる連絡」を取り消します。連絡がなかったあつかいになります。`, go2, on ? '10:15までに連絡があった' : '取り消す');
 }
 function renameTeam(id) {
   const S = $('ovS'); $('ov').hidden = false;
@@ -786,8 +850,8 @@ function paneTime() {
   el.innerHTML = `<h2 class="bar">タイムスケジュール</h2><p class="note">いまの時刻の動かし方が、そのままバーに出ます（点線の枠は、はじめの予定）。参加者の画面にも同じものが出ます。</p>${ganttHTML(c, DIVS2)}
     <h2 class="bar">時刻を動かす</h2>${undoHTML()}<p class="note">「はじめの予定に戻す」は、大会要項の時間配分に戻します（始まった回はそのまま）。「−」「＋」で、同じ試合形式の回がまとめて変わります。変わるのは<b>まだ始まっていない回だけ</b>で、始まった回・終わった回の時刻はそのまま残ります。変えるとすぐ参加者の画面に新しい時刻と「時間が変わりました」が出ます。</p>
     ${BOX === 'test' ? `<p class="note">練習の大会日：${esc(fmtDTY(dayStartOf(c)))} <button type="button" class="btn sub" id="today">今日を大会日にする</button></p>` : ''}
-    ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2>${endLine(div, c)}${div === 'bg' ? '<p class="note">開始・予選・入れ替え・昼休みは、<b>エキスパートと同じ時刻</b>で動きます（上のエキスパートの欄で変えると、ビギナーも一緒に変わります）。ここで変えるのは昼休みのあとです。</p>' : '<p class="note">試合開始・予選・昼休み（と昼までの入れ替え）は、<b>ビギナーも一緒に</b>変わります。</p>'}${knobHTML(div, c)}<details class="kdet" data-div="${div}" ${(A.kopen || {})[div] ? 'open' : ''}><summary>回ごとに細かく動かす</summary><p class="note">トラブルで1つの回だけずらすときや、「今から始める」「終えた」を記録するときに使います。</p><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => { const inf = !s.link && !!(((c.sch || {}).act || {})[s.full] || {}).inf; return `<tr><td>${esc(s.label)}${inf ? '<br><small>予定の時刻で進んだとみなしています（本当の時刻は下のボタンで）</small>' : s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small>${(SFMT[div] || {})[s.key] ? '<br><small>' + nwParts(SFMT[div][s.key]) + '</small>' : ''}</td><td>${s.link && !s.started ? `<p class="lk">エキスパートの<b>${esc(TT_SHORT.ex[s.link.split('.')[1]] || '')}</b>と同じ時刻で動きます</p>` : ''}<div class="row" style="margin:0">${!s.started && !s.link ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button>` : ''}${!s.started || inf ? `<button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && (!s.ended || inf) ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}${s.link ? '' : `<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button>`}${(s.ended && !inf) || (s.link && !s.started) ? '' : `<button type="button" class="tbtn" data-dur="${div}|${s.key}">${s.started && !s.ended ? '終わりの見込み' : '長さ'}</button>`}${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></details>`).join('')}`;
-  $('tUndo').onclick = undoTime; $('tReset').onclick = resetPlan;
+    ${DIVS2.map((div) => `<h2 class="bar">${SHORT[div]}</h2>${endLine(div, c)}${div === 'bg' ? '<p class="note">開始・予選・入れ替え・昼休みは、<b>エキスパートと同じ時刻</b>で動きます（上のエキスパートの欄で変えると、ビギナーも一緒に変わります）。ここで変えるのは昼休みのあとです。</p>' : '<p class="note">試合開始・予選・昼休み（と昼までの入れ替え）は、<b>ビギナーも一緒に</b>変わります。</p>'}${knobHTML(div, c)}${div === 'ex' ? sfHTML(c) : ''}<details class="kdet" data-div="${div}" ${(A.kopen || {})[div] ? 'open' : ''}><summary>回ごとに細かく動かす</summary><p class="note">トラブルで1つの回だけずらすときや、「今から始める」「終えた」を記録するときに使います。</p><table class="tbl"><thead><tr><th>回</th><th>時刻</th><th>操作</th></tr></thead><tbody>${slotsOf(div, c).map((s) => { const inf = !s.link && !!(((c.sch || {}).act || {})[s.full] || {}).inf; return `<tr><td>${esc(s.label)}${inf ? '<br><small>予定の時刻で進んだとみなしています（本当の時刻は下のボタンで）</small>' : s.ended ? '<br><small>終了</small>' : s.started ? '<br><small>始まっています</small>' : ''}${s.fixed ? ' <span class="chip">固定</span>' : ''}</td><td>${ENG.hm(s.start)}〜${ENG.hm(s.end)}<br><small>${s.dur}分</small>${(SFMT[div] || {})[s.key] ? '<br><small>' + nwParts(s.full === 'ex.sf' && c.sfShort ? '2先（短縮）' : SFMT[div][s.key]) + '</small>' : ''}</td><td>${s.link && !s.started ? `<p class="lk">エキスパートの<b>${esc(TT_SHORT.ex[s.link.split('.')[1]] || '')}</b>と同じ時刻で動きます</p>` : ''}<div class="row" style="margin:0">${!s.started && !s.link ? `<button type="button" class="tbtn" data-sh="${div}|${s.key}|-5">−5分</button><button type="button" class="tbtn" data-sh="${div}|${s.key}|5">＋5分</button>` : ''}${!s.started || inf ? `<button type="button" class="tbtn" data-now="${div}|${s.key}">今から始める</button>` : ''}${s.started && (!s.ended || inf) ? `<button type="button" class="tbtn" data-end="${div}|${s.key}">終えた</button>` : ''}${s.link ? '' : `<button type="button" class="tbtn" data-fix="${div}|${s.key}">${s.fixed ? '固定を外す' : '固定'}</button>`}${(s.ended && !inf) || (s.link && !s.started) ? '' : `<button type="button" class="tbtn" data-dur="${div}|${s.key}">${s.started && !s.ended ? '終わりの見込み' : '長さ'}</button>`}${s.started ? `<button type="button" class="tbtn" data-undo="${div}|${s.key}">記録を消す</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></details>`).join('')}`;
+  $('tUndo').onclick = undoTime; $('tReset').onclick = resetPlan; if ($('sfS')) $('sfS').onclick = sfToggle;
   if ($('today')) $('today').onclick = () => run('今日を大会日にしました', () => B.tx(async (t) => { const c0 = (await t.get(P('dconf', 'main'))) || {}; const n = clean(c0); delete n.id; n.day = dayStartOf(null); n.sch = {}; n.timeAt = Date.now(); t.set(P('dconf', 'main'), n); t.set(P('dstaff', 'tundo'), { st: [] }); }));
   const ed = (attr, fn) => el.querySelectorAll('[' + attr + ']').forEach((b) => { b.onclick = () => { const [div, key, v] = b.getAttribute(attr).split('|'); fn(div, key, v); }; });
   el.querySelectorAll('.kdet').forEach((d) => { d.ontoggle = () => { A.kopen = A.kopen || {}; A.kopen[d.dataset.div] = d.open; }; });
@@ -801,6 +865,31 @@ function paneTime() {
     updTime(n => setSlotFixed(n, div, key, s), `${SHORT[div]}の${s.label}の固定${s.fixed ? 'を外した' : ''}`);
   });
   ed('data-dur', (div, key) => { const s = slotOfKey(div, key, c), S = $('ovS'); if (s.ended && !((c.sch.act || {})[s.full] || {}).inf) { toast('終わった回の長さは変えられません', true); return; } $('ov').hidden = false; S.innerHTML = `<h2>${esc(s.label)}の${s.started && !s.ended ? '終わりの見込み' : '長さ'}</h2>${s.ended ? '<p class="note">予定の時刻で終わったとみなしている回です。長さを変えると、終わりの時刻と、後ろの回の時刻が動きます。</p>' : s.started ? '<p class="note">進んでいる回です。長さを変えると、終わりの見込みと、後ろの回の時刻が動きます。</p>' : ''}<label class="fl">分<input id="durI" inputmode="numeric" value="${s.dur}"></label><div class="row"><button type="button" class="btn sub" id="cNo">やめる</button><button type="button" class="btn main" id="cOk">保存する</button></div>`; $('cNo').onclick = closeOv; $('cOk').onclick = () => { const v = Number($('durI').value); if (!(v > 0 && v < 300)) return; closeOv(); updTime((n) => { const now2 = slotOfKey(div, key, JSON.parse(JSON.stringify(n))); if (!now2 || (now2.ended && !((n.sch.act || {})[div + '.' + key] || {}).inf)) throw new Error('終わった回の長さは変えられません'); freezePast(n, div, key); if (div === 'ex') freezePast(n, 'bg', null); n.sch = n.sch || {}; n.sch.dur = n.sch.dur || {}; n.sch.dur[div + '.' + key] = v; { const a = (n.sch.act || {})[div + '.' + key]; if (a && a.inf && a.e && a.s) a.e = a.s + v * 60000; /* みなしで終えた回は、終わりの時刻も長さに合わせて直す */ } n.timeAt = Date.now(); }, `${SHORT[div]}の${s.label}を${v}分に`); }; });
+}
+
+/* 準決勝の短縮（要項の決まり）：始まりが予定（15:20）より20分を超えて遅れるときは、始まる前に2先・35分にできる */
+/* 準決勝の始まりの見込みが、要項の予定より何分おそいか（もう過ぎていれば今の時刻で） */
+function sfLate(c) { return Math.max(slotOfKey('ex', 'sf', c).start, (serverNow() - dayStartOf(c)) / 60000) - ENG.times('ex', {}, dayStartOf(c)).find((x) => x.key === 'sf').start; }
+function sfHTML(c) {
+  const s = slotOfKey('ex', 'sf', c);
+  const L = divMs('ex', 'top').filter((m) => m.slot === 'sf'), on = !!c.sfShort, can = L.length > 0 && !s.started && !L.some((m) => m.res) && (on || sfLate(c) > 20);
+  return `<div class="undo"><div class="ub"><button type="button" class="btn sub" id="sfS" ${can ? '' : 'disabled'}>${on ? '準決勝を3先・50分に戻す' : '準決勝を2先・35分に短縮する'}</button></div><span>${on ? '短縮中です（2先・35分）' : sfLate(c) > 20 ? '準決勝は予定より20分を超えて遅れる見込みです。短縮できます' : '準決勝の始まりが予定（15:20）より20分を超えて遅れると、始まる前に押せるようになります'}</span></div>`;
+}
+function sfToggle() {
+  const on = !(A.conf && A.conf.sfShort), ids = divMs('ex', 'top').filter((m) => m.slot === 'sf').map((m) => m.id), mver0 = (A.conf || {}).mver || 0;
+  confirmBox(on ? '準決勝を短縮する' : '準決勝を元に戻す', on ? '準決勝の2試合を、<b>2セット先取・35分</b>にします。参加者の画面の決まりと時刻も変わります。放送でも伝えてください。' : '準決勝の2試合を、<b>3セット先取・50分</b>に戻します。', async () => {
+    let why = '';
+    const ok = await run('', () => B.tx(async (t) => {
+      const c0 = (await t.get(P('dconf', 'main'))) || {}, ms = []; for (const id of ids) ms.push(await t.get(P('dm', id)));
+      why = !!c0.sfShort === on ? 'ほかの運営が、もう変えています' : (c0.mver || 0) !== mver0 || ids.length !== 2 || ms.some((m) => !m || m.div !== 'ex' || m.st !== 'top' || m.slot !== 'sf') ? '本戦の表が変わりました' : (((c0.sch || {}).act || {})['ex.sf'] || {}).s || ms.some((m) => m.res) ? '準決勝はもう始まっています' : on && !(sfLate(c0) > 20) ? '遅れが20分以内なので短縮できません' : '';
+      if (why) return;
+      ids.forEach((id) => t.update(P('dm', id), { fmt: on ? 'k2' : 'k3', uat: TS }));
+      const n = clean(c0); delete n.id; n.sfShort = on; n.sch = n.sch || {}; n.sch.dur = n.sch.dur || {}; if (on) n.sch.dur['ex.sf'] = 35; else delete n.sch.dur['ex.sf']; n.timeAt = Date.now();
+      t.set(P('dconf', 'main'), n); t.set(P('dstaff', 'tundo'), { st: [] });
+    }));
+    if (ok && why) { toast(why + '。画面を見直してください', true); return; }
+    if (ok) { toast(on ? '準決勝を2先・35分にしました' : '準決勝を3先・50分に戻しました'); log('準決勝の短縮', { on }); }
+  });
 }
 
 /* 同じ試合形式の回をまとめて：まだ始まっていない回だけ長さを変える。
@@ -827,7 +916,7 @@ const KNOB = {
   ex: [
     { id: 'start', t: '試合開始', sub: '予選 第1試合', kind: 'start', keys: ['p1'] },
     { id: 'pre', t: '予選 1試合', fmt: '2セット', sub: '第1〜5試合', kind: 'dur', keys: ['p1', 'p2', 'p3', 'p4', 'p5'] },
-    { id: 'k40', t: '1・2回戦と下位', fmt: '2先', sub: '下位は3チーム2先', kind: 'dur', keys: ['r1', 'r2', 'lsf', 'lfin'] },
+    { id: 'k40', t: '1・2回戦と下位', fmt: '2先', sub: '下位は3チーム2先（最大3セット）', kind: 'dur', keys: ['r1', 'r2', 'lsf', 'lfin'] },
     { id: 'qf', t: '準々決勝', fmt: '2先', sub: '', kind: 'dur', keys: ['qf'] },
     { id: 'sf', t: '準決勝', fmt: '3先', sub: '', kind: 'dur', keys: ['sf'] },
     { id: 'fin', t: '決勝', fmt: '3先', sub: '時間制限なし', kind: 'dur', keys: ['fin'] },
@@ -842,7 +931,7 @@ const KNOB = {
 };
 /* 試合形式（回ごとに細かく動かす表で、時刻の下に出す） */
 const SFMT = {
-  ex: { p1: '2セット', p2: '2セット', p3: '2セット', p4: '2セット', p5: '2セット', r1: '2先（下位は3チーム2先）', r2: '2先（下位は3チーム2先）', qf: '2先', lsf: '3チーム2先', sf: '3先', lfin: '3チーム2先', fin: '3先・時間制限なし' },
+  ex: { p1: '2セット', p2: '2セット', p3: '2セット', p4: '2セット', p5: '2セット', r1: '2先（下位は3チーム2先）', r2: '2先（下位は3チーム2先）', qf: '2先', lsf: '3チーム2先', sf: '3先', lfin: '3チーム2先', bgaw: '', fin: '3先・時間制限なし' },
   bg: { p1: '2セット', p2: '2セット', p3: '2セット', p4: '2セット', r1: '3チーム・2セット', r2: '3チーム・2セット', r3: '3チーム・2セット' }
 };
 /* 「・」と「（」の所でだけ折り返す（単語の途中で切らない） */
@@ -868,7 +957,7 @@ function knobHTML(div, c) {
     const first = Array.isArray(v) ? v[0] : v, mixed = Array.isArray(v) && v.some((y) => y !== first);
     const show = v == null ? '<span class="kdone">始まった</span>' : k.kind === 'start' ? `<b>${ENG.hm(first)}</b>` : `<b>${first}</b><small>分</small>`;
     const step = k.kind === 'gap' ? 1 : 5;
-    return `<div class="knob"><p><span>${esc(k.t)}</span>${k.fmt || k.sub ? `<small>${kfmt(k.fmt)}${esc(k.sub || '')}</small>` : ''}${mixed ? '<small class="kmix">回によって違います（押すとそろいます）</small>' : ''}</p>
+    return `<div class="knob"><p><span>${esc(k.t)}</span>${k.fmt || k.sub ? `<small>${kfmt(div === 'ex' && k.id === 'sf' && c.sfShort ? '2先' : k.fmt)}${esc(k.sub || '')}</small>` : ''}${mixed ? '<small class="kmix">回によって違います（押すとそろいます）</small>' : ''}</p>
       <button type="button" class="kb" data-kn="${div}|${k.id}|-${step}" ${v == null ? 'disabled' : ''} aria-label="${esc(k.t)}を${step}分減らす">−</button><output>${show}</output><button type="button" class="kb" data-kn="${div}|${k.id}|${step}" ${v == null ? 'disabled' : ''} aria-label="${esc(k.t)}を${step}分増やす">＋</button></div>`;
   }).join('')}</div>`;
 }
@@ -891,8 +980,8 @@ function knobSet(div, id, delta) {
 }
 function endLine(div, c) {
   const L = slotsOf(div, c), now = (serverNow() - dayStartOf(c)) / 60000;
-  const nx = L.find((x) => !x.ended && x.end > now && x.key !== 'award'), last = div === 'ex' ? L.find((x) => x.key === 'award') : L[L.length - 1];
-  return `<p class="kline">${nx ? `${nx.start <= now ? 'いま' : '次は'} <b>${esc(shortSlot(nx))}</b> ${ENG.hm(nx.start)}〜${ENG.hm(nx.end)}` : 'すべて終わりました'}<br>${last ? `${div === 'ex' ? '表彰式の見込み' : '試合の終わりの見込み'} <b>${ENG.hm(div === 'ex' ? last.start : last.end)}ごろ</b>` : ''}</p>`;
+  const nx = L.find((x) => !x.ended && x.end > now && x.key !== 'award'), last = L.find((x) => x.key === (div === 'ex' ? 'award' : 'r3'));
+  return `<p class="kline">${nx ? `${nx.start <= now ? 'いま' : '次は'} <b>${esc(shortSlot(nx))}</b> ${ENG.hm(nx.start)}〜${ENG.hm(nx.end)}` : 'すべて終わりました'}<br>${last ? `${div === 'ex' ? '表彰式の見込み' : '試合の終わりの見込み'} <b>${ENG.hm(div === 'ex' ? last.start : last.end)}ごろ</b>` : ''}</p>${div === 'bg' && last && !last.ended && (L.find((x) => x.key === 'aw') || {}).start < last.end ? '<p class="warn">ビギナーの試合が、表彰の時刻より遅くまでかかる見込みです。エキスパートの欄の「回ごとに細かく動かす」で、ビギナーの表彰を後ろへ動かしてください（決勝も一緒に動きます）。</p>' : ''}`;
 }
 
 /* ===== お知らせ・ミニゲーム ===== */
@@ -1045,8 +1134,8 @@ const DAY0 = Date.parse('2027-03-27T00:00:00+09:00');
 function cancelFee(e) {
   if (e.status !== 'cancel' || !e.cancelAt) return 0;
   const left = DAY0 - e.cancelAt, full = FEE[e.kind];
-  if (left > 28 * 86400e3) return 0; // 1か月前まで無料（2月27日まで）
-  if (left > 7 * 86400e3) return full / 2;
+  if (left > 27 * 86400e3) return 0; // 1か月前まで無料（2月27日のうちまで）
+  if (left > 7 * 86400e3) return full / 2; // 3月19日のうちまで半額
   return full;
 }
 function paneBill() {
@@ -1061,7 +1150,7 @@ function paneBill() {
   if (A.conf && A.conf.phase === 'done' && A.teams) ok.forEach((e) => { const tid = e.kind === 'team' ? e.key : ((A.solo && A.solo.teams || []).find((t) => t.members.includes(e.key)) || {}).id; if (tid && !recvAt(tid)) rows.push({ e, kind: '無断欠場', amt: FEE[e.kind] }); });
   const R = (k) => b.rows[k] || {};
   const sum = rows.reduce((a, r) => a + (R(r.e.key + '|' + r.kind).amt != null ? R(r.e.key + '|' + r.kind).amt : r.amt), 0), paid = rows.filter((r) => R(r.e.key + '|' + r.kind).paid).length;
-  el.innerHTML = `<p class="note">キャンセル料：1か月前まで無料、1か月前〜1週間前は半額、1週間前から（当日の無断欠場を含む）全額。支払いは振込かPayPay。</p>
+  el.innerHTML = `<p class="note">キャンセル料：2月27日まで無料、2月28日〜3月19日は半額、3月20日から（当日の無断欠場を含む）全額。支払いは振込かPayPay。</p>
     <h2 class="bar">天候で中止になったとき</h2><label class="ck"><input type="checkbox" id="stOn" ${stop.on ? 'checked' : ''}> 中止になった（かかった実費をチーム数で割って請求。個人はその3分の1）</label><label class="fl">かかった実費の合計（円）<input id="stT" inputmode="numeric" value="${stop.total || ''}"></label><button type="button" class="btn sub" id="stSave">保存</button>
     <h2 class="bar">請求の一覧（${rows.length}件・合計 ${sum.toLocaleString()}円・支払い済み ${paid}件）</h2>
     ${rows.map((r) => { const k = r.e.key + '|' + r.kind, x = R(k); return `<div class="rx ${x.paid ? 'ok' : ''}" data-bk="${esc(k)}"><span class="nm">${esc(r.e.kind === 'team' ? r.e.name : r.e.rep)}<small>${esc(r.e.no)}・${esc(r.kind)}</small><br><small>${esc(r.e.rep)}　${esc(r.e.phone)}　${esc(r.e.mail)}</small><br><label>金額 <input class="memo" data-b="amt" inputmode="numeric" value="${x.amt != null ? x.amt : r.amt}" style="max-width:7rem"></label> <select class="memo" data-b="how" style="max-width:8rem"><option value="">払い方</option><option ${x.how === '振込' ? 'selected' : ''}>振込</option><option ${x.how === 'PayPay' ? 'selected' : ''}>PayPay</option></select> <input class="memo" data-b="memo" placeholder="メモ" value="${esc(x.memo || '')}"></span><button type="button" class="rbtn" data-bp>${x.paid ? '支払い済み' : '未払い'}</button></div>`; }).join('') || '<p class="note">いまは請求するものがありません。</p>'}`;
@@ -1155,5 +1244,5 @@ function paneSys() {
   });
 }
 $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeOv(); });
-window.__t3a = { A, get B() { return B; }, ENG, endSlot, startNow, undoTime, undoTop, resetPlan, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv, slotsOf, updConf, knobSet, nowMin: () => (serverNow() - dayStartOf(A.conf)) / 60000 };
+window.__t3a = { A, get B() { return B; }, ENG, endSlot, startNow, undoTime, undoTop, resetPlan, sfToggle, cancelFee, toggleLate, absOf, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv, slotsOf, updConf, knobSet, nowMin: () => (serverNow() - dayStartOf(A.conf)) / 60000 };
 boot();

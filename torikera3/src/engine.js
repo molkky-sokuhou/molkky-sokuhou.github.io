@@ -7,7 +7,7 @@ const ENG = (() => {
      pre ：予選。1対1で2セットを最後まで（引き分けのセットあり）
      k2/k3：1対1の先取（引き分けのセットは数えず、もう1セット）。時間切れあり
      f2  ：1対1の2セット（ビギナー下位の2チーム戦）。勝ったセット → 総得点 → モルックアウト
-     t3k2：3チーム戦の2セット先取（エキスパート下位）
+     t3k2：3チーム戦の2セット先取・最大3セット（エキスパート下位。4セット目はしない）
      t3f2：3チーム戦の2セット（ビギナーの本戦・下位）。勝ったセット → 総得点 → モルックアウト */
   const FMT = {
     pre: { n: 2, label: '2セット', first: 0 },
@@ -139,11 +139,12 @@ const ENG = (() => {
         if (n === 3 && rest.length === 2 && o.wins[rest[0]] === o.wins[rest[1]] && o.pts[rest[0]] === o.pts[rest[1]]) o.tieLow = [T[rest[0]], T[rest[1]]];
         return o;
       }
-      if (!r.p && !r.end) return o; // まだ途中
-      /* 時間切れ：終わったセットの勝ち数 → 途中のセットの得点 →（1対1）予選の全体順位／（3チーム）途中も含めた総得点 → モルックアウト */
+      if (!r.p && !r.end && !(n === 3 && r.s.length >= 3)) return o; // まだ途中
+      /* 1対1の時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 予選の全体順位 → モルックアウト
+         3チーム戦（3セットで決まらないとき・時間切れのとき、どちらも同じ）：終わったセットの勝ち数 → 途中のセットも含めた総得点 → モルックアウト（2026-12-23） */
       o.done = true;
       const ps = r.p ? r.s[last] : T.map(() => 0);
-      const keyOf = (k) => [o.wins[k], ps[k], n === 3 ? o.pts[k] : -((rankOf && rankOf(T[k])) || 9999)];
+      const keyOf = (k) => (n === 3 ? [o.wins[k], o.pts[k], 0] : [o.wins[k], ps[k], -((rankOf && rankOf(T[k])) || 9999)]);
       const ks = ids.map((_, k) => k).sort((a, b) => { const x = keyOf(a), y = keyOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
       const same = (a, b) => JSON.stringify(keyOf(a)) === JSON.stringify(keyOf(b));
       if (same(ks[0], ks[1])) { const tie = ks.filter((k) => same(k, ks[0])).map((k) => T[k]); const w = byW(r.w, tie, ks.map((k) => T[k])); if (w) { o.order = w; return o; } o.tie = tie; return o; }
@@ -179,7 +180,8 @@ const ENG = (() => {
     const done = ids.every((id) => row[id].left === 0);
     const pool = grp === ALL;
     const av = (x, k) => (x.played ? x[k] / x.played : 0);
-    const base = pool ? (a, b) => (a.out - b.out) || (av(b, 'sw') - av(a, 'sw')) || (av(b, 'pf') - av(a, 'pf')) : (a, b) => (a.out - b.out) || (b.sw - a.sw) || (b.pf - a.pf);
+    /* 組でも1試合あたりで比べる（「試合なし」で試合数がちがうときに不利にならないように。全員同じ試合数なら合計と同じ順。2026-12-23） */
+    const base = (a, b) => (a.out - b.out) || (av(b, 'sw') - av(a, 'sw')) || (av(b, 'pf') - av(a, 'pf'));
     const NTOP = pool ? topSize(div, 1, ids.filter((id) => !row[id].out).length) : 0;
     const list = ids.map((id) => row[id]).sort((a, b) => base(a, b) || ((noOf ? noOf(a.id) : 0) - (noOf ? noOf(b.id) : 0)));
     const pend = [];
@@ -336,35 +338,33 @@ const ENG = (() => {
     out.forEach((m) => { m.name = roundName('bg', 'top', m.rnd - 1, m.R); m.slot = slotOf('bg', 'top', m.rnd - 1, m.R); });
     return out;
   }
-  /* 下位トーナメント（3チーム戦）：回ごとの試合の大きさ。3で割って2余れば2チーム戦、1余れば成績が一番よいチームがシード */
+  /* 下位トーナメント（3チーム戦）：回ごとの試合の大きさ。シードは作らない（2026-12-23）。
+     3で割って2余れば2チーム戦を1つ、1余れば3チーム戦を1つ減らして2チーム戦を2つ */
   function lowShape(n) {
     const rounds = [];
     while (n > 1) {
-      const m3 = Math.floor(n / 3), rem = n % 3, units = [];
+      const rem = n % 3, m3 = Math.floor(n / 3) - (rem === 1 ? 1 : 0), units = [];
       for (let i = 0; i < m3; i++) units.push(3);
       if (rem === 2) units.push(2);
-      if (rem === 1) units.unshift(1); // シード（いちばん上）
+      if (rem === 1) units.push(2, 2);
       rounds.push(units);
       n = units.length;
     }
     return rounds;
   }
-  /* 回に出るチーム（全体順位の順）を、シード・各試合に分ける。シードは1番、残りは蛇行で配る */
-  function lowFill(ids, units) {
-    const res = units.map(() => []);
-    let rest = ids.slice();
-    const bye = units.indexOf(1);
-    if (bye >= 0) { res[bye].push(rest.shift()); }
-    const slots = units.map((u, i) => (u === 1 ? null : i)).filter((x) => x !== null);
-    let k = 0, dir = 1, pos = 0;
-    while (rest.length) {
-      const i = slots[pos];
-      if (res[i].length < units[i]) { res[i].push(rest.shift()); k++; }
-      pos += dir;
-      if (pos >= slots.length) { dir = -1; pos = slots.length - 1; } else if (pos < 0) { dir = 1; pos = 0; }
-      if (k > 1000) break;
-    }
+  /* 回に出るチーム（全体順位の順）を各試合に分ける。2チーム戦には、2チーム戦をした回数（exp）が少ないチームから、同じ回数なら順位の順に入れる。
+     2チーム戦が2つのときは、その4チームの1番と4番・2番と3番。3チーム戦は残りを蛇行で配る */
+  function lowFill(ids, units, exp) {
+    const res = units.map(() => []), e = exp || {}, two = units.map((u, i) => (u === 2 ? i : null)).filter((x) => x !== null);
+    const pick = ids.map((id, i) => ({ id, i })).sort((a, b) => ((e[a.id] || 0) - (e[b.id] || 0)) || (a.i - b.i)).slice(0, two.length * 2).sort((a, b) => a.i - b.i).map((x) => x.id);
+    two.forEach((u, k) => { res[u] = [pick[k], pick[pick.length - 1 - k]].filter(Boolean); });
+    const rest = ids.filter((id) => !pick.includes(id)), slots = units.map((u, i) => (u === 3 ? i : null)).filter((x) => x !== null);
+    rest.forEach((id, i) => { const row = Math.floor(i / slots.length), col = i % slots.length; res[slots[row % 2 ? slots.length - 1 - col : col]].push(id); });
     return res;
+  }
+  /* 回 i より前に、2チーム戦を何回したか */
+  function twoExp(low, i, cur) {
+    const e = {}; low.filter((m) => m.rnd < i && m.size === 2).forEach((m) => cur(m).forEach((t) => { e[t] = (e[t] || 0) + 1; })); return e;
   }
   function buildLow(div, ids) {
     const shape = lowShape(ids.length), out = [], R = shape.length;
@@ -406,7 +406,7 @@ const ENG = (() => {
         if (here.some((m) => m.res)) continue;
         if (!ws.every(Boolean)) { here.forEach((m) => { if ((m.teams || []).length) ch[m.id] = []; }); continue; }
         const ids = ws.slice().sort((a, b) => (rankOf(a) || 9999) - (rankOf(b) || 9999));
-        const fill = lowFill(ids, here.map((m) => m.size));
+        const fill = lowFill(ids, here.map((m) => m.size), twoExp(low, i, cur));
         here.forEach((m, k) => { if (JSON.stringify(fill[k]) !== JSON.stringify(m.teams || [])) ch[m.id] = fill[k]; });
       }
     });
@@ -428,7 +428,7 @@ const ENG = (() => {
         if (!here.some((m) => m.res)) continue;
         const ws = prev.map((m) => winnerOf(m, rankOf));
         if (!ws.every(Boolean)) { here.filter((m) => m.res).forEach((m) => out.push(m.id)); continue; }
-        const fill = lowFill(ws.slice().sort((a, b) => (rankOf(a) || 9999) - (rankOf(b) || 9999)), here.map((m) => m.size));
+        const fill = lowFill(ws.slice().sort((a, b) => (rankOf(a) || 9999) - (rankOf(b) || 9999)), here.map((m) => m.size), twoExp(low, i, (m) => m.teams || []));
         here.forEach((m, k) => { if (m.res && JSON.stringify(fill[k]) !== JSON.stringify(m.teams || [])) out.push(m.id); });
       }
     });
@@ -448,15 +448,17 @@ const ENG = (() => {
       r1: { g: 'k40', after: 'lunch', gap: 0, dur: 40, label: '本戦 1回戦／下位 1回戦' }, r2: { g: 'k40', after: 'r1', gap: 5, dur: 40, label: '本戦 2回戦／下位 2回戦' },
       qf: { after: 'r2', gap: 5, dur: 35, label: '本戦 準々決勝' }, lsf: { g: 'k40', after: 'r2', gap: 5, dur: 40, label: '下位 準決勝' },
       sf: { after: 'qf', gap: 5, dur: 50, label: '本戦 準決勝' }, lfin: { g: 'k40', after: 'lsf', gap: 5, dur: 40, label: '下位 決勝' },
-      fin: { after: 'sf', gap: 5, dur: 70, label: '本戦 決勝（時間制限なし）' }, award: { after: 'fin', gap: 5, dur: 20, label: '表彰式・閉会式' }
+      bgaw: { after: 'sf', gap: 0, dur: 10, label: 'ビギナーの表彰（1番コート）' },
+      fin: { after: 'bgaw', gap: 0, dur: 65, label: '本戦 決勝（時間制限なし）' }, award: { after: 'fin', gap: 5, dur: 20, label: '表彰式・閉会式' }
     },
     bg: {
       lec: { after: 'open', gap: 0, dur: 30, label: 'ルールとマナーのレクチャー' },
       p1: { g: 'pre', after: 'lec', gap: 0, dur: 25, label: '予選 第1回' }, p2: { g: 'pre', after: 'p1', gap: 5, dur: 25, label: '予選 第2回' }, p3: { g: 'pre', after: 'p2', gap: 5, dur: 25, label: '予選 第3回' },
       p4: { g: 'pre', after: 'p3', gap: 5, dur: 25, label: '予選 第4回' },
       lunch: { after: 'p4', gap: 0, dur: 30, label: '昼休憩・本戦の組み合わせ発表' },
-      r1: { g: 't30', after: 'lunch', gap: 0, dur: 30, label: '本戦 準決勝／下位 1回戦' }, r2: { g: 't30', after: 'r1', gap: 5, dur: 30, label: '本戦 決勝／下位 準決勝' },
-      r3: { g: 't30', after: 'r2', gap: 5, dur: 30, label: '下位 決勝' }
+      r1: { g: 't30', after: 'lunch', gap: 0, dur: 40, label: '本戦 準決勝／下位 1回戦' }, r2: { g: 't30', after: 'r1', gap: 5, dur: 40, label: '本戦 決勝／下位 準決勝' },
+      r3: { g: 't30', after: 'r2', gap: 5, dur: 40, label: '下位 決勝' },
+      aw: { after: 'r3', gap: 0, dur: 10, label: 'ビギナーの表彰（1番コート）' }
     }
   };
   /* 同じ試合形式でまとめて長さを変えられる回（入れ替え・昼休みは回ごとに変える） */
@@ -466,8 +468,9 @@ const ENG = (() => {
   };
   /* 予選と昼休みの終わり（本戦の開始）までは、ビギナーもエキスパートと同じ時間軸で動く（2026-12-10 丸岡さん）。
      ビギナーのこれらの回は、エキスパートの回の時刻をそのまま使う（レクチャーは予選1の開始から予選2の開始まで）。
+     ビギナーの表彰（aw）も、エキスパートの準決勝のあと・決勝の前（bgaw）と同じ時刻で動く（2026-12-23）。
      ビギナーの回に「始めた・終えた」の記録があるときだけ、その時刻を使う（実際の進み方が優先） */
-  const LINK = { bg: { lec: ['p1', 'p2'], p1: 'p2', p2: 'p3', p3: 'p4', p4: 'p5', lunch: 'lunch' } };
+  const LINK = { bg: { lec: ['p1', 'p2'], p1: 'p2', p2: 'p3', p3: 'p4', p4: 'p5', lunch: 'lunch', aw: 'bgaw' } };
   const linkOf = (div, k) => (LINK[div] || {})[k] || null;
   /* sch：{ gap:{'ex.p2':分}, dur:{'ex.p2':分}, fix:{'ex.p2':分}, act:{'ex.p2':{s:ミリ秒, e:ミリ秒}} }。dayStart：大会当日0時（日本時間）のミリ秒 */
   function times(div, sch, dayStart) {

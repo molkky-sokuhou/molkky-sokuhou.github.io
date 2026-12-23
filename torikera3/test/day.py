@@ -400,7 +400,7 @@ async def main():
         b2 = dict((k, a) for k, a, e, d in await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])"))
         await adm.click('[data-kn="ex|gap|1"]'); await adm.wait_for_timeout(700)
         a2 = dict((k, a) for k, a, e, d in await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])"))
-        check(a2['r1'] == b2['r1'] and a2['r2'] == b2['r2'] + 1 and a2['fin'] == b2['fin'] + 4, '入れ替え：まだの回だけ1分ずつ伸びる')
+        check(a2['r1'] == b2['r1'] and a2['r2'] == b2['r2'] + 1 and a2['fin'] == b2['fin'] + 3, '入れ替え：まだの回だけ1分ずつ伸びる')
         # 元に戻す（2026-12-10）：直前の操作から順に戻せる。あとで時刻が変わったら戻さない
         check('入れ替え' in await adm.inner_text('.undo') and not await adm.evaluate("document.getElementById('tUndo').disabled"), '元に戻す：直前の操作の名前が出る')
         await adm.click('#tUndo'); await adm.wait_for_timeout(800)
@@ -418,7 +418,7 @@ async def main():
         rs = await adm.evaluate("window.__t3a.slotsOf('ex', window.__t3a.A.conf).map(x => [x.key, x.start, x.end, x.dur])")
         R2 = dict((k, (a, e, d)) for k, a, e, d in rs)
         check(all(abs(R2[k][0] - pre[k][0]) < 0.01 for k in pastk), 'はじめの予定に戻す：始まった回の時刻は動かない')
-        check(R2['r2'][2] == 40 and R2['lfin'][2] == 40 and abs(R2['fin'][0] - R2['sf'][1] - 5) < 0.01, 'はじめの予定に戻す：まだの回は要項の長さ（40分）と入れ替え（5分）に戻る')
+        check(R2['r2'][2] == 40 and R2['lfin'][2] == 40 and abs(R2['fin'][0] - R2['sf'][1] - 10) < 0.01, 'はじめの予定に戻す：まだの回は要項の長さ（40分）と入れ替え（5分）に戻る')
         check('はじめの予定に戻した' in await adm.inner_text('.undo'), 'はじめの予定に戻したあとも「1つ前に戻す」で取り消せる')
         # レビュー079の確認：①1回戦が延びて13:56でも進行中、2回戦（長さ30・入れ替え2に変更）は待っている、準々決勝は固定 → 戻すと、2回戦は「みなし」にならず40分・5分で1回戦の見込みのあとに続き、固定も外れて続けて並ぶ
         await adm.evaluate("window.__t3a.updConf(n => { n.day = Date.now() - 836 * 60000; n.sch = { act: { 'ex.r1': { s: n.day + 790 * 60000 } }, dur: { 'ex.r1': 40, 'ex.r2': 30 }, gap: { 'ex.r2': 2 }, fix: { 'ex.qf': 900 } }; n.timeAt = Date.now(); }, 'test')"); await adm.wait_for_timeout(700)
