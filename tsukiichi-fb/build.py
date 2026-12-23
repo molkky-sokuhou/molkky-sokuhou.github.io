@@ -35,6 +35,7 @@ html = f'''<!DOCTYPE html>
 {r('fakeserver.js')}
 {r('courtmap.js')}
 {r('app.js').replace('@@KB@@', r('kb.js')).replace('@@VER@@', VER).replace('/*@@PAST@@*/ { roster: [], events: [], haoh: [], info: {} }', r('past.json'))}
+{r('poster.js')}
 </script>
 </body>
 </html>
