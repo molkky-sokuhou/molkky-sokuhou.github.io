@@ -667,6 +667,50 @@ async function submitOnce(B, form, key, byStaff, seen) {
     return { no, status, wno, div: form.div, kind: form.kind };
   });
 }
+/* ===== 個人チームと、本人の申し込み（ent の team）をそろえる =====
+   正は dstaff/solo。本人が「申し込みの確認」で見る ent.team はその写し。
+   全員が参加確定のチームだけに書く。1人でも取り消したら、残りの人からも消す（前のPINは取り消した人も知っているので、組み直して新しいPINにする）。名前の直し・取り消し・前の版で組んだチームも、ここでそろう */
+function soloCopy(teams, es, key) {
+  const x = teams.find((y) => y.members.includes(key));
+  return x && x.members.every((m) => es[m] && es[m].status === 'ok') ? { id: x.id, name: x.name, pin: x.pin, mem: x.members.map((m) => es[m].rep) } : null;
+}
+const teamSig = (x) => (x ? JSON.stringify([x.id, x.name, x.pin, x.mem]) : '');
+/* t の中で、読み取りを済ませてから書く。teams：新しいチーム、old：前のチーム */
+async function soloWrite(t, teams, old, before) {
+  const keys = [...new Set(old.concat(teams).flatMap((x) => x.members))], es = {};
+  (await Promise.all(keys.map((k) => t.get(ROOT + '/ent/' + k)))).forEach((e, i) => { es[keys[i]] = e; });
+  if (before) before(es);
+  keys.forEach((k) => { if (!es[k]) return; const c = soloCopy(teams, es, k); if (teamSig(c) !== teamSig(es[k].team)) t.update(ROOT + '/ent/' + k, { team: c }); });
+}
+async function soloFix(B) { return B.tx(async (t) => { const L = ((await t.get(ROOT + '/dstaff/solo')) || {}).teams || []; if (L.length) await soloWrite(t, L, []); }); }
+/* ===== 案内メールの窓（運営画面で共通）=====
+   中身の入ったメールは、運営のメールアプリから送る（Firebase が送れるのは、文面を変えられない確認のリンクだけ）。
+   o = { to:[…], bcc（true なら宛先を BCC に）, subject, body, sentLabel, onSent, valid }
+   valid：窓を開いたあとに、宛先や中身が変わっていないか。変わっていたら、開く・コピー・済みのどれもさせない */
+function mailHref(o) {
+  const to = o.to.map(encodeURIComponent).join(','), e = (s) => encodeURIComponent(s.replace(/\r?\n/g, '\r\n'));
+  return 'mailto:' + (o.bcc ? '' : to) + '?' + (o.bcc ? 'bcc=' + to + '&' : '') + 'subject=' + e(o.subject) + '&body=' + e(o.body);
+}
+function mailSheet(S, close, o) {
+  const ok = () => { if (!o.valid || o.valid()) return true; toast('窓を開いている間に、申し込みの内容が変わりました。もう一度開き直してください', true); close(); return false; };
+  const cp = (id, l) => `<button type="button" class="btn sub mcp" data-mcp="${id}">${l}をコピー</button>`;
+  S.innerHTML = `<h2>${esc(o.title)}</h2>${o.head || ''}
+    <p class="mto"><b>宛先${o.bcc ? '（BCC）' : ''}</b><br>${o.to.map(esc).join('<br>')}</p>
+    <p class="msj"><b>件名</b><br>${esc(o.subject)}</p><div class="mbody">${esc(o.body)}</div>
+    <a class="btn main wide" id="mOpen" href="${esc(mailHref(o))}">メールアプリで開く</a>
+    <p class="note">宛先・件名・本文が入った状態で開きます。宛先を確かめてから、メールアプリで送信してください。</p>
+    <details><summary>開かないとき（コピーして送る）</summary><div class="row">${cp('to', '宛先')}${cp('subject', '件名')}${cp('body', '本文')}</div></details>
+    <div class="row"><button type="button" class="btn sub" id="mNo">閉じる</button><button type="button" class="btn main" id="mSent">${esc(o.sentLabel || '送った（済みにする）')}</button></div>`;
+  S.querySelectorAll('[data-mcp]').forEach((b) => { b.onclick = () => {
+    if (!ok()) return;
+    const v = b.dataset.mcp === 'to' ? o.to.join(', ') : o[b.dataset.mcp];
+    const ng = () => toast('コピーできませんでした。長押しで選んでください', true);
+    if (navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast('コピーしました'), ng); else ng();
+  }; });
+  S.querySelector('#mOpen').onclick = (ev) => { if (!ok()) ev.preventDefault(); };
+  S.querySelector('#mNo').onclick = close;
+  S.querySelector('#mSent').onclick = async (ev) => { if (!ok()) return; ev.target.disabled = true; try { if (await o.onSent() !== false) close(); else ev.target.disabled = false; } catch (e) { ev.target.disabled = false; toast(e && /[ぁ-ん]/.test(e.message || '') ? e.message : '保存できませんでした。もう一度押してください', true); } };
+}
 /* キャンセル待ちの何番目か（同じ部門・同じ種類で、まだ待っている人の中の順番） */
 function waitRank(pubs, me) {
   return pubs.filter((x) => x.div === me.div && x.kind === me.kind && x.status === 'wait' && x.wno <= me.wno).length;

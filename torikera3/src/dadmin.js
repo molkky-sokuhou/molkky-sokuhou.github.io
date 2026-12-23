@@ -55,7 +55,7 @@ function startSubs() {
   sub(P('dconf', 'ties'), (x) => { A.ties = x || {}; });
   sub(P('dconf', 'final'), (x) => { A.final = x; });
   sub(P('dstaff', 'recv'), (x) => { A.recv = (x && x.t) || {}; A.late = (x && x.l) || {}; A.nx = (x && x.n) || {}; A.prv = (x && x.p) || {}; });
-  sub(P('dstaff', 'solo'), (x) => { A.solo = x || { teams: [] }; });
+  sub(P('dstaff', 'solo'), (x) => { A.solo = x || { teams: [] }; soloAuto(); });
   sub(P('dstaff', 'bill'), (x) => { A.bill = x || { rows: {} }; });
   sub(P('dstaff', 'tundo'), (x) => { A.tundo = (x && x.st) || []; });
   sub(P('dstaff', 'draft'), (x) => { A.draft = x && x.g ? Object.assign({}, x, { g: decDraft(x.g) }) : x; });
@@ -66,7 +66,7 @@ const ENT_TABS = ['recv', 'prep', 'bill'];
 function ensureEnts() {
   if (A.entsSub || !A.staff) return;
   A.entsSub = true;
-  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows; A.entsLoaded = true; paint(); }, subErr));
+  A.unsub.push(B.subCol(ROOT + '/ent', (rows) => { A.ents = rows; A.entsLoaded = true; paint(); soloAuto(); }, subErr));
 }
 function entsReady() { if (A.entsLoaded) return true; ensureEnts(); toast('申し込みを読み込んでいます。少し待ってから、もう一度押してください', true); return false; }
 function enter() {
@@ -158,6 +158,8 @@ function renderStatus() {
     }
     html += `<div class="nx"><p><b class="dv ${div}">${SHORT[div]}</b></p><ol class="stg">${STAGES.map((x, i) => `<li class="${i === s ? 'on' : i < s ? 'done' : ''}">${x}</li>`).join('')}</ol>${nextHTML(div, s)}</div>`;
   });
+  if (has.length && ['wait', 'pair'].includes(c.phase || 'wait')) ensureEnts(); // 大会の前は、エントリーの変化に気づけるよう一覧を読む
+  const dr = entDrift(); if (dr) html = `<p class="warn">${dr.left.length ? soloLeftHTML(dr.left) + '<br>' : ''}${dr.gone.length || dr.add.length ? '<b>組み合わせを作ったあとに、エントリーが変わっています。</b>' : ''}${dr.gone.length ? '<br>組み合わせに残っている、取り消し・組み直しのチーム：' + dr.gone.map(esc).join('、') : ''}${dr.add.length ? '<br>組み合わせに入っていないチーム：' + dr.add.map(esc).join('、') : ''}<br>「準備」で${dr.left.length ? 'チームに入れて' : ''}、組み合わせを作り直して公開してください（当日の急な欠席なら、このままで受付の「大会欠席」になります）。</p>${go('prep', '「準備」を開く')}` + html;
   if (A.boardErr) html = '<p class="warn">参加者の「試合」タブのまとめを書けていません（電波）。1分ごとにやり直します。</p>' + html;
   if ((A.conflicts || []).length) html = `<p class="warn">前の試合の結果を直したので勝ち上がりが変わりましたが、次の試合にもう結果が入っています：${A.conflicts.map((id) => { const m = A.ms.find((x) => x.id === id); return m ? esc(SHORT[m.div] + ' ' + slotName(m)) + ` <button type="button" class="lnk" data-edit="${esc(id)}">確かめる</button>` : ''; }).join('、')}。どちらが正しいか確かめ、次の試合の結果を消すと、勝ち上がりが入り直します。</p>` + html;
   el.innerHTML = html;
@@ -500,24 +502,31 @@ function paneRecv() {
   const el = $('pane'); const q = (A.rq || '').toLowerCase();
   if (!A.teams) { el.innerHTML = '<p class="note">組み合わせを作ると、ここに参加チームが並びます。</p>'; return; }
   const kana = (t) => { const e = A.ents.find((x) => x.key === t.id); return (e && e.kana) || ((A.solo && (A.solo.teams || []).find((s) => s.id === t.id)) || {}).kana || t.name; };
-  const list = (div) => teamsOf(div).filter((t) => !q || t.name.toLowerCase().includes(q) || kana(t).includes(q)).sort((a, b) => kana(a).localeCompare(kana(b), 'ja'));
+  const list = (div) => teamsOf(div).filter((t) => !q || t.name.toLowerCase().includes(q) || kana(t).includes(q) || peopleOf(t.id).some((n) => n.toLowerCase().replace(/[ 　]/g, '').includes(q.replace(/[ 　]/g, '')))).sort((a, b) => kana(a).localeCompare(kana(b), 'ja'));
   const filt = A.rOnly ? (t) => !recvAt(t.id) : () => true;
-  el.innerHTML = `<label class="fl">さがす（チーム名・ふりがな。両方の部門から）<input id="rq" value="${esc(A.rq || '')}" autocomplete="off"></label><label class="ck"><input type="checkbox" id="rOnly" ${A.rOnly ? 'checked' : ''}> まだ受付していないチームだけ</label>
-    ${DIVS2.map((div) => { const all = teamsOf(div), n = all.filter((t) => recvAt(t.id)).length; return `<h2 class="bar">${SHORT[div]}　受付 ${n}／${all.length}</h2><p class="note">参加費（1チーム3,000円）を受け取ったら押します。「招待・参加費なし」のチームからは受け取りません。押し間違えたら、もう一度押すと取り消せます。「遅れる」と連絡があったチームは「遅れる連絡」を押します（間に合わなかった予選は、相手の50-0の勝ち）。10:15までに連絡も受付もないチームは大会欠席です。</p>${list(div).filter(filt).map((t) => recvRow(t)).join('') || '<p class="note">いません</p>'}`; }).join('')}`;
+  el.innerHTML = `<label class="fl">さがす（チーム名・ふりがな・人の名前。両方の部門から）<input id="rq" value="${esc(A.rq || '')}" autocomplete="off"></label><label class="ck"><input type="checkbox" id="rOnly" ${A.rOnly ? 'checked' : ''}> まだ受付していないチームだけ</label>
+    ${DIVS2.map((div) => { const all = teamsOf(div), n = all.filter((t) => recvAt(t.id)).length; return `<h2 class="bar">${SHORT[div]}　受付 ${n}／${all.length}</h2><p class="note">参加費（1チーム3,000円。個人で組んだチームは1人1,000円ずつ、全員分）を受け取ったら押します。「招待・参加費なし」のチームからは受け取りません。押し間違えたら、もう一度押すと取り消せます。「遅れる」と連絡があったチームは「遅れる連絡」を押します（間に合わなかった予選は、相手の50-0の勝ち）。10:15までに連絡も受付もないチームは大会欠席です。</p>${list(div).filter(filt).map((t) => recvRow(t)).join('') || '<p class="note">いません</p>'}`; }).join('')}`;
   $('rq').oninput = (e) => { A.rq = e.target.value; clearTimeout(A.rqT); A.rqT = setTimeout(() => { paint(true); const x = $('rq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
   $('rOnly').onchange = (e) => { A.rOnly = e.target.checked; paint(true); };
   el.querySelectorAll('[data-rv]').forEach((b) => { b.onclick = () => toggleRecv(b.dataset.rv); });
   el.querySelectorAll('[data-nx]').forEach((b) => { b.onclick = () => { const id = b.dataset.nx, seen = seenNow(id); confirmBox('大会欠席を取り消す', `<b>${esc(tn(id))}</b> が、10:15までに連絡していたと分かったときだけ押します。「遅れる連絡あり」に直します。もう終わった回の「試合なし」はそのままです。`, () => setRecv(id, (x) => { delete x.n[id]; x.l[id] = serverNow(); }, '大会欠席を取り消しました', seen)); }; });
   el.querySelectorAll('[data-lt]').forEach((b) => { b.onclick = () => toggleLate(b.dataset.lt); });
+  el.querySelectorAll('[data-rp]').forEach((b) => { b.onclick = () => { const x = entrants().find((y) => y.id === b.dataset.rp); if (x) b.outerHTML = '<b> PIN ' + esc(x.pin) + ' </b>'; else toast('PINが見つかりません。「準備」のPINの一覧を見てください', true); }; });
   el.querySelectorAll('[data-rn]').forEach((b) => { b.onclick = () => renameTeam(b.dataset.rn); });
+}
+/* チームの人の名前（受付で、個人エントリーの人がチーム名を覚えていなくても見つけられるように） */
+const soloOf = (id) => ((A.solo && A.solo.teams) || []).find((x) => x.id === id);
+function peopleOf(id) {
+  const e = A.ents.find((x) => x.key === id); if (e) return [e.rep, e.m1, e.m2, e.m3, e.m4].filter(Boolean);
+  const s = soloOf(id); return s ? s.members.map((k) => A.ents.find((x) => x.key === k)).filter((x) => x && x.status !== 'cancel').map((x) => x.rep) : [];
 }
 function phonesOf(id) {
   const e = A.ents.find((x) => x.key === id); if (e) return [e.phone];
   const s = A.solo && (A.solo.teams || []).find((x) => x.id === id); return s ? s.members.map((k) => (A.ents.find((x) => x.key === k) || {}).phone).filter(Boolean) : [];
 }
 function recvRow(t) {
-  const at = recvAt(t.id), ph = phonesOf(t.id)[0];
-  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${gShow(t.grp) ? t.grp + '組' : ''}${invOf(t.id) ? ' <b class="chip inv">招待・参加費なし</b>' : ''}${nxOf(t.id) ? '　大会欠席' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${ph ? `<a class="lnk" href="tel:${esc(ph)}">電話</a>` : ''}<button type="button" class="lnk" data-rn="${esc(t.id)}">名前</button>${nxOf(t.id) ? `<button type="button" class="lnk" data-nx="${esc(t.id)}">欠席を取り消す</button>` : at ? '' : `<button type="button" class="lnk ltb" aria-pressed="${lateOf(t.id)}" data-lt="${esc(t.id)}">${lateOf(t.id) ? '<b>遅れる連絡 ✓</b>' : '遅れる連絡'}</button>`}</span><button type="button" class="rbtn" data-rv="${esc(t.id)}" ${nxOf(t.id) ? 'disabled' : ''}>${nxOf(t.id) ? '出られません' : at ? '受付済み' : '受付する'}</button></div>`;
+  const at = recvAt(t.id), ph = phonesOf(t.id)[0], solo = soloOf(t.id);
+  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${gShow(t.grp) ? t.grp + '組' : ''}${invOf(t.id) ? ' <b class="chip inv">招待・参加費なし</b>' : ''}${nxOf(t.id) ? '　大会欠席' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${solo ? `<small class="ppl">${solo.members.map((k) => A.ents.find((x) => x.key === k)).filter((x) => x && x.status !== 'cancel').map((x) => `<a class="lnk" href="tel:${esc(x.phone)}">${esc(x.rep)}</a>`).join('・')}</small><br>` : ph ? `<a class="lnk" href="tel:${esc(ph)}">電話</a>` : ''}<button type="button" class="lnk" data-rp="${esc(t.id)}">PIN</button><button type="button" class="lnk" data-rn="${esc(t.id)}">名前</button>${nxOf(t.id) ? `<button type="button" class="lnk" data-nx="${esc(t.id)}">欠席を取り消す</button>` : at ? '' : `<button type="button" class="lnk ltb" aria-pressed="${lateOf(t.id)}" data-lt="${esc(t.id)}">${lateOf(t.id) ? '<b>遅れる連絡 ✓</b>' : '遅れる連絡'}</button>`}</span><button type="button" class="rbtn" data-rv="${esc(t.id)}" ${nxOf(t.id) ? 'disabled' : ''}>${nxOf(t.id) ? '出られません' : at ? '受付済み' : '受付する'}</button></div>`;
 }
 /* 受付の記録 dstaff/recv：t 受付した時刻、l 遅れる連絡、n 大会欠席、p 取り消した受付の元の時刻。
    画面で見ていた値と保存先の値が違えば（ほかの運営が先に押した）、書かずに止める。受付の時刻は、最初に押した時刻を守る */
@@ -1027,13 +1036,14 @@ function panePrep() {
   const soloE = A.ents.filter((e) => e.kind === 'solo' && e.status === 'ok');
   const used = new Set(((A.solo && A.solo.teams) || []).flatMap((t) => t.members));
   const res = A.ms.some((m) => m.res);
-  let html = `<h2 class="bar">1. 個人エントリーのチーム組み</h2><p class="note">一緒に組みたい人がいる人は、先に手で組んでください。残りは抽選で3人ずつ組めます。組んだチームはオープンチャットで発表します。</p>`;
+  let html = `<h2 class="bar">1. 個人エントリーのチーム組み</h2><p class="note">一緒に組みたい人がいる人は、先に手で組んでください。残りは抽選で3人ずつ組めます。組むとチームのPINができます。チームごとの「PINを案内」で、3人にメールで知らせてください（本人の「申し込みの確認」にも出ます）。</p>`;
+  const unm = ((A.solo && A.solo.teams) || []).filter((t) => !soloTold(t)).length; if (unm) html += `<p class="warn">PINの案内がまだのチームが${unm}つあります。</p>`;
   DIVS2.forEach((div) => {
     const L = soloE.filter((e) => e.div === div), free = L.filter((e) => !used.has(e.key)), teams = ((A.solo && A.solo.teams) || []).filter((t) => t.div === div);
     html += `<h3 class="rh">${SHORT[div]}（個人 ${L.length}人・まだ ${free.length}人${free.length % 3 ? `。<b>${free.length % 3}人余ります（運営スタッフか補欠で埋めます）</b>` : ''}）</h3>
       ${free.map((e) => `<label class="ck"><input type="checkbox" data-solo="${esc(e.key)}"> ${esc(e.rep)}${e.with ? `<small class="muted">（一緒に：${esc(e.with)}）</small>` : ''} <small class="muted">${esc(e.no)}</small></label>`).join('')}
       ${free.length ? `<div class="row"><button type="button" class="btn sub" data-mk="${div}">選んだ人でチームを作る</button><button type="button" class="btn sub" data-rand="${div}">残りを抽選で組む</button></div>` : ''}
-      ${teams.map((t) => `<div class="rx"><span class="nm">${esc(t.name)}<small>PIN ${esc(t.pin)}</small><br><small>${t.members.map((k) => esc((A.ents.find((e) => e.key === k) || {}).rep || k)).join('・')}</small></span><span><button type="button" class="lnk" data-srn="${esc(t.id)}">名前</button><button type="button" class="lnk" data-sdel="${esc(t.id)}">ばらす</button></span></div>`).join('')}`;
+      ${teams.map((t) => `<div class="rx"><span class="nm">${esc(t.name)}<small>PIN ${esc(t.pin)}</small> <span class="chip${soloTold(t) ? '' : ' inv'}">${soloTold(t) ? '案内済み' : '案内まだ'}</span><br><small>${t.members.map((k) => esc((A.ents.find((e) => e.key === k) || {}).rep || k) + ((A.ents.find((e) => e.key === k) || {}).status === 'cancel' ? '（取り消し）' : '')).join('・')}</small></span><span><button type="button" class="lnk" data-sml="${esc(t.id)}">PINを案内</button><button type="button" class="lnk" data-srn="${esc(t.id)}">名前</button><button type="button" class="lnk" data-sdel="${esc(t.id)}">ばらす</button></span></div>`).join('')}`;
   });
   const E = entrants();
   html += `<h2 class="bar">2. 組み合わせ（予選の組とコート）</h2><p>参加チーム：エキスパート ${E.filter((x) => x.div === 'ex').length}・ビギナー ${E.filter((x) => x.div === 'bg').length}（確定のチーム＋個人で組んだチーム。キャンセル待ちは入りません）</p>
@@ -1055,17 +1065,61 @@ function panePrep() {
   el.querySelectorAll('[data-mk]').forEach((b) => { b.onclick = () => makeSolo(b.dataset.mk, [...el.querySelectorAll('[data-solo]:checked')].map((x) => x.dataset.solo).filter((k) => (A.ents.find((e) => e.key === k) || {}).div === b.dataset.mk)); });
   el.querySelectorAll('[data-rand]').forEach((b) => { b.onclick = () => randSolo(b.dataset.rand); });
   el.querySelectorAll('[data-sdel]').forEach((b) => { b.onclick = () => updSolo((L) => L.filter((t) => t.id !== b.dataset.sdel), 'ばらしました'); });
+  el.querySelectorAll('[data-sml]').forEach((b) => { b.onclick = () => soloMail(b.dataset.sml); });
   el.querySelectorAll('[data-srn]').forEach((b) => { b.onclick = () => { const t = A.solo.teams.find((x) => x.id === b.dataset.srn); const S = $('ovS'); $('ov').hidden = false; S.innerHTML = `<h2>チーム名</h2><label class="fl">チーム名<input id="snI" value="${esc(t.name)}"></label><label class="fl">ふりがな<input id="skI" value="${esc(t.kana || '')}"></label><div class="row"><button type="button" class="btn sub" id="cNo">やめる</button><button type="button" class="btn main" id="cOk">保存する</button></div>`; $('cNo').onclick = closeOv; $('cOk').onclick = () => { const v = $('snI').value.trim(), k = $('skI').value.trim(); closeOv(); if (v) updSolo((L) => L.map((x) => (x.id === t.id ? Object.assign({}, x, { name: v, kana: k }) : x)), '保存しました'); }; }; });
   if ($('draw')) $('draw').onclick = drawDraft;
   if ($('pubDraft')) $('pubDraft').onclick = publishDraft;
   el.querySelectorAll('[data-sw]').forEach((b) => { b.onclick = () => swapDraft(b.dataset.sw); });
   el.querySelectorAll('[data-ph]').forEach((b) => { b.onclick = () => setPhase(b.dataset.ph); });
   $('cpMail').onclick = () => copy([...new Set(A.ents.filter((e) => e.status === 'ok').map((e) => e.mail))].join(', '));
-  $('cpText').onclick = () => copy(`トリケラスリー2歩目の大会ページです。\n${dayUrl()}\n\n・3月27日（土）受付 9:15〜9:45（北島町 北公園）。参加費はおつりのないようにお願いします。\n・当日は、自分のチームを選ぶと試合・コート・時刻が出ます。\n・試合の結果は、勝ったチームが「結果を入力する」から入れます。チームのPIN（エントリー完了のときに出た6けたの番号。確認メールのリンクからも見られます）を使います。\n・スコアシートは本部に出してください。`);
+  $('cpText').onclick = () => copy(`トリケラスリー2歩目の大会ページです。\n${dayUrl()}\n\n・3月27日（土）受付 9:15〜9:45（北島町 北公園）。参加費はおつりのないようにお願いします。\n・当日は、自分のチームを選ぶと試合・コート・時刻が出ます。\n・試合の結果は、勝ったチームが「結果を入力する」から入れます。チームのPIN（6けたの番号。エントリーのページの「申し込みの確認」で見られます。個人でお申し込みの方は、チームが決まったときのメールに書いています）を使います。\n・スコアシートは本部に出してください。`);
   $('pinL').onclick = showPins;
 }
 const draftName = (id) => { const e = entrants().find((x) => x.id === id); return e ? e.name : id; };
-async function updSolo(fn, label) { return run(label, () => B.tx(async (t) => { const x = (await t.get(P('dstaff', 'solo'))) || { teams: [] }; t.set(P('dstaff', 'solo'), { teams: fn(x.teams || []) }); })); }
+/* 個人チームの保存。本人が「申し込みの確認」でチーム名とPINを見られるよう、メンバーの申し込み（ent の team）にも同時に書く。
+   ent は本人と運営だけが読める。参加者は team を書けない（ルールの entOk の hasOnly） */
+async function updSolo(fn, label) {
+  return run(label, () => B.tx(async (t) => {
+    const old = ((await t.get(P('dstaff', 'solo'))) || {}).teams || [], now = fn(old), oldIds = new Set(old.map((x) => x.id));
+    const all = now.flatMap((x) => x.members);
+    if (new Set(all).size !== all.length) throw new Error('ほかの運営が、同時に同じ人のチームを組みました。画面を確かめてから、もう一度押してください');
+    await soloWrite(t, now, old, (es) => { if (now.some((x) => !oldIds.has(x.id) && x.members.some((k) => !es[k] || es[k].status !== 'ok'))) throw new Error('選んだ人の中に、取り消された申し込みがあります。画面を確かめてください'); });
+    t.set(P('dstaff', 'solo'), { teams: now });
+  }));
+}
+/* 本人の側の写しがずれていたら、自動でそろえる（前の版で組んだチーム・途中で切れた保存） */
+function soloAuto() {
+  const L = (A.solo && A.solo.teams) || []; if (!A.entsLoaded || !L.length || A.soloBusy) return;
+  const es = {}; A.ents.forEach((e) => { es[e.key] = e; });
+  if (!L.some((x) => x.members.some((k) => es[k] && teamSig(soloCopy(L, es, k)) !== teamSig(es[k].team)))) return;
+  A.soloBusy = true; soloFix(B).catch(() => {}).then(() => setTimeout(() => { A.soloBusy = false; soloAuto(); }, 5000));
+}
+/* だれに・何を案内したか。チーム名・PIN・メンバー・アドレスのどれかが変わると「案内まだ」に戻る */
+const soloSig = (x, get) => JSON.stringify([x.id, x.name, x.pin, x.members.map((k) => { const e = get(k); return e ? [k, e.status, e.mail, e.rep] : [k]; })]);
+const entOf = (k) => A.ents.find((e) => e.key === k);
+const soloTold = (x) => !!x.mailed && x.mailSig === soloSig(x, entOf);
+/* チームのPINの案内メール。3人のアドレスはお互いに見えないよう BCC にする */
+function soloMail(id) {
+  const x = ((A.solo && A.solo.teams) || []).find((t) => t.id === id); if (!x) return;
+  const M = x.members.map((k) => A.ents.find((e) => e.key === k)).filter((e) => e && e.status === 'ok');
+  if (M.length !== x.members.length) { toast('取り消した人がいるチームです。「ばらす」を押して、残りの人で組み直してから案内してください（PINも新しくなります）', true); return; }
+  const sig = soloSig(x, entOf);
+  const eu = location.origin + location.pathname.replace(/taikai\/admin\/?(index\.html)?$/, '') + (BOX === 'test' ? '?box=test' : '');
+  const body = [M.map((e) => e.rep + ' 様').join('\n'), '', '徳島モルックの会です。', 'トリケラスリー2歩目に個人でお申し込みいただいた皆さまの、チームが決まりました。', '',
+    '■ チーム', 'チーム名：' + x.name, '部門：' + (x.div === 'ex' ? 'エキスパート' : 'ビギナー'), 'メンバー：' + M.map((e) => e.rep).join('、'), '',
+    '■ チームのPIN：' + x.pin, '大会当日、試合の結果をスマホで入れるときに使います。チームの全員が同じ番号です。チームの外の人には見せないでください。', '',
+    '■ 申し込みの確認', 'チーム名とPINは、このページの「申し込みの確認」でも見られます。', eu + '#check', '',
+    '3月27日（土）、北島町 北公園でお待ちしています。', '', '徳島モルックの会'].join('\n');
+  $('ov').hidden = false;
+  mailSheet($('ovS'), closeOv, { title: 'チームのPINを案内する', head: `<p><b>${esc(x.name)}</b>（${M.length}人）</p>`, to: M.map((e) => e.mail), bcc: true, subject: '【トリケラスリー2歩目】チームとPINのお知らせ（' + x.name + '）', body, sentLabel: '送った（案内済みにする）',
+    valid: () => { const y = soloOf(id); return !!y && soloSig(y, entOf) === sig; },
+    onSent: () => run('案内済みにしました', () => B.tx(async (t) => {
+      const L = ((await t.get(P('dstaff', 'solo'))) || {}).teams || [], y = L.find((z) => z.id === id), es = {};
+      if (y) (await Promise.all(y.members.map((k) => t.get(P('ent', k))))).forEach((e, i) => { es[y.members[i]] = e; });
+      if (!y || soloSig(y, (k) => es[k]) !== sig) throw new Error('窓を開いている間に、チームかアドレスが変わりました。もう一度「PINを案内」を開いてください');
+      t.set(P('dstaff', 'solo'), { teams: L.map((z) => (z.id === id ? Object.assign({}, z, { mailed: Date.now(), mailSig: sig }) : z)) });
+    })) });
+}
 function makeSolo(div, keys) {
   if (!keys.length) { toast('人を選んでください', true); return; }
   const n = ((A.solo && A.solo.teams) || []).filter((t) => t.div === div).length + 1;
@@ -1077,8 +1131,23 @@ function randSolo(div) {
   if (free.length < 3) { toast('3人そろいません', true); return; }
   confirmBox('残りを抽選で組む', `${free.length}人を3人ずつ組みます${free.length % 3 ? `（${free.length % 3}人余ります）` : ''}。`, () => updSolo((L) => { let n = L.filter((t) => t.div === div).length; const add = []; for (let i = 0; i + 3 <= free.length; i += 3) { n++; add.push({ id: 'S' + randKey(10), div, name: '個人チーム' + n, kana: 'こじんちーむ' + n, members: free.slice(i, i + 3), pin: randPin() }); } return L.concat(add); }, '組みました'));
 }
+/* 参加確定なのに、まだチームに入っていない個人。このまま組み合わせを作ると、その人だけ試合に出られない */
+function soloLeft() { const used = new Set(((A.solo && A.solo.teams) || []).flatMap((t) => t.members)); return A.ents.filter((e) => e.kind === 'solo' && e.status === 'ok' && !used.has(e.key)); }
+/* 組み合わせを作ったあとに、エントリーが変わっていないか（取り消し・繰り上げ・個人チームの組み直し） */
+function entDrift() {
+  if (!A.entsLoaded || !A.teams || !(A.teams.rows || []).length || !['wait', 'pair'].includes((A.conf || {}).phase || 'wait')) return null;
+  const E = entrants(), ids = new Set(E.map((x) => x.id)), rows = A.teams.rows, on = new Set(rows.map((r) => r.id));
+  const gone = rows.filter((r) => !ids.has(r.id)).map((r) => r.name), add = E.filter((x) => !on.has(x.id)).map((x) => x.name);
+  const left = soloLeft();
+  return gone.length || add.length || left.length ? { gone, add, left } : null;
+}
+const soloLeftHTML = (L) => `<b>まだチームに入っていない個人が${L.length}人います：</b>${L.map((e) => esc(e.rep)).join('、')}。このままだと、試合に出られません。`;
 function drawDraft() {
   if (!entsReady()) return;
+  const L = soloLeft(); if (L.length) return confirmBox('組み合わせを作る前に', soloLeftHTML(L) + '先に「1. 個人エントリーのチーム組み」で、チームに入れてください。', drawGo, 'このまま作る');
+  return drawGo();
+}
+function drawGo() {
   const E = entrants(), g = {};
   DIVS2.forEach((div) => { g[div] = ENG.drawGroups(E.filter((x) => x.div === div).map((x) => x.id), div, Math.random); });
   run('下書きを作りました', () => B.batch([{ op: 'set', path: P('dstaff', 'draft'), data: { g: encDraft(g), at: Date.now(), by: A.me.email } }]));
@@ -1100,7 +1169,7 @@ function publishDraft() {
   if (miss.length || gone.length) { toast('下書きのあとにエントリーが変わりました。もう一度「抽選で組み合わせを作る」を押してください', true); return; }
   if (A.ms.some((m) => m.res)) { toast('結果が入っているので作り直せません', true); return; }
   if (c.phase === 'live') { toast('大会中（結果入力が開いている間）は、組み合わせを作り直せません。先に「準備」の段階を「組み合わせ公開」に戻してください', true); return; }
-  confirmBox('組み合わせを公開する', `予選の試合（エキスパート・ビギナー）を作り、当日ページを「組み合わせ公開」にします。参加者に組・コート・時刻が見えます。`, async () => {
+  confirmBox('組み合わせを公開する', `予選の試合（エキスパート・ビギナー）を作り、当日ページを「組み合わせ公開」にします。参加者に組・コート・時刻が見えます。${soloLeft().length ? `<br><br>${soloLeftHTML(soloLeft())}` : ''}`, async () => {
     const rows = [], pre = [];
     DIVS2.forEach((div) => { (g[div] || []).forEach((grp, gi) => grp.forEach((id, k) => { const e = E.find((x) => x.id === id); rows.push({ id, name: e.name, div, grp: ENG.grpName(div, gi), no: gi * 100 + k + 1 }); })); ENG.buildPre(div, g[div] || [], c).forEach((m) => pre.push(m)); });
     let srvIds = [], mver0 = 0;
@@ -1136,6 +1205,7 @@ const FEE = { team: 3000, solo: 1000 };
 const DAY0 = Date.parse('2027-03-27T00:00:00+09:00');
 function cancelFee(e) {
   if (e.status !== 'cancel' || !e.cancelAt || e.inv) return 0;
+  if (e.wno > 0 && !e.upAt) return 0; // キャンセル待ちのまま（一度も参加確定になっていない）取り消した人には請求しない
   const left = DAY0 - e.cancelAt, full = FEE[e.kind];
   if (left > 27 * 86400e3) return 0; // 1か月前まで無料（2月27日のうちまで）
   if (left > 7 * 86400e3) return full / 2; // 3月19日のうちまで半額
@@ -1242,6 +1312,7 @@ function paneSys() {
     const ids = async (col) => (await B.list(ROOT + '/' + col)).map((d) => d.id);
     const [dm, dsec, dproof] = await Promise.all([ids('dm'), ids('dsec'), ids('dproof')]);
     const w = dm.map((id) => ({ op: 'delete', path: P('dm', id) })).concat(dsec.map((id) => ({ op: 'delete', path: P('dsec', id) })), dproof.map((id) => ({ op: 'delete', path: P('dproof', id) })),['main', 'teams', 'ties', 'final', 'board_ex', 'board_bg'].map((d) => ({ op: 'delete', path: P('dconf', d) })), ['recv', 'draft', 'solo', 'bill', 'tundo'].map((d) => ({ op: 'delete', path: P('dstaff', d) })));
+    (await B.list(ROOT + '/ent')).filter((x) => x.team).forEach((x) => w.push({ op: 'update', path: P('ent', x.id || x.key), data: { team: null } })); // 本人の確認の画面に、消したチームのPINを残さない
     for (let i = 0; i < w.length; i += 400) await run('', () => B.batch(w.slice(i, i + 400)));
     toast('消しました');
   });

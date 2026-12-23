@@ -30,7 +30,7 @@ async def main():
         pub = await ea.evaluate("(k) => window.__t3.B.get('t3/test/pub/' + k)", K); check(not pub or 'inv' not in pub, '参加者に見える一覧には、招待の印を出さない')
         # 当日の受付
         await adm.reload(); await adm.wait_for_timeout(900); await adm.click('#setupBtn'); await adm.wait_for_timeout(500)
-        await adm.click('[data-tab=prep]'); await adm.wait_for_timeout(500); await adm.click('#draw'); await adm.wait_for_timeout(500); await adm.click('#pubDraft'); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(1000)
+        await adm.click('[data-tab=prep]'); await adm.wait_for_timeout(500); await adm.click('#draw'); await adm.wait_for_timeout(200); await click_ok(adm); await adm.click('#pubDraft'); await adm.wait_for_timeout(200); await click_ok(adm); await adm.wait_for_timeout(1000)
         await adm.click('[data-tab=recv]'); await adm.wait_for_timeout(400)
         row = adm.locator('.rx', has=adm.locator('[data-rv="%s"]' % K))
         check('招待・参加費なし' in await row.inner_text() and await adm.locator('.chip.inv').count() == 1, '受付：招待のチームだけに「招待・参加費なし」')

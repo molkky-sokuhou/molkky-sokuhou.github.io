@@ -169,20 +169,26 @@ function renderList() {
       <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
       ${x.kind === 'team' ? `<p class="mm">${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</p>` : x.with ? `<p class="mm">一緒に：${esc(x.with)}</p>` : ''}
       <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}・徳島県民の条件 ${x.local ? 'あり' : x.local === false ? 'なし' : '—'}</p>
-      <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button></p>
-      <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
+      <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　${x.kind === 'team' || x.team ? `PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button>` : 'PIN：チームが決まってから'}${x.kind === 'solo' && x.team ? '（' + esc(x.team.name) + '）' : ''}</p>
+      <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" data-seen="${esc(x.status + ' ' + x.mail)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
         <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
-      <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}${x.kind === 'team' ? `<label class="ck invck"><input type="checkbox" data-inv="${esc(x.key)}" ${x.inv ? 'checked' : ''}> 招待</label>` : ''}</div>
+      <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub" data-guide="${esc(x.key)}">案内メール</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}${x.kind === 'team' ? `<label class="ck invck"><input type="checkbox" data-inv="${esc(x.key)}" ${x.inv ? 'checked' : ''}> 招待</label>` : ''}</div>
     </article>`;
   }).join('') : '<p class="muted">該当する申し込みはありません</p>';
   $('alist').querySelectorAll('[data-sel]').forEach((c) => { c.onchange = () => { if (!A.sel) return; if (c.checked) A.sel.add(c.dataset.sel); else A.sel.delete(c.dataset.sel); renderSel(filtered()); }; });
-  $('alist').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => { const x = A.ents.find((y) => y.key === b.dataset.pin); b.outerHTML = '<b class="pin">' + esc(x.pin) + '</b>'; }; });
-  $('alist').querySelectorAll('[data-contact]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.contact, data: { contacted: c.checked } }]).catch(() => toast('保存できませんでした', true)); });
+  $('alist').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => { const x = A.ents.find((y) => y.key === b.dataset.pin); b.outerHTML = '<b class="pin">' + esc(x.team ? x.team.pin : x.pin) + '</b>'; }; });
+  $('alist').querySelectorAll('[data-contact]').forEach((c) => { c.onchange = async () => {
+    /* 見ていたアドレス・状態と違っていたら付けない（直したあとの新しいアドレスまで「連絡済み」にしない） */
+    const x = A.ents.find((y) => y.key === c.dataset.contact), on = c.checked, seen = c.dataset.seen;
+    try { await B.tx(async (t) => { const e = await t.get(ROOT + '/ent/' + c.dataset.contact); if (!x || !e || e.status + ' ' + e.mail !== seen) throw new Error('ほかの運営が、申し込みを変えています。いまの内容を確かめてください'); t.update(ROOT + '/ent/' + c.dataset.contact, { contacted: on }); }); }
+    catch (e) { c.checked = !on; toast(e && /[ぁ-ん]/.test(e.message || '') ? e.message : '保存できませんでした', true); }
+  }; });
   /* 招待（参加費なし）：お金に関わるので、押し間違えないように確認の窓を通す。印は保存できてから付く */
   $('alist').querySelectorAll('[data-inv]').forEach((c) => { c.onchange = () => { const on = c.checked; c.checked = !on; askInv(c.dataset.inv, on); }; });
   $('alist').querySelectorAll('[data-memo]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.memo, data: { memo: c.value.slice(0, 300) } }]).then(() => toast('メモを保存しました'), () => toast('保存できませんでした', true)); });
   $('alist').querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => askCancel(b.dataset.cancel); });
   $('alist').querySelectorAll('[data-up]').forEach((b) => { b.onclick = () => askUp(b.dataset.up); });
+  $('alist').querySelectorAll('[data-guide]').forEach((b) => { b.onclick = () => guideMail(b.dataset.guide); });
   $('alist').querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => openEdit(b.dataset.edit); });
 }
 function dialog(html, onOk, okLabel, danger) {
@@ -216,14 +222,16 @@ async function cancelEnt(key) {
     const p = await t.get(ROOT + '/pools/' + e.pool);
     const mi = await t.get(ROOT + '/mail/' + e.mail), ni = e.kind === 'team' ? await t.get(ROOT + '/name/' + e.div + '_' + e.nameKey) : null;
     t.update(ROOT + '/pools/' + e.pool, e.status === 'ok' ? { conf: p.conf - 1 } : { wait: p.wait - 1, q: (p.q || []).filter((k) => k !== key) });
-    t.update(ROOT + '/ent/' + key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS });
+    t.update(ROOT + '/ent/' + key, Object.assign({ status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS }, e.team ? { team: null } : {}));
     t.update(ROOT + '/pub/' + key, { status: 'cancel', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
     if (mi && mi.key === key) t.delete(ROOT + '/mail/' + e.mail);
     if (ni && ni.key === key) t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
   });
-  toast('取り消しました');
+  toast('取り消しました'); fixMates();
 }
+/* 個人チームの残りの人の画面（メンバーの名前）もそろえる。失敗しても、当日の運営画面を開いたときに自動でそろう */
+function fixMates() { soloFix(B).catch(() => {}); }
 /* 確認の窓を開いた時点の内容（状態・連絡済み・だれの申し込みか）を覚え、取り消すときに読み直して同じものだけを取り消す。
    窓を開いたあとに、ほかの運営が本人と確かめて「連絡済み」にした・名前を直した申し込みを巻き込まない */
 const cancelSig = (e) => JSON.stringify([e.status, !!e.contacted, e.pool, e.mail, e.rep, e.name || '', e.phone, e.memo || '']);
@@ -233,7 +241,7 @@ function askCancelMany() {
   const okN = L.filter((x) => x.status === 'ok').length, ct = L.filter((x) => x.contacted);
   dialog(`<h2>${L.length}件を取り消しますか</h2><p>確定 ${okN}件・<wbr>キャンセル待ち ${L.length - okN}件</p>${ct.length ? `<p class="warn">「連絡済み」の<wbr>申し込みが<wbr>${ct.length}件<wbr>入っています：<wbr>${ct.map((x) => esc(x.label)).join('、')}</p>` : ''}<ul class="sellist">${L.map((x) => `<li>${esc(x.label)}<small>（${x.status === 'ok' ? '確定' : '待ち'}）</small></li>`).join('')}</ul><p class="note">取り消すと<wbr>元に戻せません。<wbr>本物の申し込みが<wbr>まざっていないか、<wbr>名前を確かめてください。</p><p class="note" id="selProg" role="status"></p>`, async () => {
     const r = await cancelMany(L, (n) => { const p = $('selProg'); if (p) p.textContent = n + '/' + L.length + '件 終わりました'; });
-    A.sel = null; renderList();
+    A.sel = null; renderList(); fixMates();
     toast(r.done + '件を取り消しました' + (r.skip.length ? '。' + r.skip.length + '件は、開いている間に申し込みの内容か状態が変わったので残しました' : ''), !!r.skip.length);
   }, L.length + '件を取り消す', true);
 }
@@ -261,7 +269,7 @@ async function cancelMany(L, onProg) {
           t.update(ROOT + '/pools/' + p, up);
         });
         go.forEach((g, j) => {
-          t.update(ROOT + '/ent/' + g.key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS });
+          t.update(ROOT + '/ent/' + g.key, Object.assign({ status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS }, g.e.team ? { team: null } : {}));
           t.update(ROOT + '/pub/' + g.key, { status: 'cancel', u: TS });
           t.set(ROOT + '/log/' + Date.now() + '_' + randKey(8), { at: TS, by: A.me.email, act: 'cancel', no: g.e.no, from: g.e.status, many: true });
           if (ml[j] && ml[j].key === g.key) t.delete(ROOT + '/mail/' + g.e.mail);
@@ -280,7 +288,7 @@ async function cancelMany(L, onProg) {
 }
 function askUp(key) {
   const x = A.ents.find((y) => y.key === key);
-  dialog(`<h2>繰り上げますか</h2><p><b>${esc(label(x))}</b> をキャンセル待ちから「参加確定」にします。</p><p class="note">繰り上げたら、オープンチャットなどで本人に連絡し、「連絡済み」にチェックを入れてください。</p>`, () => upEnt(key), '繰り上げる');
+  dialog(`<h2>繰り上げますか</h2><p><b>${esc(label(x))}</b> をキャンセル待ちから「参加確定」にします。</p><p class="note">繰り上げたら、一覧の「案内メール」やオープンチャットで本人に連絡し、「連絡済み」にチェックを入れてください。</p>`, () => upEnt(key), '繰り上げる');
 }
 async function upEnt(key) {
   await B.tx(async (t) => {
@@ -298,16 +306,23 @@ async function upEnt(key) {
 function openEdit(key) {
   const x = A.ents.find((y) => y.key === key);
   const f = (n, l) => `<label class="fl">${l}<input name="${n}" value="${esc(x[n] || '')}"></label>`;
-  dialog(`<h2>${esc(x.no)} を直す</h2><form id="edf" class="af">${x.kind === 'team' ? f('name', 'チーム名') + f('kana', 'ふりがな') + f('m1', '1人目') + f('m2', '2人目') + f('m3', '3人目') + f('m4', '補欠') : f('with', '一緒に組みたい人')}${f('rep', '代表者の名前')}${f('phone', '電話番号')}${f('oc', 'オープンチャットの名前')}${f('club', '所属チーム')}${f('pref', '地域')}</form><p class="note">メールアドレスは直せません（申し込みの確認に使うため）。変えたいときは、取り消してから代理登録してください。</p>`, () => saveEdit(x), '保存');
+  dialog(`<h2>${esc(x.no)} を直す</h2><form id="edf" class="af">${x.kind === 'team' ? f('name', 'チーム名') + f('kana', 'ふりがな') + f('m1', '1人目') + f('m2', '2人目') + f('m3', '3人目') + f('m4', '補欠') : f('with', '一緒に組みたい人')}${f('rep', '代表者の名前')}${f('phone', '電話番号')}${f('mail', 'メールアドレス')}${f('oc', 'オープンチャットの名前')}${f('club', '所属チーム')}${f('pref', '地域')}</form><p class="note">メールアドレスを直すと、新しいアドレスへ確認のメールを自動で送ります（受付番号・順番・PINは変わりません）。</p>`, () => saveEdit(x), '保存');
 }
 async function saveEdit(x) {
   const fm = $('edf'), g = (n) => (fm.elements[n] ? String(fm.elements[n].value).trim() : undefined);
-  const up = {}; ['name', 'kana', 'm1', 'm2', 'm3', 'm4', 'with', 'rep', 'phone', 'oc', 'club', 'pref'].forEach((k) => { const v = g(k); if (v !== undefined && v !== (x[k] || '')) up[k] = v; });
+  const up = {}; ['name', 'kana', 'm1', 'm2', 'm3', 'm4', 'with', 'rep', 'phone', 'mail', 'oc', 'club', 'pref'].forEach((k) => { const v = k === 'mail' ? normMail(g(k)) : g(k); if (v !== undefined && v !== (x[k] || '')) up[k] = v; });
   if (x.kind === 'team' && (up.name === '' || up.m1 === '' || up.m2 === '' || up.m3 === '')) throw new Error('チーム名とメンバー3人は空にできません');
+  if (up.mail !== undefined && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(up.mail)) throw new Error('メールアドレスの形を確かめてください');
   if (!Object.keys(up).length) return;
-  await B.tx(async (t) => {
+  const now = await B.tx(async (t) => {
     const e = await t.get(ROOT + '/ent/' + x.key);
     if (!e || e.status === 'cancel') throw new Error('この申し込みは取り消されています（ほかの運営が操作しました）');
+    /* メールアドレスの直し：重複よけの文書も付け替える（読み取りは書き込みより先に全部済ませる） */
+    if (up.mail !== undefined && e.mail !== x.mail) throw new Error('ほかの運営が、先にメールアドレスを変えています。開き直して確かめてください');
+    const nm = up.mail !== undefined ? up.mail : '';
+    if (nm) up.contacted = false; // 新しいアドレスには、まだ案内していない
+    const mNew = nm ? await t.get(ROOT + '/mail/' + nm) : null, mOld = nm ? await t.get(ROOT + '/mail/' + e.mail) : null;
+    if (mNew) throw new Error('このメールアドレスでは、ほかの申し込みがあります');
     if (up.name !== undefined) {
       const nk = nameKey(up.name);
       if (nk !== e.nameKey) {
@@ -320,9 +335,16 @@ async function saveEdit(x) {
       t.update(ROOT + '/pub/' + x.key, { name: up.name, u: TS });
       up.pubAt = TS; // 公開一覧が変わった時刻（まとめの印に使う）
     }
+    if (nm) {
+      if (mOld && mOld.key === x.key) t.delete(ROOT + '/mail/' + e.mail);
+      t.set(ROOT + '/mail/' + nm, { key: x.key, at: TS });
+      t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'mail', no: e.no });
+    }
     t.update(ROOT + '/ent/' + x.key, Object.assign({ editAt: TS, editBy: A.me.email }, up));
+    return Object.assign({}, e, up);
   });
-  toast('保存しました');
+  toast('保存しました'); if (x.team && up.rep !== undefined) fixMates();
+  if (up.mail) setTimeout(() => addedSheet(x.key, now, now, 'メールアドレスを直しました'), 0); // この窓が閉じたあとに出す
 }
 
 /* ===== 代理登録 ===== */
@@ -334,8 +356,63 @@ async function addEntry(ev) {
   const er = $('afErr');
   if (miss.length || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) { er.textContent = '入っていない項目か、メールアドレスの形の誤りがあります'; er.hidden = false; return; }
   er.hidden = true;
-  try { const r = await submitEntry(B, v, randKey(20), true); toast('登録しました：' + r.no + '（' + (r.status === 'ok' ? '確定' : 'キャンセル待ち') + '）'); fm.reset(); syncAddKind(); }
+  const key = randKey(20), btn = fm.querySelector('[type=submit]'); btn.disabled = true;
+  try { const r = await submitEntry(B, v, key, true); fm.reset(); syncAddKind(); await addedSheet(key, v, r); }
   catch (e) { const t = errText(e); er.textContent = t === 'NET' ? '送れませんでした。電波を確かめてください' : t; er.hidden = false; }
+  finally { btn.disabled = false; }
+}
+function entryUrl() { return location.origin + location.pathname.replace(/admin\/?(index\.html)?$/, '') + (BOX === 'test' ? '?box=test' : ''); }
+/* 代理登録のあと：本人が申し込んだときと同じ確認のメールを、登録したアドレスへ自動で送る。登録は済んでいるので、メールの失敗は登録の失敗にしない */
+async function addedSheet(key, v, r, title) {
+  const st = r.status === 'ok' ? '参加確定' : 'キャンセル待ち';
+  const draw = (m) => { $('ovIn').innerHTML = `<h2>${esc(title || '登録しました')}</h2><p><b>${esc(r.no)} ${esc(v.kind === 'team' ? v.name : v.rep)}</b>（${st}）</p><div id="addMail" role="status">${m}</div>
+    <div class="row"><button type="button" class="btn sub" id="ovNo">閉じる</button><button type="button" class="btn main" id="addGuide">完了の案内メールを作る</button></div>`;
+    $('ovNo').onclick = () => { $('ov').hidden = true; }; $('addGuide').onclick = () => guideMail(key, Object.assign({ key, no: r.no, status: r.status }, v)); };
+  draw('<p>確認のメールを送っています…</p>'); $('ov').hidden = false;
+  const slot = $('addMail'); // 送っている間に別の窓を開いたら、そちらには書かない
+  let m;
+  try { await B.sendLink(v.mail, entryUrl() + '#check'); m = `<p>確認のメールを、<b>${esc(v.mail)}</b> へ自動で送りました。</p><p class="note">申し込んだ本人に届くものと同じメールです（文面は変えられません。迷惑メールに入ることが多いです）。${r.status !== 'ok' ? '受付番号とキャンセル待ちの説明' : v.kind === 'team' ? '受付番号・PIN・オープンチャット' : '受付番号・オープンチャット'}を書いた案内は、下のボタンから送れます。</p>`; }
+  catch (e) { m = '<p class="warn">保存はできていますが、確認のメールを自動で送れませんでした。下のボタンから案内メールを送ってください。</p>'; }
+  if ($('addMail') === slot) slot.innerHTML = m; else if (/warn/.test(m)) toast(v.mail + ' への確認のメールを送れませんでした', true);
+}
+/* 受付番号・PIN・オープンチャットを書いた案内メール。登録の直後は一覧にまだ届いていないことがあるので、PIN はサーバーから読む */
+async function guideMail(key, base) {
+  let x;
+  try { x = await B.get(ROOT + '/ent/' + key); } catch (e) {}
+  if (!x) { toast('申し込みを読み込めませんでした。電波を確かめて、もう一度押してください', true); return; }
+  if (x.status === 'cancel') { toast('この申し込みは取り消されています', true); return; }
+  /* 一覧（リアルタイム）に届いてから開く。届いていないと、窓を開いたあとの変更に気づけない */
+  for (let i = 0; i < 20 && !A.ents.some((y) => y.key === key); i++) await new Promise((r) => setTimeout(r, 200));
+  if (!A.ents.some((y) => y.key === key)) { toast('申し込みの一覧を読み込んでいます。少し待ってから、もう一度押してください', true); return; }
+  /* 取り消した人がいる個人チーム（写しを消す前）は、前のPINを案内しない */
+  const norm = (e) => (e && e.team && A.ents.filter((y) => y.status === 'ok' && y.team && y.team.id === e.team.id).length !== e.team.mem.length ? Object.assign({}, e, { team: null }) : e);
+  x = norm(x);
+  const oc0 = A.oc || '';
+  const o = guideText(Object.assign({}, base || {}, x)), sg = (e) => JSON.stringify([e.status, e.mail, e.pin, e.name || '', e.rep, e.m1, e.m2, e.m3, e.m4, e.oc, e.with || '', !!e.inv, teamSig(e.team)]), sig = sg(x);
+  mailSheet($('ovIn'), () => { $('ov').hidden = true; }, Object.assign(o, { title: '案内メール', to: [x.mail], head: `<p><b>${esc(label(x))}</b></p>`, sentLabel: '送った（連絡済みにする）', 
+    valid: () => { const e = A.ents.find((y) => y.key === key); return !!e && sg(norm(e)) === sig && (A.oc || '') === oc0; },
+    onSent: async () => { await B.tx(async (t) => { let e = await t.get(ROOT + '/ent/' + key); if (e && e.team) { const L = ((await t.get(ROOT + '/dstaff/solo')) || {}).teams || [], y = L.find((z) => z.members.includes(key)), es = {}; if (y) (await Promise.all(y.members.map((k) => t.get(ROOT + '/ent/' + k)))).forEach((d, i) => { es[y.members[i]] = d; }); e = Object.assign({}, e, { team: soloCopy(L, es, key) }); } if (!e || sg(e) !== sig) throw new Error('窓を開いている間に、申し込みの内容が変わりました。もう一度「案内メール」を開いてください'); t.update(ROOT + '/ent/' + key, { contacted: true }); }); toast('「連絡済み」にしました'); } }));
+  $('ov').hidden = false;
+}
+function guideText(x) {
+  const ok = x.status === 'ok', team = x.kind === 'team', tm = !team && x.team, u = entryUrl();
+  const yk = u.split('?')[0] + (x.div === 'ex' ? 'youkou-ex.html' : 'youkou-bg.html');
+  const L = [(team ? x.name + '\n' : '') + x.rep + ' 様', '', '徳島モルックの会です。',
+    ok ? 'トリケラスリー2歩目のエントリーが完了しました。ご参加ありがとうございます。' : 'トリケラスリー2歩目のお申し込みを、キャンセル待ちで受け付けました。空きが出て参加が決まりましたら、あらためてご連絡します。',
+    '', '■ お申し込みの内容', '受付番号：' + x.no, '状態：' + (ok ? '参加確定' : 'キャンセル待ち'), '部門：' + DIVS[x.div] + '（' + (team ? 'チーム' : '個人') + '）'];
+  if (team) L.push('チーム名：' + x.name, 'メンバー：' + [x.m1, x.m2, x.m3].join('、') + (x.m4 ? '（補欠 ' + x.m4 + '）' : ''));
+  else if (tm) L.push('チーム：' + tm.name + '（' + (tm.mem || []).join('、') + '）');
+  else if (x.with) L.push('一緒に組みたい人：' + x.with);
+  if (ok) {
+    if (team || tm) L.push('', '■ チームのPIN：' + (tm ? tm.pin : x.pin), '大会当日、試合の結果をスマホで入れるときに使います。チームの外の人には見せないでください。');
+    else L.push('', '■ チームとPINについて', 'チームは運営が3人ずつ組みます。決まりましたら、チーム名とPINをメールでお知らせします。');
+    if (A.oc) L.push('', '■ LINEオープンチャット', '大会の連絡に使います。「' + x.oc + '」の名前で入ってください。', A.oc);
+    L.push('', '■ 大会当日', '3月27日（土）北島町 北公園', x.inv ? '参加費：ご招待のため、いただきません。' : '参加費：' + (team ? '1チーム3,000円' : '1人1,000円') + '（当日、受付でお支払いください）');
+  }
+  L.push('', '■ 大会要項', 'キャンセル料や天候による中止のことも書いています。必ずご確認ください。', yk,
+    '', '■ 申し込みの確認', 'このページの「申し込みの確認」に、このメールアドレスを入れると、いつでも内容を見られます。', u + '#check',
+    '', '内容に間違いがあれば、このメールに返信してお知らせください。', '', '徳島モルックの会');
+  return { subject: '【トリケラスリー2歩目】' + (ok ? 'エントリー完了のご案内' : 'キャンセル待ちのご案内') + '（' + x.no + '）', body: L.join('\n') };
 }
 function syncAddKind() { const solo = $('af').elements.kind.value === 'solo'; $('af').querySelectorAll('.t').forEach((x) => { x.hidden = solo; }); $('af').querySelectorAll('.s').forEach((x) => { x.hidden = !solo; }); }
 
@@ -434,7 +511,7 @@ function download(name, data, type) {
 function stamp() { const t = jst(Date.now()); const p = (n) => String(n).padStart(2, '0'); return t.y + p(t.mo) + p(t.d) + '_' + p(t.h) + p(t.mi); }
 function saveXlsx() {
   const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', '徳島県民の条件', 'PIN', '申込日時', '連絡済み', 'メモ', '代理', '招待（参加費なし）'];
-  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : '', x.inv ? '招待' : ''];
+  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || (x.team && x.team.name) || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.kind === 'team' ? x.pin : x.team ? x.team.pin : '', x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : '', x.inv ? '招待' : ''];
   const all = A.ents.slice().sort((a, b) => (a.pool > b.pool ? 1 : a.pool < b.pool ? -1 : a.seq - b.seq));
   const sheets = [{ name: '申込一覧', rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.map(rowOf)), freeze: 1 }].concat(['ex', 'bg'].map((d) => ({ name: DIVS[d], rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.filter((x) => x.div === d && x.status !== 'cancel').map(rowOf)), freeze: 1 })));
   download('トリケラスリー2歩目_エントリー_' + stamp() + '.xlsx', buildXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

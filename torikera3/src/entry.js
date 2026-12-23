@@ -272,7 +272,7 @@ function showDone(fresh, fullMail) {
   $('doneBox').innerHTML = `<h2 class="bar">${st === 'ok' ? '受け付けました' : st === 'wait' ? 'キャンセル待ちで受け付けました' : '取り消し済みの申し込み'}</h2>
     <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${divisionLabel(d.div, d.kind)}</dd>${nm ? `<dt>名前</dt><dd>${esc(nm)}</dd>` : ''}<dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd></dl>
     <p><b>この画面を<wbr>スクリーンショットで<wbr>残してください。</b></p>
-    <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail))}</div>
+    <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail, false, d.kind === 'solo', st === 'wait'))}</div>
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
   $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); syncKind(); $('doneBox').hidden = true; openForm(); };
@@ -282,8 +282,8 @@ function showDone(fresh, fullMail) {
 }
 /* ===== 申し込みの確認（登録したメールに届くリンクで開く） ===== */
 /* 確認メールの案内。迷惑メールに入りやすいことをはっきり書く（2026-11-30 丸岡さんの試しで迷惑メールに入った） */
-function MAILHELP(mail, sent) {
-  return `<p>${sent ? '' : ''}<b>${esc(mail)}</b> に<wbr>確認のメールを${sent ? '送りました' : '送っています'}。メールのリンクを開くと、<wbr>PINと<wbr>オープンチャットの<wbr>案内が出ます。</p>
+function MAILHELP(mail, sent, solo, plain) {
+  return `<p>${sent ? '' : ''}<b>${esc(mail)}</b> に<wbr>確認のメールを${sent ? '送りました' : '送っています'}。メールのリンクを開くと、<wbr>${plain ? '申し込みの内容と<wbr>いまの状態を<wbr>見られます。' : `${solo ? '申し込みの内容と' : 'PINと'}<wbr>オープンチャットの<wbr>案内が出ます。${solo ? '<wbr>PINは、<wbr>チームが<wbr>決まってから<wbr>メールで<wbr>お知らせします。' : ''}`}</p>
     <p class="hot">迷惑メールのフォルダに<wbr>入っていることが<wbr>多いです。<wbr>受信箱に<wbr>なければ、<wbr>迷惑メールを<wbr>見てください。</p>
     <p class="note">差出人：<span class="addr">noreply@<wbr>torikera3-afec3.<wbr>firebaseapp.com</span><br>件名：「…にログイン」<wbr>（英語のこともあります）<br>数分たっても<wbr>どこにもないときは、<wbr>下の「申し込みの確認」から<wbr>送り直せます。</p>`;
 }
@@ -296,7 +296,7 @@ async function sendLink(mail, auto) {
     await B.sendLink(normMail(mail), linkUrl());
     /* この端末でリンクを開いたとき、アドレスを打たずに済むよう覚える（確かめ済みのアドレスなら覚えない。確かめ終わったら消す） */
     if (normMail(mail) !== verifiedMail()) setLM(mail);
-    const t = MAILHELP(auto ? maskMail(mail) : mail, true); // 完了画面では伏せた形で出す
+    const t = MAILHELP(auto ? maskMail(mail) : mail, true, !!(auto && E.done && E.done.kind === 'solo'), !auto || !!(E.done && E.done.status === 'wait')); // 完了画面では伏せた形で出す
     if (box) { E.mailMsg = t; box.innerHTML = t; } else { E.checkMsg = t; E.checkErr = false; renderCheck(); }
   } catch (e) {
     const t = '<p>確認のメールを送れませんでした。少し時間をおいて、下の「申し込みの確認」から送り直してください。</p>';
@@ -307,7 +307,7 @@ function maskPhone(p) { const d = String(p || ''); return d.length > 4 ? '＊'.r
 function renderCheck() {
   const el = $('check');
   if (E.linkFail) {
-    el.innerHTML = `<div class="msg bad"><p>メールのリンクを開けませんでした。リンクを送ったときのメールアドレスを入れて、もう一度確かめてください。</p></div>
+    el.innerHTML = `<div class="msg bad"><p>メールのリンクを開けませんでした。確認のメールが届いたメールアドレスを入れて、もう一度確かめてください。</p></div>
       <form id="lf" novalidate><label class="fl">メールアドレス<input name="lm" type="email" inputmode="email" autocomplete="email"></label><button type="submit" class="btn main">このリンクで確かめる</button></form>
       <p class="note">リンクの期限が切れているときは、下から送り直してください。</p><button type="button" class="btn sub" id="lfNew">リンクを送り直す</button>`;
     $('lf').onsubmit = (ev) => { ev.preventDefault(); finishWith(normMail($('lf').elements.lm.value)); };
@@ -321,12 +321,15 @@ function renderCheck() {
     if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${['open', 'pre'].includes(phase(serverNow())) ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
+    /* 個人エントリー：使うのは、チームを組んだときにできる「チームのPIN」。申し込みのときの番号は結果入力に使えないので出さない */
+    const tm = x.kind === 'solo' && st === 'ok' && x.team ? x.team : null;
     el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
       <dt>部門</dt><dd>${divisionLabel(x.div, x.kind)}</dd>
-      ${x.kind === 'team' ? `<dt>チーム名</dt><dd>${esc(x.name)}（${esc(x.kana)}）</dd><dt>メンバー</dt><dd>${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</dd>` : `<dt>一緒に組みたい人</dt><dd>${esc(x.with || 'なし')}</dd>`}
+      ${x.kind === 'team' ? `<dt>チーム名</dt><dd>${esc(x.name)}（${esc(x.kana)}）</dd><dt>メンバー</dt><dd>${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</dd>` : `<dt>一緒に組みたい人</dt><dd>${esc(x.with || 'なし')}</dd>${tm ? `<dt>チーム</dt><dd><b>${esc(tm.name)}</b></dd><dt>メンバー</dt><dd>${(tm.mem || []).map(esc).join('、')}</dd>` : ''}`}
       <dt>代表者</dt><dd>${esc(x.rep)}</dd><dt>電話</dt><dd>${esc(maskPhone(x.phone))}<small>（末尾4桁）</small></dd><dt>メール</dt><dd>${esc(x.mail)}</dd><dt>オープンチャットの名前</dt><dd>${esc(x.oc)}</dd>
-      <dt>PIN</dt><dd class="pin">${st === 'cancel' ? '—' : esc(x.pin)}</dd></dl>
-      ${st !== 'cancel' ? '<p class="note">PINは大会当日、結果を入れるときに使います。人に見られる場所には書かないでください。</p>' : ''}
+      ${st === 'ok' && (x.kind === 'team' || tm) ? `<dt>${tm ? 'チームのPIN' : 'PIN'}</dt><dd class="pin">${esc(tm ? tm.pin : x.pin)}</dd>` : st !== 'ok' ? '' : '<dt>PIN</dt><dd>チームが決まると、ここに出ます</dd>'}</dl>
+      ${x.kind === 'solo' && !tm && st === 'ok' ? '<p class="note">チームは運営が3人ずつ組みます。決まったら、チーム名とPINをメールでお知らせします。</p>' : ''}
+      ${st === 'ok' && (x.kind === 'team' || tm) ? '<p class="note">PINは大会当日、結果を入れるときに使います。人に見られる場所には書かないでください。</p>' : ''}
       ${st === 'ok' ? (E.oc ? `<div class="ocbox"><p>次に、LINEのオープンチャットに入ってください。「${esc(x.oc)}」の名前で入ってください。</p><a class="btn main wide" href="${esc(E.oc)}" target="_blank" rel="noopener">オープンチャットに入る</a></div>` : '<p class="muted">オープンチャットの案内を準備しています。</p>') : st === 'wait' ? '<p class="note">繰り上がったら、この画面に「参加確定」と出ます。運営からも連絡します。</p>' : ''}
       <p class="note">内容の変更・取り消しは、オープンチャットで運営に連絡してください。</p>
       <button type="button" class="btn sub" id="logoutA">この端末での確認を終える</button>`;
