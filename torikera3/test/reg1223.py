@@ -91,6 +91,15 @@ async def main():
         # 下位の3チーム戦は3セットまで
         mid = await adm.evaluate("window.__t3a.A.ms.find(m => m.fmt === 't3k2' && m.teams.length === 3).id")
         await adm.evaluate("(i) => window.__t3a.openEdit(i)", mid); await adm.wait_for_timeout(200)
+        g = '#ovS .gr[data-i="0"] '
+        await adm.fill(g + 'input[data-k="0"]', '33'); await adm.fill(g + 'input[data-k="1"]', '20'); await adm.check(g + 'input[data-dq="0"]')
+        val = lambda: adm.eval_on_selector_all(g + 'input[data-k]', 'L => L.map(x => x.value)')
+        check((await val())[:2] == ['0', '20'], '3チーム戦で失格を押すと0点、ほかはそのまま')
+        await adm.check(g + 'input[data-dq="2"]'); check(await val() == ['0', '50', '0'], '2チーム失格なら残りが50点')
+        await adm.screenshot(path=str(SHOT / 'r5_dq.png'))
+        z = await adm.evaluate("(() => { const d = document.createElement('div'); d.innerHTML = [[50, 30, 20], [0, 0, 0]].map((v, i) => `<div class='gr'>${v.map((x, k) => `<input data-k='${k}' value='${x}'><input type='checkbox' data-dq='${k}' ${i === 1 && k === 0 ? 'checked' : ''}>`).join('')}</div>`).join(''); return window.__t3a.readGridLoose(d); })()")
+        check(z['s'] == [[50, 30, 20], [0, 0, 0]] and z['dq'] == [[], [0]], '決着の入力：全員0点でも、失格のあるセットは落とさない')
+        await adm.uncheck(g + 'input[data-dq="0"]'); await adm.uncheck(g + 'input[data-dq="2"]'); check(await val() == ['', '', ''], '失格を外すと、自動で入れた点は空に戻る')
         await adm.click('[data-add]'); await adm.click('[data-add]'); check(await adm.locator('#ovS .gr').count() == 3, '下位の3チーム戦は3セットまでしか足せない')
         v = [[50, 20, 10], [10, 50, 30], [5, 6, 50]]
         for i in range(3):

@@ -675,7 +675,7 @@ function openEdit(id) {
 /* 決着を入れるときは、先取に届いていなくても保存できる */
 function readGridLoose(box) {
   const s = [], dq = [];
-  box.querySelectorAll('.gr').forEach((row) => { const v = [...row.querySelectorAll('input[data-k]')].map((x) => Number(x.value) || 0); if (v.some((x) => x)) { s.push(v); dq.push([...row.querySelectorAll('input[data-dq]')].filter((x) => x.checked).map((x) => Number(x.dataset.dq))); } });
+  box.querySelectorAll('.gr').forEach((row) => { const v = [...row.querySelectorAll('input[data-k]')].map((x) => Number(x.value) || 0); const d = [...row.querySelectorAll('input[data-dq]')].filter((x) => x.checked).map((x) => Number(x.dataset.dq)); if (v.some((x) => x) || d.length) { s.push(ENG.dqFix(v, d)); dq.push(d); } });
   const r = { s }; if (dq.some((d) => d.length)) r.dq = dq; const pc = box.querySelector('[data-partial]'); if (pc && pc.checked) r.p = true; const ec = box.querySelector('[data-end]'); if (ec && ec.checked) r.end = true;
   return r;
 }
@@ -1244,5 +1244,5 @@ function paneSys() {
   });
 }
 $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeOv(); });
-window.__t3a = { A, get B() { return B; }, ENG, endSlot, startNow, undoTime, undoTop, resetPlan, sfToggle, cancelFee, toggleLate, absOf, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv, slotsOf, updConf, knobSet, nowMin: () => (serverNow() - dayStartOf(A.conf)) / 60000 };
+window.__t3a = { A, get B() { return B; }, ENG, endSlot, startNow, undoTime, undoTop, resetPlan, sfToggle, cancelFee, readGridLoose, toggleLate, absOf, autoWork, confirmPre, publishDraft, drawDraft, setPhase, openEdit, toggleRecv, slotsOf, updConf, knobSet, nowMin: () => (serverNow() - dayStartOf(A.conf)) / 60000 };
 boot();

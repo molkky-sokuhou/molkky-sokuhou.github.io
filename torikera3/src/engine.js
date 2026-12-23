@@ -81,6 +81,12 @@ const ENG = (() => {
   /* ---- 1セットの勝ち ----
      s：チームごとの得点、dq：失格したチームの番号の並び
      返り値：勝ったチームの番号。null は引き分け（同点）。'bad' は入力の誤り（50点が2チームなど） */
+  /* 3回続けてミスして失格したチームの、そのセットの得点は0点（2026-12-23 丸岡さん）。
+     ほかのチームが全部失格して1チームだけ残ったら、そのチームは50点（日本モルック協会の公式ルール） */
+  function dqFix(s, dq) {
+    if (!Array.isArray(s) || !Array.isArray(dq) || !dq.length || dq.length >= s.length || new Set(dq).size !== dq.length || dq.some((k) => !Number.isInteger(k) || k < 0 || k >= s.length)) return s;
+    return s.map((v, k) => (dq.includes(k) ? 0 : dq.length === s.length - 1 ? 50 : v));
+  }
   function setWin(s, dq) {
     dq = Array.isArray(dq) ? dq : [];
     if (!Array.isArray(s) || s.some((v) => !Number.isInteger(v) || v < 0 || v > 50)) return 'bad';
@@ -105,10 +111,12 @@ const ENG = (() => {
     if (r.s.some((x) => !Array.isArray(x) || x.length !== n)) { o.bad = '得点の数がチーム数と合いません'; return o; }
     o.ok = true;
     const last = r.s.length - 1;
-    r.s.forEach((s, i) => {
-      const w = setWin(s, (r.dq || [])[i]);
+    /* 「途中」の印があっても、最後のセットがもう決まっている（だれかが50点・失格で1チームだけ残った）なら、終わったセットとして数える */
+    const rp = !!r.p && !(Array.isArray(r.s[last]) && dqFix(r.s[last], (r.dq || [])[last]).includes(50));
+    r.s.forEach((s0, i) => {
+      const s = dqFix(s0, (r.dq || [])[i]), w = setWin(s, (r.dq || [])[i]);
       if (w === 'bad') { o.bad = (i + 1) + 'セット目：50点のチームが2つあります'; return; }
-      const partial = !!r.p && i === last;
+      const partial = rp && i === last;
       o.sets.push(partial ? 'p' : w);
       s.forEach((v, k) => { o.pts[k] += v; });
       if (n === 2) { o.against[0] += s[1]; o.against[1] += s[0]; } else s.forEach((v, k) => { o.against[k] += s.reduce((a, b) => a + b, 0) - v; });
@@ -132,7 +140,7 @@ const ENG = (() => {
     }
     if (f.first) {
       const champ = o.wins.findIndex((x) => x >= f.first);
-      if (champ >= 0 && !r.p) {
+      if (champ >= 0 && !rp) {
         o.done = true;
         const rest = ids.filter((_, k) => k !== champ).map((id) => ids.indexOf(id)).sort((a, b) => o.wins[b] - o.wins[a] || o.pts[b] - o.pts[a]);
         o.order = [T[champ]].concat(rest.map((k) => T[k]));
@@ -143,7 +151,7 @@ const ENG = (() => {
       /* 1対1の時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 予選の全体順位 → モルックアウト
          3チーム戦（3セットで決まらないとき・時間切れのとき、どちらも同じ）：終わったセットの勝ち数 → 途中のセットも含めた総得点 → モルックアウト（2026-12-23） */
       o.done = true;
-      const ps = r.p ? r.s[last] : T.map(() => 0);
+      const ps = rp ? dqFix(r.s[last], (r.dq || [])[last]) : T.map(() => 0);
       const keyOf = (k) => (n === 3 ? [o.wins[k], o.pts[k], 0] : [o.wins[k], ps[k], -((rankOf && rankOf(T[k])) || 9999)]);
       const ks = ids.map((_, k) => k).sort((a, b) => { const x = keyOf(a), y = keyOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
       const same = (a, b) => JSON.stringify(keyOf(a)) === JSON.stringify(keyOf(b));
@@ -515,6 +523,6 @@ const ENG = (() => {
   }
   function hm(min) { min = Math.round(min); return Math.floor(min / 60) + ':' + String(((min % 60) + 60) % 60).padStart(2, '0'); }
 
-  return { DIVN, FMT, GL, POOL, ALL, POOL_ROUNDS, grpName, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, GRP, LINK, linkOf, times, hm, roundName };
+  return { DIVN, FMT, GL, POOL, ALL, POOL_ROUNDS, grpName, GROUP_SIZE, groupSizes, shuffle, drawGroups, rrRounds, groupCourts, buildPre, dqFix, setWin, outcome, tieKey, groupTable, overall, topSize, qualify, seedOrder, topPairs, buildTopEx, buildTopBg, lowShape, lowFill, buildLow, winnerOf, advance, conflicts, SLOT, GRP, LINK, linkOf, times, hm, roundName };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

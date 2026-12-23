@@ -80,7 +80,7 @@ function gridHTML(m, res, staff, me) {
     ${m.fmt !== 'pre' ? `<div class="row"><button type="button" class="btn sub" data-add>セットを1つ足す</button><button type="button" class="btn sub" data-del>最後のセットを消す</button></div>` : ''}
     ${f.first ? `<label class="ck"><input type="checkbox" data-partial ${res && res.p ? 'checked' : ''}> 時間切れ：最後のセットは途中で終わった</label><label class="ck"><input type="checkbox" data-end ${res && res.end ? 'checked' : ''}> 時間切れ：セットとセットの間で終わった</label>` : ''}
     ${m.fmt === 'pre' ? '<p class="note">時間切れで2セット目に入れなかったときは、2セット目を0と0にします。</p>' : ''}
-    ${staff ? '' : '<p class="note">失格（3回続けてミスなど）があったセットは「失格」を押してください。</p>'}`;
+    ${staff ? '' : '<p class="note">3回続けてミスして失格したチームは「失格」を押してください（そのセットは0点。1対1なら相手は50点になります）。</p>'}`;
 }
 function setRow(m, i, res) {
   const s = res && res.s && res.s[i], dq = (res && res.dq && res.dq[i]) || [];
@@ -88,6 +88,14 @@ function setRow(m, i, res) {
 }
 function wireGrid(box, m) {
   const gb = box.querySelector('.gb');
+  /* 「失格」を押すと、そのチームは0点。1チームだけ残ったら、そのチームは50点。外すと空に戻す */
+  const dqRow = (row, back) => {
+    const I = [...row.querySelectorAll('input[data-k]')], D = I.map((x) => row.querySelector(`input[data-dq="${x.dataset.k}"]`).checked), left = D.filter((x) => !x).length;
+    if (!left) return; // 全チーム失格は入力の誤り（読み取りのときに知らせる）
+    I.forEach((x, k) => { const fix = D[k] ? '0' : left === 1 ? '50' : null; if (fix !== null) { x.value = fix; x.readOnly = true; } else { if (back && x.readOnly) x.value = ''; x.readOnly = false; } });
+  };
+  gb.addEventListener('change', (e) => { if (e.target.matches('input[data-dq]')) dqRow(e.target.closest('.gr'), true); });
+  gb.querySelectorAll('.gr').forEach((row) => dqRow(row, false));
   const add = box.querySelector('[data-add]'), del = box.querySelector('[data-del]');
   if (add) add.onclick = () => { const i = gb.children.length; if (i >= (m.fmt === 't3k2' ? 3 : 8)) { toast(m.fmt === 't3k2' ? 'この試合は3セットまでです。決まらないときは、勝ったセットの数、次に総得点で決めます' : 'これ以上は足せません', true); return; } gb.insertAdjacentHTML('beforeend', setRow(m, i, null)); };
   if (del) del.onclick = () => { if (gb.children.length > 1) gb.lastElementChild.remove(); };
@@ -101,7 +109,7 @@ function readGrid(box, m) {
     if (v.every((x) => x === '') && i > 0 && m.fmt !== 'pre') return; // 空の行（足しただけ）は飛ばす
     if (v.some((x) => !/^\d{1,2}$/.test(x) || Number(x) > 50)) { err = err || (i + 1) + 'セット目の得点を、0〜50の数で入れてください'; return; }
     const d = [...row.querySelectorAll('input[data-dq]')].filter((x) => x.checked).map((x) => Number(x.dataset.dq));
-    s.push(v.map(Number)); dq.push(d);
+    s.push(ENG.dqFix(v.map(Number), d)); dq.push(d);
   });
   if (err) return { err };
   if (!s.length) return { err: '得点を入れてください' };
@@ -111,6 +119,7 @@ function readGrid(box, m) {
   const pc = box.querySelector('[data-partial]'), ec = box.querySelector('[data-end]');
   if (pc && pc.checked) r.p = true;
   if (ec && ec.checked) r.end = true;
+  if (r.p && s[s.length - 1].includes(50)) return { err: '最後のセットは50点で決まっています。「途中で終わった」を外してください（まだ勝ちが決まっていなければ「セットとセットの間で終わった」を選びます）' };
   if (r.p && r.end) return { err: '時間切れの終わり方は、どちらか1つを選んでください' };
   for (let i = 0; i < s.length; i++) if (ENG.setWin(s[i], dq[i]) === 'bad') return { err: (i + 1) + 'セット目：50点のチームが2つあります（または全チーム失格）' };
   const f = ENG.FMT[m.fmt];
@@ -154,16 +163,16 @@ function fmtTime(ms) { const t = jst(ms); return t.h + ':' + String(t.mi).padSta
    出典：youkou-ex.html・youkou-bg.html。要項を直したら、ここも同じに */
 function regOf(m) {
   const ex = m.div === 'ex', T = ex ? 12 : 10;
-  const rest = '1チームが失格になっても、残りの2チームでそのセットを続けます';
+  const rest = '1チームが失格になっても、残りの2チームでそのセットを続けます（失格したチームのそのセットは0点）。2チームが失格になったら、残りの1チームが50点でそのセットを取ります';
   const stop = '終了の合図が鳴ったら、そのとき進んでいるターンを全チームが投げ終えてからセットを終えます';
   const fifty = '50点ちょうどになったチームがそのセットを取り、そのセットは終わり';
   if (m.bye) return null;
-  if (m.st === 'pre') return { s: `1対1・2セットを最後まで・25分・1セット${T}ターンまで`, l: ['1セット目はじゃんけんで先攻・後攻を決め、2セット目は入れ替え', `${T}ターンで同点のセットは引き分け`, stop, '時間切れで2セット目に入れなかったときは0-0の引き分け', '終わったら勝ったチーム（引き分けは1セット目の先攻）が得点を入れる'] };
+  if (m.st === 'pre') return { s: `1対1・2セットを最後まで・25分・1セット${T}ターンまで`, l: ['1セット目はじゃんけんで先攻・後攻を決め、2セット目は入れ替え', `${T}ターンで同点のセットは引き分け`, '3回続けてミスしたら失格。そのセットは0点で、相手は50点', stop, '時間切れで2セット目に入れなかったときは0-0の引き分け', '終わったら勝ったチーム（引き分けは1セット目の先攻）が得点を入れる'] };
   if (ex && m.final) return { s: '1対1・3セット先取・時間とターン数の制限なし・審判つき', l: ['結果は審判が入れます', '1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え', '2-2のセットはドローショットで先攻・後攻を決める'] };
   /* エキスパートの下位の2チーム戦も、本戦の2チーム戦と同じ決まり（2026-12-09 丸岡さん） */
   if (ex && (m.fmt === 'k2' || m.fmt === 'k3')) {
     const n = m.fmt === 'k3' ? 3 : 2, min = m.fmt === 'k3' ? 50 : 35;
-    return { s: `1対1・${n}セット先取・${min}分・1セット12ターンまで`, l: [`1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え。${n === 2 ? '1-1' : '2-2'}のセットはドローショットで先攻・後攻を決める`, '12ターンで同点のセットは勝ちに数えず、もう1セット', stop, '時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 予選の全体順位 → モルックアウト（途中のセットは勝ちに数えない）'] };
+    return { s: `1対1・${n}セット先取・${min}分・1セット12ターンまで`, l: [`1セット目はじゃんけんで先攻・後攻、セットごとに入れ替え。${n === 2 ? '1-1' : '2-2'}のセットはドローショットで先攻・後攻を決める`, '12ターンで同点のセットは勝ちに数えず、もう1セット', '3回続けてミスしたら失格。そのセットは0点で、相手は50点', stop, '時間切れ：終わったセットの勝ち数 → 途中のセットの得点 → 予選の全体順位 → モルックアウト（途中のセットは勝ちに数えない）'] };
   }
   if (ex && m.fmt === 't3k2') return { s: '3チーム戦・2セット先取（最大3セット）・40分・1セット12ターンまで・1チームだけ勝ち抜け', l: [fifty, '投げる順番：1セット目はじゃんけん、2セット目はその逆、3セット目はドローショットで近いチームから選ぶ', '同点で終わったセットは、だれの勝ちにも数えない', rest, '最大3セット（4セット目はしない）。2セット取ったチームがいないとき・時間切れのときは、勝ったセットの数 → 総得点 → モルックアウト（途中のセットは勝ちに数えず、得点だけ入れる）', stop] };
   if (m.fmt === 't3f2' && m.final) return { s: '3チーム戦・2セット・時間とターン数の制限なし・1位〜3位が決まる', l: [fifty, '投げる順番：1セット目はじゃんけん、次のセットはその逆', rest, '優勝：勝ったセットの数 → 総得点 → モルックアウト', '2位と3位が並んだときは、その2チームでモルックアウト'] };
