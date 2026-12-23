@@ -144,13 +144,27 @@ function filtered() {
     && (!q || [x.no, x.name, x.kana, x.rep, x.m1, x.m2, x.m3, x.m4, x.phone, x.mail, x.oc].some((v) => String(v || '').toLowerCase().includes(q))))
     .sort((a, b) => (a.div > b.div ? 1 : a.div < b.div ? -1 : 0) || (a.kind > b.kind ? 1 : a.kind < b.kind ? -1 : 0) || ({ ok: 0, wait: 1, cancel: 2 }[a.status] - { ok: 0, wait: 1, cancel: 2 }[b.status]) || (a.status === 'wait' ? a.wno - b.wno : a.seq - b.seq));
 }
+/* まとめて取り消す（いたずらの申し込みが続いたとき用）。A.sel は選んだ key の集まり。選ぶ画面を出していないときは null */
+function renderSel(rows) {
+  const on = !!A.sel, bar = $('selBar');
+  $('selBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); $('selBtn').textContent = on ? '選ぶのをやめる' : 'まとめて取り消す';
+  bar.hidden = !on; $('selNote').hidden = !on; if (!on) return;
+  const can = rows.filter((x) => x.status !== 'cancel'), n = A.sel.size;
+  const all = can.length > 0 && n === can.length;
+  bar.innerHTML = `<p><b>${n}件を選んでいます</b>（表示中 ${can.length}件）</p><div class="row"><button type="button" class="btn sub" id="selAll" ${can.length ? '' : 'disabled'}>${all ? '全部外す' : '全部選ぶ'}</button><button type="button" class="btn danger" id="selGo" ${n ? '' : 'disabled'}>${n}件を取り消す</button></div>`;
+  $('selAll').onclick = () => { if (all) A.sel.clear(); else can.forEach((x) => A.sel.add(x.key)); renderList(); };
+  $('selGo').onclick = askCancelMany;
+}
 function firstWait(pool) { const p = A.pools[pool]; const k = p && Array.isArray(p.q) ? p.q[0] : null; return k ? A.ents.find((x) => x.key === k) : null; }
 function renderList() {
   const rows = filtered();
+  /* 選べるのは、いま表示していて、まだ取り消していない申し込みだけ（見えないものを取り消さない） */
+  if (A.sel) { const ok = new Set(rows.filter((x) => x.status !== 'cancel').map((x) => x.key)); A.sel.forEach((k) => { if (!ok.has(k)) A.sel.delete(k); }); }
+  renderSel(rows);
   $('alist').innerHTML = rows.length ? rows.map((x) => {
     const p = A.pools[x.pool], canUp = x.status === 'wait' && p && p.conf < p.cap && firstWait(x.pool) === x;
     const rank = x.status === 'wait' && p && Array.isArray(p.q) ? p.q.indexOf(x.key) + 1 : 0;
-    return `<article class="ent ${x.status}">
+    return `<article class="ent ${x.status}">${A.sel && x.status !== 'cancel' ? `<label class="ck selck"><input type="checkbox" data-sel="${esc(x.key)}" ${A.sel.has(x.key) ? 'checked' : ''}> 取り消しに選ぶ</label>` : ''}
       <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}</div>
       <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
       ${x.kind === 'team' ? `<p class="mm">${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</p>` : x.with ? `<p class="mm">一緒に：${esc(x.with)}</p>` : ''}
@@ -161,6 +175,7 @@ function renderList() {
       <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}</div>
     </article>`;
   }).join('') : '<p class="muted">該当する申し込みはありません</p>';
+  $('alist').querySelectorAll('[data-sel]').forEach((c) => { c.onchange = () => { if (!A.sel) return; if (c.checked) A.sel.add(c.dataset.sel); else A.sel.delete(c.dataset.sel); renderSel(filtered()); }; });
   $('alist').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => { const x = A.ents.find((y) => y.key === b.dataset.pin); b.outerHTML = '<b class="pin">' + esc(x.pin) + '</b>'; }; });
   $('alist').querySelectorAll('[data-contact]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.contact, data: { contacted: c.checked } }]).catch(() => toast('保存できませんでした', true)); });
   $('alist').querySelectorAll('[data-memo]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.memo, data: { memo: c.value.slice(0, 300) } }]).then(() => toast('メモを保存しました'), () => toast('保存できませんでした', true)); });
@@ -192,6 +207,60 @@ async function cancelEnt(key) {
     if (ni && ni.key === key) t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
   });
   toast('取り消しました');
+}
+/* 確認の窓を開いた時点の内容（状態・連絡済み・だれの申し込みか）を覚え、取り消すときに読み直して同じものだけを取り消す。
+   窓を開いたあとに、ほかの運営が本人と確かめて「連絡済み」にした・名前を直した申し込みを巻き込まない */
+const cancelSig = (e) => JSON.stringify([e.status, !!e.contacted, e.pool, e.mail, e.rep, e.name || '', e.phone, e.memo || '']);
+function askCancelMany() {
+  const L = A.ents.filter((x) => A.sel && A.sel.has(x.key) && x.status !== 'cancel').map((x) => ({ key: x.key, status: x.status, label: label(x), contacted: !!x.contacted, sig: cancelSig(x) }));
+  if (!L.length) return;
+  const okN = L.filter((x) => x.status === 'ok').length, ct = L.filter((x) => x.contacted);
+  dialog(`<h2>${L.length}件を取り消しますか</h2><p>確定 ${okN}件・<wbr>キャンセル待ち ${L.length - okN}件</p>${ct.length ? `<p class="warn">「連絡済み」の<wbr>申し込みが<wbr>${ct.length}件<wbr>入っています：<wbr>${ct.map((x) => esc(x.label)).join('、')}</p>` : ''}<ul class="sellist">${L.map((x) => `<li>${esc(x.label)}<small>（${x.status === 'ok' ? '確定' : '待ち'}）</small></li>`).join('')}</ul><p class="note">取り消すと<wbr>元に戻せません。<wbr>本物の申し込みが<wbr>まざっていないか、<wbr>名前を確かめてください。</p><p class="note" id="selProg" role="status"></p>`, async () => {
+    const r = await cancelMany(L, (n) => { const p = $('selProg'); if (p) p.textContent = n + '/' + L.length + '件 終わりました'; });
+    A.sel = null; renderList();
+    toast(r.done + '件を取り消しました' + (r.skip.length ? '。' + r.skip.length + '件は、開いている間に申し込みの内容か状態が変わったので残しました' : ''), !!r.skip.length);
+  }, L.length + '件を取り消す', true);
+}
+const CANCEL_CHUNK = 20; // 1回のまとめ書きで取り消す数
+async function cancelMany(L, onProg) {
+  let done = 0; const skip = [];
+  for (let i = 0; i < L.length; i += CANCEL_CHUNK) {
+    const part = L.slice(i, i + CANCEL_CHUNK);
+    let r;
+    try {
+      r = await B.tx(async (t) => {
+        const es = await Promise.all(part.map((x) => t.get(ROOT + '/ent/' + x.key)));
+        const go = [], sk = [];
+        es.forEach((e, j) => { if (e && e.status !== 'cancel' && cancelSig(e) === part[j].sig) go.push({ key: part[j].key, e }); else sk.push(part[j].key); });
+        if (!go.length) return { n: 0, sk };
+        const ps = Array.from(new Set(go.map((g) => g.e.pool)));
+        const pools = await Promise.all(ps.map((p) => t.get(ROOT + '/pools/' + p)));
+        const ml = await Promise.all(go.map((g) => t.get(ROOT + '/mail/' + g.e.mail)));
+        const nm = await Promise.all(go.map((g) => (g.e.kind === 'team' ? t.get(ROOT + '/name/' + g.e.div + '_' + g.e.nameKey) : null)));
+        ps.forEach((p, j) => {
+          const c = pools[j], mine = go.filter((g) => g.e.pool === p), okN = mine.filter((g) => g.e.status === 'ok').length, w = new Set(mine.filter((g) => g.e.status === 'wait').map((g) => g.key));
+          const up = {};
+          if (okN) up.conf = c.conf - okN;
+          if (w.size) { up.wait = c.wait - w.size; up.q = (c.q || []).filter((k) => !w.has(k)); }
+          t.update(ROOT + '/pools/' + p, up);
+        });
+        go.forEach((g, j) => {
+          t.update(ROOT + '/ent/' + g.key, { status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS });
+          t.update(ROOT + '/pub/' + g.key, { status: 'cancel', u: TS });
+          t.set(ROOT + '/log/' + Date.now() + '_' + randKey(8), { at: TS, by: A.me.email, act: 'cancel', no: g.e.no, from: g.e.status, many: true });
+          if (ml[j] && ml[j].key === g.key) t.delete(ROOT + '/mail/' + g.e.mail);
+          if (nm[j] && nm[j].key === g.key) t.delete(ROOT + '/name/' + g.e.div + '_' + g.e.nameKey);
+        });
+        return { n: go.length, sk };
+      });
+    } catch (e) {
+      /* 途中で切れたら、終わった数を伝えて止める。残りは一覧に残るので、選び直して続けられる */
+      if (!done) throw e;
+      throw new Error(done + '件は取り消しました。残りはできませんでした。窓を閉じて、残ったものを選び直してください');
+    }
+    done += r.n; skip.push(...r.sk); if (onProg) onProg(done + skip.length);
+  }
+  return { done, skip };
 }
 function askUp(key) {
   const x = A.ents.find((y) => y.key === key);
@@ -263,8 +332,8 @@ function renderConf() {
   if (document.activeElement && pf.contains(document.activeElement)) return;
   pf.elements.openAt.value = toLocal(c.openAt); pf.elements.generalAt.value = toLocal(generalOf(c)); pf.elements.closeAt.value = toLocal(c.closeAt); pf.elements.stopped.checked = !!c.stopped;
   if ($('capf') && $('capf').contains(document.activeElement)) return;
-  A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; A.capSnap[p + '_l'] = A.pools[p] ? localCapOf(A.pools[p], p) : undefined; });
-  $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<div class="row2 capr"><label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}<wbr><span style="white-space:nowrap">（確定 ${x.conf || 0}）</span><input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label><label class="fl">うち<wbr>先行の上限<input type="number" inputmode="numeric" min="0" name="${p}_l" value="${A.pools[p] ? localCapOf(x, p) : ''}"></label></div>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><p class="note">先行の上限：<wbr>徳島県民の<wbr>先行受付で<wbr>受け付ける数です。<wbr>届いたら、<wbr>一般受付の開始まで<wbr>止めます<wbr>（キャンセル待ちにも<wbr>しません）。<wbr>一般受付のあとは<wbr>使いません。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
+  A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; A.capSnap[p + '_l'] = A.pools[p] ? localCapOf(A.pools[p], p) : undefined; A.capSnap[p + '_w'] = A.pools[p] ? waitCapOf(A.pools[p], p) : undefined; });
+  $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<div class="row2 capr"><label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}<wbr><span style="white-space:nowrap">（確定 ${x.conf || 0}）</span><input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label><label class="fl">うち<wbr>先行の上限<input type="number" inputmode="numeric" min="0" name="${p}_l" value="${A.pools[p] ? localCapOf(x, p) : ''}"></label></div><label class="fl waitr">キャンセル待ちの<wbr>上限<wbr><span style="white-space:nowrap">（いま ${x.wait || 0}）</span><input type="number" inputmode="numeric" min="0" name="${p}_w" value="${A.pools[p] ? waitCapOf(x, p) : ''}"></label>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><p class="note">先行の上限：<wbr>徳島県民の<wbr>先行受付で<wbr>受け付ける数です。<wbr>届いたら、<wbr>一般受付の開始まで<wbr>止めます<wbr>（キャンセル待ちにも<wbr>しません）。<wbr>一般受付のあとは<wbr>使いません。</p><p class="note">キャンセル待ちの上限：<wbr>いたずらの<wbr>申し込みで、<wbr>待ちが<wbr>際限なく<wbr>増えるのを<wbr>防ぎます。<wbr>届いたら、<wbr>空きが出るまで<wbr>受け付けません<wbr>（代理登録は<wbr>できます）。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
   $('capf').onsubmit = saveCaps;
   if (document.activeElement !== $('ocf').elements.url) $('ocf').elements.url.value = A.oc || '';
   const st = A.staff || {};
@@ -303,6 +372,12 @@ async function saveCaps(ev) {
           if (!(lv >= 0)) throw new Error(nm + 'の先行の上限は、0以上の数にしてください');
           if (lv > (up.cap !== undefined ? up.cap : cur[p].cap)) throw new Error(nm + 'の先行の上限は、枠の数より多くできません');
           up.localCap = lv;
+        }
+        const wv = String(fm.elements[p + '_w'].value).trim() === '' ? NaN : Math.floor(Number(fm.elements[p + '_w'].value));
+        if (wv !== A.capSnap[p + '_w']) {
+          if (waitCapOf(cur[p], p) !== A.capSnap[p + '_w']) throw new Error(nm + 'のキャンセル待ちの上限は、ほかの運営が ' + waitCapOf(cur[p], p) + ' に変えています。画面を確かめてから、もう一度保存してください');
+          if (!(wv >= 0)) throw new Error(nm + 'のキャンセル待ちの上限は、0以上の数にしてください');
+          up.waitCap = wv;
         }
         if (!Object.keys(up).length) continue;
         /* どちらを変えたときも、保存後に「先行の上限 ≦ 全体の枠」になっているかを確かめる */
@@ -481,6 +556,7 @@ async function start() {
   $('prevUrl').textContent = location.origin + location.pathname.replace(/admin\/?$/, '') + '?box=test';
   document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
   ['fDiv', 'fKind', 'fSt'].forEach((id) => { $(id).onchange = renderList; }); $('fQ').oninput = renderList;
+  $('selBtn').onclick = () => { A.sel = A.sel ? null : new Set(); renderList(); };
   $('af').onsubmit = addEntry; $('af').elements.kind.onchange = syncAddKind; syncAddKind();
   $('pf').onsubmit = savePeriod;
   $('ocf').onsubmit = (ev) => { ev.preventDefault(); const u = $('ocf').elements.url.value.trim(); if (u && !/^https:\/\/line\.me\//.test(u)) return toast('LINEのオープンチャットのリンク（https://line.me/…）を入れてください', true); B.batch([{ op: 'set', path: ROOT + '/sec/oc', data: { url: u.replace(/\?.*$/, ''), at: TS } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
@@ -496,5 +572,5 @@ async function start() {
   B.onAuth((u) => { A.authSeen = true; A.authSeq = (A.authSeq || 0) + 1; if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
-window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules, cancelEnt, saveEdit };
+window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules, cancelEnt, cancelMany, cancelSig, saveEdit };
 start();

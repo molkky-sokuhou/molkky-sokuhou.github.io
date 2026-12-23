@@ -82,7 +82,7 @@ function renderLeft() {
     const p = d + '_' + kindNow(), x = E.pools[p]; if (!x) return '読み込み中';
     const unit = p.endsWith('team') ? 'チーム' : '人';
     if (pre) { const ll = localLeft(p); return ll === null ? '読み込み中' : ll > 0 ? `先行 あと${ll}${unit}` : '先行の枠は<wbr>埋まりました'; }
-    const left = x.cap - x.conf; return left > 0 && !x.wait ? `あと${left}${unit}` : 'キャンセル待ちになります';
+    const left = x.cap - x.conf; return left > 0 && !x.wait ? `あと${left}${unit}` : waitFull(x, p) ? '枠も<wbr>キャンセル待ちも<wbr>いっぱいです' : 'キャンセル待ちになります';
   };
   if ($('leftEx')) { $('leftEx').innerHTML = lt('ex'); $('leftBg').innerHTML = lt('bg'); } // lt は決まった文言と数だけ
 }

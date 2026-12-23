@@ -6,7 +6,7 @@
 
 ## しくみ
 - Firebase プロジェクト torikera3-afec3 の、帳簿専用のデータベース `choubo`（トリケラスリーのエントリーの (default) とは別。ルールも別）。保存先は `choubo/{tokumol|大会のid}/entries/{id}`（トリケラスリー2歩目の id は torikera）。大会の一覧は `choubo/_index` の taikai（id・name・done） と `choubo/{book}/settings/main`
-- Googleログイン。見る・記入するのは持ち主（maruokaken19871028@gmail.com）と `choubo_admin/members` の emails にある人だけ。追加と削除は持ち主がアプリの「まとめ・精算 → 設定」で行う（2つの帳簿で共通）
+- Googleログイン。見る・記入するのは持ち主（マルックさん。アドレスは公開の置き場所に書かない。ページには指紋だけ）と `choubo_admin/members` の emails にある人だけ。追加と削除は持ち主がアプリの「まとめ・精算 → 設定」で行う（2つの帳簿で共通）
 - ルールは `template.html` の RULES と RULES_NO。持ち主がログインしたとき本番のルールが古ければ（rulesVer/版 が読めない）「ルールを公開」の画面が出て、押すと Firebase Rules API で `releases/cloud.firestore/choubo` に公開する（トリケラの運営画面と同じ仕組み。公開ボタンのクライアントIDは choubo_admin/deploy、なければトリケラの t3/live/conf/deploy から読む）。ルールを変えたら RULES_NO を上げる
 - 記入は電波がなくても端末にたまり、つながると送られる（「送信待ち」の印）
 - 立て替え（支出で「〇〇が立て替えた」）と預かり（収入で「〇〇が預かった」）は、精算がすむまで「まとめ・精算」に出る

@@ -1,5 +1,5 @@
 rules_version = '2';
-// トリケラスリー2歩目 エントリー  ルールの版 8
+// トリケラスリー2歩目 エントリー  ルールの版 9
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null && request.auth.token.email_verified == true; }
@@ -52,7 +52,7 @@ service cloud.firestore {
         && d.no == {'ex_team':'E','ex_solo':'ES','bg_team':'B','bg_solo':'BS'}[d.pool] + string(d.seq)
         && (room
           ? (d.status == 'ok' && d.wno == 0 && a.conf == b.conf + 1 && a.wait == b.wait && a.wseq == b.wseq && a.get('q', []) == bq)
-          : (d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
+          : (b.wait < b.get('waitCap', {'ex_team':20,'ex_solo':12,'bg_team':10,'bg_solo':9}[d.pool]) && d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
         && d.at == request.time
         && getAfter(P(box, 'pub', key)).data.no == d.no
         && getAfter(P(box, 'mail', d.mail)).data.key == key
@@ -69,7 +69,7 @@ service cloud.firestore {
       return signed() && get(P(box, 'pub', get(P(box, 'mail', request.auth.token.email)).data.key)).data.status == 'ok';
     }
     match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
-    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 8; }
+    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 9; }
     match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
     match /t3/{box}/pools/{p} {
       allow read: if true;

@@ -672,6 +672,9 @@ function makeDemo(){
 const DEMO=/[?&]demo=1/.test(location.search);
 const F=DEMO?makeDemo():{doc,collection,getDocs,getDocsFromServer,runTransaction,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch,getDoc,getDocFromServer,getFirestore,query,where,orderBy,limit,arrayUnion,arrayRemove};
 const app=initializeApp(__FBCONFIG__);
+/* App Check（自分のページ以外からの読み書きをはじく）。キーが空の間は何もしない。読み込めなくても止めない */
+const APPCHECK='__APPCHECK__';
+if(APPCHECK&&!DEMO){try{const C=await import('https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check.js');C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider(APPCHECK),isTokenAutoRefreshEnabled:true})}catch(e){}}
 /* ログインは端末に残す（消えにくい IndexedDB を先に、だめなら localStorage） */
 const auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence],popupRedirectResolver:browserPopupRedirectResolver});
 /* iPhoneに保存データを消さないよう頼む（ホーム画面アプリで効く） */
@@ -721,13 +724,16 @@ service cloud.firestore {
 let BOOK=CFG.book;
 if(CFG.multi){const q=new URLSearchParams(location.search).get('t');BOOK=(q&&/^[\w-]{1,40}$/.test(q))?q:(ls.get('choubo-taikai')||CFG.book)}
 let BASE=['choubo',BOOK];
-const OWNER='__OWNER__';
+/* 持ち主のアドレスは公開ページに書かない。ログインした人のアドレスの指紋が合ったときだけ OWNER に入る（画面の出し分け用。守りはルール） */
+const OWNER_FP='__OWNER_FP__';let OWNER='';
+const mailFp=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(const c of 'choubo:'+s){const k=c.codePointAt(0);a=Math.imul(a^k,2654435761);b=Math.imul(b^k,1597334677)}
+ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(b>>>0).toString(16).padStart(8,'0')+(a>>>0).toString(16).padStart(8,'0')};
 const wrap=ref=>({set:d=>F.setDoc(ref,d),update:d=>F.updateDoc(ref,d),delete:()=>F.deleteDoc(ref),
  onSnapshot:(n,e)=>F.onSnapshot(ref,d=>n({exists:d.exists(),data:()=>d.data()}),e)});
 db={collection:c=>({doc:id=>wrap(F.doc(fs,...BASE,c,id))}),doc:p=>wrap(F.doc(fs,...BASE,...p.split('/')))};
 const membersRef=F.doc(fs,'choubo_admin','members');
 let members=[],unsubs=[],me=null;
-const isOwner=()=>me&&me.email===OWNER;
+const isOwner=()=>!!(me&&OWNER&&me.email===OWNER);
 
 $('#date').value=today();renderAll();
 /* 前にログインした端末では、確かめ終わるまでログイン画面を出さない */
@@ -838,7 +844,7 @@ $('#cidSave').onclick=()=>{const v=$('#cidIn').value.trim();if(v&&!/^[\w-]+\.app
 
 if(DEMO){me={email:'demo@example.com',displayName:'デモの人'};$('#who').textContent='デモ（ログインなし）';$('#gOut').hidden=true;setTimeout(()=>{startData(me);note('デモです。サンプルの記録が入っています。記入しても保存されず、開き直すと元に戻ります。')},0)}
 else onAuthStateChanged(auth,async u=>{
- unsubs.forEach(f=>f());unsubs=[];me=u;clearTimeout(RS.again);
+ unsubs.forEach(f=>f());unsubs=[];me=u;OWNER=u&&u.email&&mailFp(u.email)===OWNER_FP?u.email:'';clearTimeout(RS.again);
  $('#setupBox').hidden=true;$('#gIn').closest('.login').hidden=false;
  if(!u){noteLost();signedIn=false;entries=[];note('');show('login');renderAuthLog();return}
  ls.set('choubo-signed',u.email||'1');

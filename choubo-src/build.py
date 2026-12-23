@@ -3,7 +3,8 @@ from PIL import Image,ImageDraw,ImageFont
 import pathlib;H=pathlib.Path(__file__).resolve().parent;os.chdir(H);t=open('template.html',encoding='utf-8').read()
 import sys;V=sys.argv[1] if len(sys.argv)>1 else '2026.12.03-1'
 FB={"apiKey":"AIzaSyAM_HfmcI0FZ_2ztncXYnkQ2aIxoynjUfw","authDomain":"torikera3-afec3.firebaseapp.com","projectId":"torikera3-afec3","storageBucket":"torikera3-afec3.firebasestorage.app","messagingSenderId":"504219934521","appId":"1:504219934521:web:9671cb643eb5a1ca7152e8"}
-OWNER='maruokaken19871028@gmail.com'
+OWNER_FP='d078e6a0ba836b29' # 持ち主のアドレスの指紋（アドレスそのものは公開の置き場所に書かない。作り方は template.html の mailFp）
+APPCHECK='' # App Check のサイトキー（torikera3/src/core.js の APPCHECK_KEY と同じもの）
 FONT='/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 apps={
 'tokumol-choubo':dict(LOGO='<img class="logo" src="logo.png" alt="徳島モルックの会">',TITLE='徳モル 出納帳',SHORT='徳モル帳簿',SUB='徳島モルックの会',COLORNOTE='藍とアーミーグリーン（会のチームカラー）',THEMECOLOR='#1f3d66',
@@ -30,7 +31,7 @@ def icon(ch,c1,c2,label,size,path):
   im.resize((size,size),Image.LANCZOS).save(path)
 for k,a in apps.items():
   os.makedirs('../'+k,exist_ok=True)
-  s=t.replace('__VERSION__',V).replace('__CFG__',json.dumps(a['cfg'],ensure_ascii=False).replace('<','\\u003c')).replace('__FBCONFIG__',json.dumps(FB)).replace('__OWNER__',OWNER)
+  s=t.replace('__VERSION__',V).replace('__CFG__',json.dumps(a['cfg'],ensure_ascii=False).replace('<','\\u003c')).replace('__FBCONFIG__',json.dumps(FB)).replace('__OWNER_FP__',OWNER_FP).replace('__APPCHECK__',APPCHECK)
   for key,val in a.items():
     if key not in('cfg','icon'): s=s.replace('__'+key+'__',val)
   bad=[l for l in s.split('\n') if '__' in l and '__proto__' not in l]

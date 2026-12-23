@@ -19,6 +19,7 @@ FB_VER = re.search(r"const FB_VER = '([^']+)'", r('core.js')).group(1)
 FB = f'https://www.gstatic.com/firebasejs/{FB_VER}/'
 PRE = ('<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>'
        f'<link rel="modulepreload" href="{FB}firebase-app.js"><link rel="modulepreload" href="{FB}firebase-firestore.js">')
+if re.search(r"const APPCHECK_KEY = '[^']+'", r('core.js')): PRE += f'<link rel="modulepreload" href="{FB}firebase-app-check.js">'
 
 def page(title, body, js, extra='', css=''):
     core = r('dayrules.js') + '\n' + r('jpbreak.js') + '\n' + r('core.js').replace('@@VER@@', VER)

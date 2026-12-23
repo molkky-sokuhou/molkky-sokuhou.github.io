@@ -26,7 +26,9 @@
         <label>状態<select id="fSt"><option value="live">確定＋待ち</option><option value="ok">確定</option><option value="wait">キャンセル待ち</option><option value="cancel">取り消し</option><option value="">すべて</option></select></label>
         <label class="grow">さがす<input id="fQ" placeholder="名前・番号・電話・メール"></label>
       </div>
-      <div class="row"><button type="button" class="btn sub" id="xlsxBtn">Excelで保存</button><button type="button" class="btn sub" id="bkBtn">控え（JSON）を保存</button></div>
+      <div class="row"><button type="button" class="btn sub" id="xlsxBtn">Excelで保存</button><button type="button" class="btn sub" id="bkBtn">控え（JSON）を保存</button><button type="button" class="btn sub" id="selBtn" aria-pressed="false">まとめて取り消す</button></div>
+      <p id="selNote" class="note" hidden>下の一覧で、<wbr>取り消すものに<wbr>チェックを<wbr>入れてください。<wbr>いたずらが<wbr>続いているときは、<wbr>先に「設定」で<wbr>受付を<wbr>止めてください。</p>
+      <div id="selBar" class="selbar" hidden></div>
       <div id="alist"></div>
     </section>
     <section data-pane="add" hidden>

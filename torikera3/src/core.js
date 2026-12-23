@@ -10,8 +10,11 @@ const firebaseConfig = {
   messagingSenderId: '504219934521',
   appId: '1:504219934521:web:9671cb643eb5a1ca7152e8'
 };
+/* App Check（自分のページ以外からの読み書きをはじく）。reCAPTCHA Enterprise のサイトキー（公開してよい文字）を入れると動く。空の間は何もしない。
+   はじく（強制）かどうかは Firebase のコンソールで切り替える。同じプロジェクトを使う帳簿（choubo-src/build.py の APPCHECK）にも同じキーを入れてから強制にする */
+const APPCHECK_KEY = '';
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 8; // 版8：大会当日のデータ（dayrules.js）を足した
+const RULES_NO = 9; // 版9：キャンセル待ちの上限（waitCap）を足した（版8：大会当日のデータ）
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
@@ -19,6 +22,11 @@ const KINDS = { team: 'チーム', solo: '個人' };
 const DEFAULT_CAP = { ex_team: 54, ex_solo: 18, bg_team: 21, bg_solo: 9 }; // ビギナーは24チーム（チーム21＋個人で3チーム）。組なし・抽選4試合で休みが出ない数（2026-12-09）
 /* 徳島県民の先行受付で受け付ける上限（各枠の半分）。枠（pools）の localCap がないときはこの数（ルールにも同じ数を書く） */
 const DEFAULT_LOCAL_CAP = { ex_team: 27, ex_solo: 9, bg_team: 11, bg_solo: 5 };
+/* キャンセル待ちの上限（いたずらの申し込みで待ちが際限なく増えないように）。枠（pools）の waitCap がないときはこの数（ルールにも同じ数を書く） */
+const DEFAULT_WAIT_CAP = { ex_team: 20, ex_solo: 12, bg_team: 10, bg_solo: 9 };
+function waitCapOf(p, pool) { return p && typeof p.waitCap === 'number' ? p.waitCap : DEFAULT_WAIT_CAP[pool]; }
+/* 枠が埋まっていて、キャンセル待ちもいっぱいか */
+function waitFull(p, pool) { return !!p && !(p.conf < p.cap && p.wait === 0) && p.wait >= waitCapOf(p, pool); }
 function localCapOf(p, pool) { return p && typeof p.localCap === 'number' ? p.localCap : DEFAULT_LOCAL_CAP[pool]; }
 /* 先行の上限に届いたか（キャンセル待ちにも入れないので、枠が埋まっている・待ちがいるときも届いたとみなす） */
 function localFull(p, pool) { return !p || p.conf >= localCapOf(p, pool) || p.conf >= p.cap || p.wait > 0; }
@@ -157,7 +165,7 @@ service cloud.firestore {
         && d.no == {'ex_team':'E','ex_solo':'ES','bg_team':'B','bg_solo':'BS'}[d.pool] + string(d.seq)
         && (room
           ? (d.status == 'ok' && d.wno == 0 && a.conf == b.conf + 1 && a.wait == b.wait && a.wseq == b.wseq && a.get('q', []) == bq)
-          : (d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
+          : (b.wait < b.get('waitCap', {'ex_team':20,'ex_solo':12,'bg_team':10,'bg_solo':9}[d.pool]) && d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
         && d.at == request.time
         && getAfter(P(box, 'pub', key)).data.no == d.no
         && getAfter(P(box, 'mail', d.mail)).data.key == key
@@ -263,7 +271,7 @@ function fakeRules(before, after, writes, auth, now, staffList) {
         && d.seq === b.seq + 1 && a.seq === d.seq && a.last === id && a.cap === b.cap
         && d.no === PREFIX[d.pool] + d.seq
         && (room ? (d.status === 'ok' && d.wno === 0 && a.conf === b.conf + 1 && a.wait === b.wait && a.wseq === b.wseq && same(get(a, 'q', []), bq))
-          : (d.status === 'wait' && d.wno === b.wseq + 1 && a.wseq === d.wno && a.wait === b.wait + 1 && a.conf === b.conf && same(get(a, 'q', []), bq.concat([id]))))
+          : (b.wait < get(b, 'waitCap', DEFAULT_WAIT_CAP[d.pool]) && d.status === 'wait' && d.wno === b.wseq + 1 && a.wseq === d.wno && a.wait === b.wait + 1 && a.conf === b.conf && same(get(a, 'q', []), bq.concat([id]))))
         && d.at === now
         && (A(P('pub/' + id)) || {}).no === d.no
         && (A(P('mail/' + d.mail)) || {}).key === id
@@ -308,6 +316,10 @@ async function fireBackend(opts) {
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
   /* エミュレーターでは、エミュレーター・練習データ入れ（seed）・ルールの試験と同じ demo-torikera3 を使う（本物のプロジェクト名のままだとデータの置き場がずれる） */
   const app = A.initializeApp(EMU ? Object.assign({}, firebaseConfig, { projectId: 'demo-torikera3' }) : firebaseConfig);
+  /* App Check は Firestore より先に用意する。読み込めなくても止めない（強制にする前は、なくても読み書きできる） */
+  if (APPCHECK_KEY && !EMU) {
+    try { const C = await import(FB_BASE + 'firebase-app-check.js'); C.initializeAppCheck(app, { provider: new C.ReCaptchaEnterpriseProvider(APPCHECK_KEY), isTokenAutoRefreshEnabled: true }); } catch (e) {}
+  }
   const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
   if (EMU) F.connectFirestoreEmulator(db, location.hostname, 8080);
   let U = null, auth = null, authP = null, authInit = false;
@@ -641,6 +653,7 @@ async function submitOnce(B, form, key, byStaff, seen) {
     const nk = form.kind === 'team' ? nameKey(form.name) : '';
     if (nk) { const n = await t.get(ROOT + '/name/' + form.div + '_' + nk); if (n) { const e = new Error('name'); e.code = 'dup-name'; throw e; } }
     const room = p.conf < p.cap && p.wait === 0;
+    if (!byStaff && waitFull(p, pool)) { const e = new Error('wait-full'); e.code = 'wait-full'; throw e; }
     const seq = p.seq + 1, no = PREFIX[pool] + seq, wno = room ? 0 : p.wseq + 1, status = room ? 'ok' : 'wait';
     const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, local: !!form.local, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
     if (form.kind === 'team') Object.assign(d, { name: form.name, kana: form.kana, nameKey: nk, m1: form.m1, m2: form.m2, m3: form.m3, m4: form.m4 || '' });
@@ -663,6 +676,7 @@ function errText(e) {
   if (c === 'entry-stopped') return '現在、申し込みの受付を停止中です';
   if (c === 'entry-before') return 'まだ受付開始前です';
   if (c === 'local-full') return '先行受付の枠は埋まりました。' + fmtDTm(e.gen || DEFAULT_GENERAL) + 'からの一般受付で申し込めます';
+  if (c === 'wait-full') return 'この部門は、枠もキャンセル待ちもいっぱいになったため、いまは受け付けられません。空きが出ると、また申し込めるようになります';
   if (c === 'entry-local') return 'いまは徳島県民の先行受付中です。徳島県民の条件にチェックがないと申し込めません。県外の方は、一般受付が始まってから申し込めます';
   if (c === 'entry-closed') return '申し込みの受付は締め切りました';
   if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';

@@ -147,6 +147,11 @@ legend{font-weight:700;margin-bottom:.3rem}
 .ent .mm,.ent .ct{margin:.1rem 0;font-size:.9rem}
 .ctl{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.3rem}
 .ctl .ck{margin:0}
+.selbar{position:sticky;top:0;z-index:5;background:var(--bg,Canvas);border:2px solid currentColor;padding:.7rem .8rem;margin:.6rem 0}
+.selbar p{margin:0 0 .3rem}.selbar .row{margin:.5rem 0 0}
+.selck{margin:0 0 .5rem;min-height:44px;align-items:center}
+.sellist{max-height:40vh;overflow:auto;padding-left:1.2em;margin:.6rem 0}
+.waitr{margin-bottom:1rem}
 .memo{flex:1;min-width:10rem;font:inherit;font-size:16px;padding:.4rem .5rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}
 .af{max-width:30rem}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
