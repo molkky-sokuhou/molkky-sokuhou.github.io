@@ -524,5 +524,5 @@ function drawModalResend(e) {
   };
 }
 $('ov').addEventListener('click', (e) => { if (e.target === $('ov') && D.modal && !['sending'].includes(D.modal.step)) closeModal(); });
-window.__t3d = { D, get B() { return D.B; }, qAll, sendOne, flushQ, T };
+window.__t3d = { D, get B() { return D.B; }, qAll, sendOne, flushQ, T, ganttHTML, ttPng };
 boot();

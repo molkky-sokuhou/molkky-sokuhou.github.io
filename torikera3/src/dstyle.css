@@ -220,6 +220,20 @@ body.lock{overflow:hidden}
 .tk.sm em{margin-top:0}
 .tk.k-ex{background:#c94a3c}.tk.k-bg{background:#2a78bf}
 .tk.k-ex.t-low{background:#f3b3a7;color:#3a1410}.tk.k-bg.t-low{background:#a9d0f2;color:#0d2a44}
+/* 3列（エキスパート｜ビギナー｜ミニゲーム）。文字は画面の幅に合わせて頭打ちにして、小さい画面・特大の文字でも枠の中で切れないようにする */
+.ttv.wm{--tw:min(2.8rem,12vw)}
+.ttv.wm .tth{grid-template-columns:var(--tw) minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:3px}
+.ttv.wm .ttg{grid-template-columns:var(--tw) minmax(0,1fr);column-gap:3px}
+.ttv.wm .tcols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:3px}
+.ttv.wm .ttime i{font-size:min(.8rem,3.4vw)}.ttv.wm .tnow{left:calc(-1*var(--tw))}
+.ttv.wm .tth b{font-size:min(.9rem,3.5vw);white-space:nowrap}
+.ttv.wm .tk{left:2px;right:2px;padding:2px 3px}.ttv.wm .tk.l1{right:calc(50% + 1px)}.ttv.wm .tk.l2{left:calc(50% + 1px)}
+.ttv.wm .tk b{font-size:min(.82rem,3.5vw)}.ttv.wm .tk span{font-size:min(.72rem,2.95vw)}.ttv.wm .tk em{font-size:min(.7rem,2.9vw)}
+.ttv.wm .tk.l1 b,.ttv.wm .tk.l2 b{font-size:min(.74rem,3.1vw)}.ttv.wm .tk.l1 span,.ttv.wm .tk.l2 span{font-size:min(.68rem,2.85vw)}
+.ttv.wm .tk.k-mg b{font-size:min(.76rem,3.05vw)}.ttv.wm .tk.t-free b{font-size:min(.76rem,3.1vw)}
+.tth .h-mg{background:#ffd23f;color:#1c1c1c}
+.tcol.c-mg{background:color-mix(in srgb,#ffd23f 14%,transparent)}
+.tk.k-mg{background:#ffd23f;color:#1c1c1c}
 .tk.t-rest{background:#d9d3c3;color:#2a2a2a}
 .tk.t-lec{background:#3aa57a}
 .tk.k-ex.t-fin{background:#8e1b13}
