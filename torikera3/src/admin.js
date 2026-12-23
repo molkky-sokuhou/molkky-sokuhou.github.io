@@ -165,19 +165,21 @@ function renderList() {
     const p = A.pools[x.pool], canUp = x.status === 'wait' && p && p.conf < p.cap && firstWait(x.pool) === x;
     const rank = x.status === 'wait' && p && Array.isArray(p.q) ? p.q.indexOf(x.key) + 1 : 0;
     return `<article class="ent ${x.status}">${A.sel && x.status !== 'cancel' ? `<label class="ck selck"><input type="checkbox" data-sel="${esc(x.key)}" ${A.sel.has(x.key) ? 'checked' : ''}> 取り消しに選ぶ</label>` : ''}
-      <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}</div>
+      <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}${x.inv ? '<span class="tag inv">招待・参加費なし</span>' : ''}</div>
       <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
       ${x.kind === 'team' ? `<p class="mm">${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</p>` : x.with ? `<p class="mm">一緒に：${esc(x.with)}</p>` : ''}
       <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}・徳島県民の条件 ${x.local ? 'あり' : x.local === false ? 'なし' : '—'}</p>
       <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button></p>
       <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
         <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
-      <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}</div>
+      <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}${x.kind === 'team' ? `<label class="ck invck"><input type="checkbox" data-inv="${esc(x.key)}" ${x.inv ? 'checked' : ''}> 招待</label>` : ''}</div>
     </article>`;
   }).join('') : '<p class="muted">該当する申し込みはありません</p>';
   $('alist').querySelectorAll('[data-sel]').forEach((c) => { c.onchange = () => { if (!A.sel) return; if (c.checked) A.sel.add(c.dataset.sel); else A.sel.delete(c.dataset.sel); renderSel(filtered()); }; });
   $('alist').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => { const x = A.ents.find((y) => y.key === b.dataset.pin); b.outerHTML = '<b class="pin">' + esc(x.pin) + '</b>'; }; });
   $('alist').querySelectorAll('[data-contact]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.contact, data: { contacted: c.checked } }]).catch(() => toast('保存できませんでした', true)); });
+  /* 招待（参加費なし）：お金に関わるので、押し間違えないように確認の窓を通す。印は保存できてから付く */
+  $('alist').querySelectorAll('[data-inv]').forEach((c) => { c.onchange = () => { const on = c.checked; c.checked = !on; askInv(c.dataset.inv, on); }; });
   $('alist').querySelectorAll('[data-memo]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.memo, data: { memo: c.value.slice(0, 300) } }]).then(() => toast('メモを保存しました'), () => toast('保存できませんでした', true)); });
   $('alist').querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => askCancel(b.dataset.cancel); });
   $('alist').querySelectorAll('[data-up]').forEach((b) => { b.onclick = () => askUp(b.dataset.up); });
@@ -190,6 +192,20 @@ function dialog(html, onOk, okLabel, danger) {
   $('ovOk').onclick = async () => { $('ovOk').disabled = true; try { await onOk(); $('ov').hidden = true; } catch (e) { $('ovOk').disabled = false; toast(e && e.code === 'permission-denied' ? 'できませんでした（権限がありません）。Claudeに知らせてください' : e && e.message && !/[a-z]{4}/i.test(e.message) ? e.message : 'できませんでした（' + ((e && (e.code || e.message)) || '') + '）', true); } };
 }
 const label = (x) => x.no + ' ' + (x.kind === 'team' ? x.name : x.rep);
+function askInv(key, on) {
+  const x = A.ents.find((y) => y.key === key);
+  dialog(`<h2>${on ? '招待（参加費なし）にしますか' : '招待をやめますか'}</h2><p><b>${esc(label(x))}</b>${x.status === 'cancel' ? '（取り消し済み。キャンセル料を請求するかどうかが変わります）' : ''}</p><p class="note">${on ? '当日の受付に「参加費なし」と出て、キャンセル料・天候で中止のときの請求もなくなります。参加者の画面には出ません。' : 'ほかのチームと同じく、参加費3,000円を受け取るあつかいに戻ります。'}</p>`, () => setInv(key, on), on ? '招待にする' : '招待をやめる');
+}
+async function setInv(key, on) {
+  await B.tx(async (t) => {
+    const e = await t.get(ROOT + '/ent/' + key); if (!e) throw new Error('この申し込みが見つかりません');
+    if (e.kind !== 'team') throw new Error('招待にできるのはチームだけです');
+    if (!!e.inv === on) throw new Error('ほかの運営が、もう変えています');
+    t.update(ROOT + '/ent/' + key, { inv: on });
+    t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: on ? 'inv' : 'uninv', no: e.no });
+  });
+  toast(on ? '招待（参加費なし）にしました' : '招待をやめました');
+}
 function askCancel(key) {
   const x = A.ents.find((y) => y.key === key);
   dialog(`<h2>取り消しますか</h2><p><b>${esc(label(x))}</b>（${x.status === 'ok' ? '確定' : 'キャンセル待ち'}）</p><p class="note">オープンチャットで本人に「取り消します。よろしいですか」と確かめてから押してください。取り消すと枠が1つ空きます。${x.status === 'ok' ? 'キャンセル待ちの人がいれば、このあと先頭の人を繰り上げてください。' : ''}</p>`, () => cancelEnt(key), '取り消す', true);
@@ -417,8 +433,8 @@ function download(name, data, type) {
 }
 function stamp() { const t = jst(Date.now()); const p = (n) => String(n).padStart(2, '0'); return t.y + p(t.mo) + p(t.d) + '_' + p(t.h) + p(t.mi); }
 function saveXlsx() {
-  const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', '徳島県民の条件', 'PIN', '申込日時', '連絡済み', 'メモ', '代理'];
-  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : ''];
+  const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', '徳島県民の条件', 'PIN', '申込日時', '連絡済み', 'メモ', '代理', '招待（参加費なし）'];
+  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.pin, x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : '', x.inv ? '招待' : ''];
   const all = A.ents.slice().sort((a, b) => (a.pool > b.pool ? 1 : a.pool < b.pool ? -1 : a.seq - b.seq));
   const sheets = [{ name: '申込一覧', rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.map(rowOf)), freeze: 1 }].concat(['ex', 'bg'].map((d) => ({ name: DIVS[d], rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.filter((x) => x.div === d && x.status !== 'cancel').map(rowOf)), freeze: 1 })));
   download('トリケラスリー2歩目_エントリー_' + stamp() + '.xlsx', buildXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

@@ -141,6 +141,7 @@ legend{font-weight:700;margin-bottom:.3rem}
 .eno{font:900 1.15rem/1.2 "M PLUS 1p",sans-serif}
 .tag{font-size:.8rem;border:1px solid var(--line);padding:0 .4rem}
 .tag.ex{color:var(--ex);border-color:var(--ex)}.tag.bg{color:var(--bgc);border-color:var(--bgc)}
+.row .invck{margin:0;align-self:center}.tag.inv,.chip.inv{color:#1c1c1c;background:var(--yel,#fbd04a);border-color:transparent;font-weight:700;white-space:nowrap}[data-theme=dark] .tag.inv,[data-theme=dark] .chip.inv{color:#1c1c1c;background:#fbd04a}
 .st{font-weight:700;font-size:.9rem}
 .ent .en{font-weight:700;font-size:1.1rem;margin:.2rem 0 0}
 .ent .en small{font-weight:400;font-size:.85rem}

@@ -97,6 +97,8 @@ const rankOf = (id) => (T.byId[id] || {}).orank || 9999;
 const recvAt = (id) => A.recv[id] || 0;
 const lateOf = (id) => !!(A.late || {})[id]; // 「遅れる」と連絡があったチーム
 const nxOf = (id) => !!(A.nx || {})[id]; // 大会欠席が決まったチーム（10:15までに連絡も受付もなかった）
+/* 招待（参加費なし）のチーム。エントリーの運営画面で付けた印（ent の inv） */
+const invOf = (id) => A.ents.some((e) => e.key === id && e.inv);
 const LIMIT = 616; // 連絡の締め切り 10:15（要項）。10:15のうちは間に合ったとして、10:16から締め切り後
 const pastLimit = (at) => ((at || serverNow()) - dayStartOf(A.conf)) / 60000 >= LIMIT;
 /* 予選で、開始までに受付していないチームがいる試合の扱い（2026-12-23）。
@@ -502,7 +504,7 @@ function paneRecv() {
   const list = (div) => teamsOf(div).filter((t) => !q || t.name.toLowerCase().includes(q) || kana(t).includes(q)).sort((a, b) => kana(a).localeCompare(kana(b), 'ja'));
   const filt = A.rOnly ? (t) => !recvAt(t.id) : () => true;
   el.innerHTML = `<label class="fl">さがす（チーム名・ふりがな。両方の部門から）<input id="rq" value="${esc(A.rq || '')}" autocomplete="off"></label><label class="ck"><input type="checkbox" id="rOnly" ${A.rOnly ? 'checked' : ''}> まだ受付していないチームだけ</label>
-    ${DIVS2.map((div) => { const all = teamsOf(div), n = all.filter((t) => recvAt(t.id)).length; return `<h2 class="bar">${SHORT[div]}　受付 ${n}／${all.length}</h2><p class="note">参加費（1チーム3,000円）を受け取ったら押します。押し間違えたら、もう一度押すと取り消せます。「遅れる」と連絡があったチームは「遅れる連絡」を押します（間に合わなかった予選は、相手の50-0の勝ち）。10:15までに連絡も受付もないチームは大会欠席です。</p>${list(div).filter(filt).map((t) => recvRow(t)).join('') || '<p class="note">いません</p>'}`; }).join('')}`;
+    ${DIVS2.map((div) => { const all = teamsOf(div), n = all.filter((t) => recvAt(t.id)).length; return `<h2 class="bar">${SHORT[div]}　受付 ${n}／${all.length}</h2><p class="note">参加費（1チーム3,000円）を受け取ったら押します。「招待・参加費なし」のチームからは受け取りません。押し間違えたら、もう一度押すと取り消せます。「遅れる」と連絡があったチームは「遅れる連絡」を押します（間に合わなかった予選は、相手の50-0の勝ち）。10:15までに連絡も受付もないチームは大会欠席です。</p>${list(div).filter(filt).map((t) => recvRow(t)).join('') || '<p class="note">いません</p>'}`; }).join('')}`;
   $('rq').oninput = (e) => { A.rq = e.target.value; clearTimeout(A.rqT); A.rqT = setTimeout(() => { paint(true); const x = $('rq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
   $('rOnly').onchange = (e) => { A.rOnly = e.target.checked; paint(true); };
   el.querySelectorAll('[data-rv]').forEach((b) => { b.onclick = () => toggleRecv(b.dataset.rv); });
@@ -516,7 +518,7 @@ function phonesOf(id) {
 }
 function recvRow(t) {
   const at = recvAt(t.id), ph = phonesOf(t.id)[0];
-  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${gShow(t.grp) ? t.grp + '組' : ''}${nxOf(t.id) ? '　大会欠席' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${ph ? `<a class="lnk" href="tel:${esc(ph)}">電話</a>` : ''}<button type="button" class="lnk" data-rn="${esc(t.id)}">名前</button>${nxOf(t.id) ? `<button type="button" class="lnk" data-nx="${esc(t.id)}">欠席を取り消す</button>` : at ? '' : `<button type="button" class="lnk ltb" aria-pressed="${lateOf(t.id)}" data-lt="${esc(t.id)}">${lateOf(t.id) ? '<b>遅れる連絡 ✓</b>' : '遅れる連絡'}</button>`}</span><button type="button" class="rbtn" data-rv="${esc(t.id)}" ${nxOf(t.id) ? 'disabled' : ''}>${nxOf(t.id) ? '出られません' : at ? '受付済み' : '受付する'}</button></div>`;
+  return `<div class="rx ${at ? 'ok' : ''}"><span class="nm">${esc(t.name)}<small>${gShow(t.grp) ? t.grp + '組' : ''}${invOf(t.id) ? ' <b class="chip inv">招待・参加費なし</b>' : ''}${nxOf(t.id) ? '　大会欠席' : ''}${at ? '　受付 ' + fmtTime(at) : ''}</small><br>${ph ? `<a class="lnk" href="tel:${esc(ph)}">電話</a>` : ''}<button type="button" class="lnk" data-rn="${esc(t.id)}">名前</button>${nxOf(t.id) ? `<button type="button" class="lnk" data-nx="${esc(t.id)}">欠席を取り消す</button>` : at ? '' : `<button type="button" class="lnk ltb" aria-pressed="${lateOf(t.id)}" data-lt="${esc(t.id)}">${lateOf(t.id) ? '<b>遅れる連絡 ✓</b>' : '遅れる連絡'}</button>`}</span><button type="button" class="rbtn" data-rv="${esc(t.id)}" ${nxOf(t.id) ? 'disabled' : ''}>${nxOf(t.id) ? '出られません' : at ? '受付済み' : '受付する'}</button></div>`;
 }
 /* 受付の記録 dstaff/recv：t 受付した時刻、l 遅れる連絡、n 大会欠席、p 取り消した受付の元の時刻。
    画面で見ていた値と保存先の値が違えば（ほかの運営が先に押した）、書かずに止める。受付の時刻は、最初に押した時刻を守る */
@@ -552,7 +554,7 @@ async function toggleRecv(id) {
   if (old) return choose('受付する', `<b>${esc(tn(id))}</b> は、${fmtTime(old)} の受付を一度取り消しています。`, [['元の時刻（' + fmtTime(old) + '）に戻す', () => save((r) => { r.t[id] = r.p[id]; delete r.p[id]; }, '元の時刻の受付に戻しました')], ['いま来たので、今の時刻で受付する', () => late()]]);
   return late();
   function late() {
-    if (!past || lateOf(id)) return save(now, '受付しました');
+    if (!past || lateOf(id)) return save(now, invOf(id) ? '受付しました（招待・参加費なし）' : '受付しました');
     return choose('10:15を過ぎています', `<b>${esc(tn(id))}</b> から、10:15までに「遅れる」と連絡がありましたか？<br>連絡がなければ大会欠席で、今日の試合には出られません。`, [['連絡があった（受付する）', () => save((r) => { r.l[id] = at0; now(r); }, '遅れる連絡ありで受付しました')], ['連絡はなかった（大会欠席）', () => save((r) => { r.n[id] = at0; }, '大会欠席にしました')]]);
   }
 }
@@ -1132,7 +1134,7 @@ async function showPins() {
 const FEE = { team: 3000, solo: 1000 };
 const DAY0 = Date.parse('2027-03-27T00:00:00+09:00');
 function cancelFee(e) {
-  if (e.status !== 'cancel' || !e.cancelAt) return 0;
+  if (e.status !== 'cancel' || !e.cancelAt || e.inv) return 0;
   const left = DAY0 - e.cancelAt, full = FEE[e.kind];
   if (left > 27 * 86400e3) return 0; // 1か月前まで無料（2月27日のうちまで）
   if (left > 7 * 86400e3) return full / 2; // 3月19日のうちまで半額
@@ -1140,17 +1142,17 @@ function cancelFee(e) {
 }
 function paneBill() {
   const el = $('pane'), b = A.bill || { rows: {} }, stop = b.stop || {};
-  const ok = A.ents.filter((e) => e.status === 'ok');
-  const rows = [];
+  const ok = A.ents.filter((e) => e.status === 'ok'), free = A.ents.filter((e) => e.inv);
+  const rows = []; /* 招待のチームには、どの請求も出さない（中止のときに割るチームの数には入れるので、ほかのチームの額は変わらない） */
   if (stop.on) {
     const nTeam = ok.filter((e) => e.kind === 'team').length + ok.filter((e) => e.kind === 'solo').length / 3, per = nTeam ? Math.ceil((stop.total || 0) / nTeam) : 0;
-    ok.forEach((e) => rows.push({ e, kind: '天候で中止', amt: e.kind === 'team' ? per : Math.ceil(per / 3) }));
+    ok.filter((e) => !e.inv).forEach((e) => rows.push({ e, kind: '天候で中止', amt: e.kind === 'team' ? per : Math.ceil(per / 3) }));
   }
   A.ents.filter((e) => e.status === 'cancel').forEach((e) => { const f = cancelFee(e); if (f) rows.push({ e, kind: 'キャンセル料（' + fmtDT(e.cancelAt) + '取り消し）', amt: f }); });
-  if (A.conf && A.conf.phase === 'done' && A.teams) ok.forEach((e) => { const tid = e.kind === 'team' ? e.key : ((A.solo && A.solo.teams || []).find((t) => t.members.includes(e.key)) || {}).id; if (tid && !recvAt(tid)) rows.push({ e, kind: '無断欠場', amt: FEE[e.kind] }); });
+  if (A.conf && A.conf.phase === 'done' && A.teams) ok.filter((e) => !e.inv).forEach((e) => { const tid = e.kind === 'team' ? e.key : ((A.solo && A.solo.teams || []).find((t) => t.members.includes(e.key)) || {}).id; if (tid && !recvAt(tid)) rows.push({ e, kind: '無断欠場', amt: FEE[e.kind] }); });
   const R = (k) => b.rows[k] || {};
   const sum = rows.reduce((a, r) => a + (R(r.e.key + '|' + r.kind).amt != null ? R(r.e.key + '|' + r.kind).amt : r.amt), 0), paid = rows.filter((r) => R(r.e.key + '|' + r.kind).paid).length;
-  el.innerHTML = `<p class="note">キャンセル料：2月27日まで無料、2月28日〜3月19日は半額、3月20日から（当日の無断欠場を含む）全額。支払いは振込かPayPay。</p>
+  el.innerHTML = `<p class="note">キャンセル料：2月27日まで無料、2月28日〜3月19日は半額、3月20日から（当日の無断欠場を含む）全額。支払いは振込かPayPay。</p>${free.length ? `<p class="note">招待（請求しない）：${free.map((e) => esc(e.name)).join('、')}</p>` : ''}
     <h2 class="bar">天候で中止になったとき</h2><label class="ck"><input type="checkbox" id="stOn" ${stop.on ? 'checked' : ''}> 中止になった（かかった実費をチーム数で割って請求。個人はその3分の1）</label><label class="fl">かかった実費の合計（円）<input id="stT" inputmode="numeric" value="${stop.total || ''}"></label><button type="button" class="btn sub" id="stSave">保存</button>
     <h2 class="bar">請求の一覧（${rows.length}件・合計 ${sum.toLocaleString()}円・支払い済み ${paid}件）</h2>
     ${rows.map((r) => { const k = r.e.key + '|' + r.kind, x = R(k); return `<div class="rx ${x.paid ? 'ok' : ''}" data-bk="${esc(k)}"><span class="nm">${esc(r.e.kind === 'team' ? r.e.name : r.e.rep)}<small>${esc(r.e.no)}・${esc(r.kind)}</small><br><small>${esc(r.e.rep)}　${esc(r.e.phone)}　${esc(r.e.mail)}</small><br><label>金額 <input class="memo" data-b="amt" inputmode="numeric" value="${x.amt != null ? x.amt : r.amt}" style="max-width:7rem"></label> <select class="memo" data-b="how" style="max-width:8rem"><option value="">払い方</option><option ${x.how === '振込' ? 'selected' : ''}>振込</option><option ${x.how === 'PayPay' ? 'selected' : ''}>PayPay</option></select> <input class="memo" data-b="memo" placeholder="メモ" value="${esc(x.memo || '')}"></span><button type="button" class="rbtn" data-bp>${x.paid ? '支払い済み' : '未払い'}</button></div>`; }).join('') || '<p class="note">いまは請求するものがありません。</p>'}`;
