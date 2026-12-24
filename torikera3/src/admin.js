@@ -197,7 +197,21 @@ function dialog(html, onOk, okLabel, danger) {
   $('ovIn').innerHTML = html + `<div class="row"><button type="button" class="btn sub" id="ovNo">やめる</button><button type="button" class="btn ${danger ? 'danger' : 'main'}" id="ovOk">${esc(okLabel)}</button></div>`;
   $('ov').hidden = false;
   $('ovNo').onclick = () => { $('ov').hidden = true; };
-  $('ovOk').onclick = async () => { $('ovOk').disabled = true; try { await onOk(); $('ov').hidden = true; } catch (e) { $('ovOk').disabled = false; toast(e && e.code === 'permission-denied' ? 'できませんでした（権限がありません）。Claudeに知らせてください' : e && e.message && !/[a-z]{4}/i.test(e.message) ? e.message : 'できませんでした（' + ((e && (e.code || e.message)) || '') + '）', true); } };
+  /* 保存を待っている間は「やめる」も押せない（閉じても保存は進むので、やめたと思わせない） */
+  const ok = $('ovOk'), no = $('ovNo'), busy = (v) => { ok.disabled = no.disabled = v; };
+  ok.onclick = async () => { busy(true); try { if (await onOk() === false) return busy(false); $('ov').hidden = true; } catch (e) { busy(false); toast(e && e.code === 'permission-denied' ? 'できませんでした（権限がありません）。Claudeに知らせてください' : e && e.message && !/[a-z]{4}/i.test(e.message) ? e.message : 'できませんでした（' + ((e && (e.code || e.message)) || '') + '）', true); } };
+}
+/* 確認のメールを自動で送る前に、宛先を見せて聞く。窓の中身（直す画面の入力）は隠すだけで、やめたら元のまま戻る */
+function askMail(mail, who, okLabel) {
+  return new Promise((done) => {
+    const S = $('ovIn'), back = [...S.children].filter((x) => !x.hidden), d = document.createElement('div');
+    back.forEach((x) => { x.hidden = true; });
+    d.innerHTML = `<h2>このアドレスに送ります</h2><p>${who}</p><p class="mchk">${esc(mail)}</p><p>押すと、このアドレスに確認のメールがすぐ届きます。まちがいがないか、確かめてください。</p>
+      <div class="row"><button type="button" class="btn sub" id="amNo">戻って直す</button><button type="button" class="btn main" id="amOk">${esc(okLabel)}</button></div>`;
+    S.appendChild(d); $('ov').hidden = false; S.scrollTop = 0;
+    const end = (v) => { d.remove(); back.forEach((x) => { x.hidden = false; }); done(v); };
+    $('amNo').onclick = () => end(false); $('amOk').onclick = () => end(true);
+  });
 }
 const label = (x) => x.no + ' ' + (x.kind === 'team' ? x.name : x.rep);
 function askInv(key, on) {
@@ -316,6 +330,7 @@ async function saveEdit(x) {
   if (x.kind === 'team' && (up.name === '' || up.m1 === '' || up.m2 === '' || up.m3 === '')) throw new Error('チーム名とメンバー3人は空にできません');
   if (up.mail !== undefined && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(up.mail)) throw new Error('メールアドレスの形を確かめてください');
   if (!Object.keys(up).length) return;
+  if (up.mail && !await askMail(up.mail, `<b>${esc(label(x))}</b><br>前のアドレス：${esc(x.mail)}`, '保存して送る')) return false;
   const now = await B.tx(async (t) => {
     const e = await t.get(ROOT + '/ent/' + x.key);
     if (!e || e.status === 'cancel') throw new Error('この申し込みは取り消されています（ほかの運営が操作しました）');
@@ -359,9 +374,14 @@ async function addEntry(ev) {
   if (miss.length || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.mail)) { er.textContent = '入っていない項目か、メールアドレスの形の誤りがあります'; er.hidden = false; return; }
   er.hidden = true;
   const key = randKey(20), btn = fm.querySelector('[type=submit]'); btn.disabled = true;
+  $('ovIn').innerHTML = '';
+  const yes = await askMail(v.mail, `<b>${esc(v.kind === 'team' ? v.name : v.rep)}</b>（${esc(DIVS[v.div])}・${esc(KINDS[v.kind])}）`, '登録して送る');
+  $('ov').hidden = true;
+  if (!yes) { btn.disabled = false; return; }
+  fm.inert = true; btn.textContent = '登録しています…'; // 終わると入力を空にするので、待っている間は次の人を入れさせない
   try { const r = await submitEntry(B, v, key, true); fm.reset(); syncAddKind(); await addedSheet(key, v, r); }
   catch (e) { const t = errText(e); er.textContent = t === 'NET' ? '送れませんでした。電波を確かめてください' : t; er.hidden = false; }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = false; fm.inert = false; btn.textContent = '登録する'; }
 }
 function entryUrl() { return location.origin + location.pathname.replace(/admin\/?(index\.html)?$/, '') + (BOX === 'test' ? '?box=test' : ''); }
 /* 代理登録のあと：本人が申し込んだときと同じ確認のメールを、登録したアドレスへ自動で送る。登録は済んでいるので、メールの失敗は登録の失敗にしない */

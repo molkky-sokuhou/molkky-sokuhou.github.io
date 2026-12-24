@@ -169,6 +169,7 @@ code{word-break:break-all;font-size:.85rem}
 .ov[hidden]{display:none}
 .sheet{background:var(--sheet);color:var(--ink);width:min(100%,34rem);max-height:90vh;overflow:auto;padding:1rem 1rem 1.5rem;border-top:6px solid var(--or)}
 .ctc a{overflow-wrap:anywhere}
+.mchk{font-size:1.25rem;font-weight:700;overflow-wrap:anywhere;border:2px solid currentColor;padding:.6rem .7rem;margin:.7rem 0}
 .mto,.msj{overflow-wrap:anywhere;margin:.5rem 0}.mbody{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);padding:.7rem;margin:.5rem 0 .8rem;font-size:.92rem;max-height:38vh;overflow:auto}.sheet a.btn.wide{display:flex;align-items:center;justify-content:center}.sheet details{margin:.6rem 0}.sheet summary{min-height:40px;cursor:pointer}
 .sheet h2{margin:.2rem 0 .5rem;font:800 1.2rem/1.4 "M PLUS 1p",sans-serif}
 [hidden]{display:none!important}
