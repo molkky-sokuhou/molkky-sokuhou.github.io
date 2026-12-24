@@ -1,7 +1,7 @@
 """トリケラスリー：招待（参加費なし）の印。エントリーの運営画面で付け、当日の受付・請求に効くか。python3 test/inv.py"""
 import asyncio, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from day import serve, ent, click_ok, BASE, check, SHOT
+from day import open_all, serve, ent, click_ok, BASE, check, SHOT
 from playwright.async_api import async_playwright
 import day as T
 
@@ -20,10 +20,10 @@ async def main():
         ea = await ctx.new_page(); ea.on('pageerror', lambda e: errs.append('ent ' + str(e)))
         await ea.goto(BASE + 'admin/?fake=1&box=test'); await ea.evaluate(AUTH); await ea.reload(); await ea.wait_for_timeout(1500)
         check(await ea.locator('[data-inv]').count() == 22 and await ea.locator('[data-inv="%s"]' % E[-1][0]).count() == 0, '招待の印はチームだけに付けられる')
-        await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200)
+        await open_all(ea); await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200)
         check(not await ea.is_checked('[data-inv="%s"]' % K) and '招待（参加費なし）にしますか' in await ea.inner_text('#ovIn'), '押すと確認が出て、まだ付かない')
         await ea.click('#ovNo'); check(not await ea.evaluate("(k) => window.__t3.A.ents.find(x => x.key === k).inv", K), 'やめると付かない')
-        await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200); await ea.click('#ovOk'); await ea.wait_for_timeout(600)
+        await open_all(ea); await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200); await ea.click('#ovOk'); await ea.wait_for_timeout(600)
         check(await ea.is_checked('[data-inv="%s"]' % K) and await ea.locator('.tag.inv').count() == 1, '招待の印が付く')
         check(await ea.evaluate("document.documentElement.scrollWidth <= innerWidth"), '一覧が横にはみ出さない')
         await ea.locator('.tag.inv').scroll_into_view_if_needed(); await ea.wait_for_timeout(3600); await ea.screenshot(path=str(SHOT / 'i1_list.png'))
@@ -48,11 +48,11 @@ async def main():
         await adm.evaluate("window.__t3a.updConf(n => { n.phase = 'done'; }, '')"); await adm.wait_for_timeout(300); await adm.click('[data-tab=bill]'); await adm.wait_for_timeout(300)
         L = dict(await bl()); check(K + '|無断欠場' not in L and K2 + '|無断欠場' in L, '無断欠場：招待には請求しない'); check('招待（請求しない）' in await adm.inner_text('#pane'), '請求の画面に、招待のチーム名を出す')
         # 招待をやめる
-        await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200); await ea.click('#ovOk'); await ea.wait_for_timeout(600)
+        await open_all(ea); await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200); await ea.click('#ovOk'); await ea.wait_for_timeout(600)
         check(await ea.locator('.tag.inv').count() == 0, '招待をやめられる')
         # 取り消したあとでも、印を直せる（請求が変わることを知らせる）
         await ea.evaluate("(k) => window.__t3.cancelEnt(k)", K); await ea.wait_for_timeout(500); await ea.select_option('#fSt', 'cancel'); await ea.wait_for_timeout(300)
-        await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200); check('請求するかどうかが変わります' in await ea.inner_text('#ovIn'), '取り消し済み：請求が変わると知らせる'); await ea.click('#ovOk'); await ea.wait_for_timeout(600)
+        await open_all(ea); await ea.locator('[data-inv="%s"]' % K).click(); await ea.wait_for_timeout(200); check('請求するかどうかが変わります' in await ea.inner_text('#ovIn'), '取り消し済み：請求が変わると知らせる'); await ea.click('#ovOk'); await ea.wait_for_timeout(600)
         check(await ea.evaluate("(k) => window.__t3.A.ents.find(x => x.key === k).inv", K) is True, '取り消し済みでも招待の印を直せる')
         # 参加者は、申し込みに招待の印を入れられない（ルールの hasOnly）
         rl = await ea.evaluate("fetch('?fake=1').then(r => r.text()).then(t => { const m = t.match(/d\\.keys\\(\\)\\.hasOnly\\(\\['key','pool'[^\\]]*\\]/); return m && m[0]; })"); check(rl and "'inv'" not in rl, '申し込みのルールは招待の項目を受け付けない')

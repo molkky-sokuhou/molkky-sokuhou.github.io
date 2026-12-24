@@ -135,7 +135,18 @@ legend{font-weight:700;margin-bottom:.3rem}
 .filters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .filters label{font-size:.85rem;font-weight:700}
 .filters .grow{grid-column:1/-1}
-.ent{background:var(--sheet);border-left:6px solid var(--ok);padding:.6rem .8rem;margin:.6rem 0}
+.ent{background:var(--sheet);border-left:6px solid var(--ok);margin:4px 0}
+.erow{display:flex;align-items:stretch}
+.ebtn{flex:1;min-width:0;display:block;position:relative;text-align:left;background:none;border:0;border-radius:0;color:inherit;font:inherit;cursor:pointer;padding:.35rem 2rem .35rem .7rem;min-height:48px}
+.ebtn::after{content:"";position:absolute;right:.85rem;top:50%;width:.5rem;height:.5rem;margin-top:-.4rem;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.open .ebtn::after{margin-top:-.1rem;transform:rotate(225deg)}
+.el1{display:flex;align-items:center;gap:.45rem}.el1>*{flex:none}
+.ent .el1 .en{flex:0 1 auto;min-width:0;margin:0}
+.ent .el1 .en,.ebtn .mm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ent .ebtn .mm{display:block;margin:0;line-height:1.45}
+.open .el1{flex-wrap:wrap}.ent.open .el1 .en,.open .ebtn .mm{white-space:normal;overflow-wrap:anywhere}
+.edet{padding:.1rem .8rem .7rem;border-top:1px solid var(--line)}.edet .eh{margin-top:.5rem}
+.tag.up{background:var(--or);border-color:transparent;color:#1c1c1c;font-weight:700}.tag.nc{color:var(--bad);border-color:var(--bad);font-weight:700}
 .ent.wait{border-left-color:#c77700}.ent.cancel{border-left-color:var(--sub);opacity:.75}
 .ent .eh{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
 .eno{font:900 1.15rem/1.2 "M PLUS 1p",sans-serif}
@@ -150,7 +161,7 @@ legend{font-weight:700;margin-bottom:.3rem}
 .ctl .ck{margin:0}
 .selbar{position:sticky;top:0;z-index:5;background:var(--bg,Canvas);border:2px solid currentColor;padding:.7rem .8rem;margin:.6rem 0}
 .selbar p{margin:0 0 .3rem}.selbar .row{margin:.5rem 0 0}
-.selck{margin:0 0 .5rem;min-height:44px;align-items:center}
+.selck{display:flex;align-items:center;justify-content:center;flex:none;width:46px;margin:0;cursor:pointer}.selck input{margin:0;width:26px;height:26px;accent-color:var(--or)}
 .sellist{max-height:40vh;overflow:auto;padding-left:1.2em;margin:.6rem 0}
 .waitr{margin-bottom:1rem}
 .memo{flex:1;min-width:10rem;font:inherit;font-size:16px;padding:.4rem .5rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}

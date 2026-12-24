@@ -39,6 +39,10 @@ async def order_all(pg, sel, attr):
         sv = pg.locator('[%s="%s"] [data-tsave]' % (attr, k))
         if await sv.count(): await sv.click(); await pg.wait_for_timeout(600)
 
+async def open_all(pg):
+    """エントリーの運営画面の一覧を全部開く（操作は開いた中にある）"""
+    await pg.evaluate("document.querySelectorAll('[data-open][aria-expanded=false]').forEach((b) => b.click())")
+
 async def click_ok(pg):
     await pg.click('#cOk'); await pg.wait_for_timeout(700)
 

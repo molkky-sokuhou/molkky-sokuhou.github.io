@@ -1,7 +1,7 @@
 """トリケラスリー：個人チームのPINの案内と、代理登録の案内メール。python3 test/guide.py"""
 import asyncio, sys, pathlib, urllib.parse
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from day import serve, ent, click_ok, BASE, check, SHOT
+from day import open_all, serve, ent, click_ok, BASE, check, SHOT
 from playwright.async_api import async_playwright
 import day as T
 AU = lambda m, p: "sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'%s',verified:true,uid:'%s',provider:'%s'}))" % (m, m, p)
@@ -55,14 +55,14 @@ async def main():
         await adm.evaluate("(k) => window.__t3a.B.batch([{op:'update', path:'t3/test/ent/'+k, data:{rep:'代表41'}}])", S[1]); await adm.wait_for_timeout(5200)
         # 1人が取り消し（エントリーの運営画面から）→ 本人の側から消え、残りの人の一覧からも消え、案内は組み直しを促す
         ec = await ctx.new_page(); ec.on('pageerror', lambda e: errs.append('ec ' + str(e))); await ec.goto(BASE + 'admin/?fake=1&box=test'); await ec.evaluate(OWN); await ec.reload(); await ec.wait_for_timeout(1500)
-        await ec.locator('[data-guide="%s"]' % S[0]).click(); await ec.wait_for_timeout(500); check(pin in await ec.inner_text('.mbody'), 'エントリー側の案内メールにチームのPIN')
+        await open_all(ec); await ec.locator('[data-guide="%s"]' % S[0]).click(); await ec.wait_for_timeout(500); check(pin in await ec.inner_text('.mbody'), 'エントリー側の案内メールにチームのPIN')
         await adm.evaluate("window.__t3a.A.soloBusy = true"); await adm.evaluate("(k) => window.__t3a.B.batch([{op:'update', path:'t3/test/ent/'+k, data:{status:'cancel'}}])", S[2]); await ec.wait_for_timeout(500)
         check((await G(adm, S[0]))['team']['pin'] == pin, '（写しはまだ前のまま）'); await ec.click('#mSent'); await ec.wait_for_timeout(400); check(await ec.is_hidden('#ov') and not (await G(adm, S[0])).get('contacted'), '窓を開いている間にチームの別の人が取り消したら、前のPINの案内はできない')
         await adm.evaluate("(k) => window.__t3a.B.batch([{op:'update', path:'t3/test/ent/'+k, data:{status:'ok'}}])", S[2]); await ec.wait_for_timeout(400)
-        await ec.locator('[data-guide="%s"]' % S[0]).click(); await ec.wait_for_timeout(500); await ec.click('#mSent'); await ec.wait_for_timeout(500); check((await G(adm, S[0])).get('contacted') is True, '変わっていなければ、連絡済みにできる'); await adm.evaluate("window.__t3a.A.soloBusy = false")
+        await open_all(ec); await ec.locator('[data-guide="%s"]' % S[0]).click(); await ec.wait_for_timeout(500); await ec.click('#mSent'); await ec.wait_for_timeout(500); check((await G(adm, S[0])).get('contacted') is True, '変わっていなければ、連絡済みにできる'); await adm.evaluate("window.__t3a.A.soloBusy = false")
         await ec.evaluate("(k) => window.__t3.cancelEnt(k)", S[2]); await ec.wait_for_timeout(900); await adm.wait_for_timeout(600)
         check((await G(adm, S[2]))['team'] is None and (await G(adm, S[0]))['team'] is None, '1人が取り消すと、取り消した人からも残りの人からも、前のPINが消える')
-        await ec.locator('[data-guide="%s"]' % S[0]).click(); await ec.wait_for_timeout(500); a, d = parse(await ec.get_attribute('#mOpen', 'href')); check(pin not in d['body'] and 'チームは運営が3人ずつ' in d['body'], 'エントリー側の案内メールにも、前のPINを書かない')
+        await open_all(ec); await ec.locator('[data-guide="%s"]' % S[0]).click(); await ec.wait_for_timeout(500); a, d = parse(await ec.get_attribute('#mOpen', 'href')); check(pin not in d['body'] and 'チームは運営が3人ずつ' in d['body'], 'エントリー側の案内メールにも、前のPINを書かない')
         # 窓を開いたまま一覧から消えたら（照合できない）開けない
         await ec.evaluate("window.__t3.A.ents = window.__t3.A.ents.filter(x => x.key !== '%s')" % S[0]); await ec.click('#mOpen'); await ec.wait_for_timeout(200); check(await ec.is_hidden('#ov'), '照合できないときは開かせない')
         # 古い画面からの「連絡済み」
@@ -134,7 +134,7 @@ async def main():
         await me.evaluate("sessionStorage.removeItem('t3_fake_auth')"); await me.goto(lk['url'].replace('?box', '?fake=1&box')); await me.wait_for_timeout(1200); await me.fill('#lf [name=lm]', 'roch@example.com'); await me.click('#lf [type=submit]'); await me.wait_for_timeout(1200)
         t = await me.inner_text('#check'); check(en['pin'] in t and 'ロッホ&ノース' in t, '本人が別のスマホで開いて、内容とPINを見られる')
         # メールアドレスの直し：番号・PIN・順番はそのまま、新しいアドレスへ送り、前のアドレスはまた使える
-        await ea.click('[data-tab=list]'); await ea.locator('[data-edit="%s"]' % en['key']).click(); await ea.fill('#edf [name=mail]', 'p2@example.com'); await ea.click('#ovOk'); await ea.wait_for_timeout(150); await ea.click('#amOk'); await ea.wait_for_timeout(500); check('ほかの申し込みがあります' in await ea.inner_text('#toast'), 'ほかの人のアドレスには直せない')
+        await ea.click('[data-tab=list]'); await open_all(ea); await ea.locator('[data-edit="%s"]' % en['key']).click(); await ea.fill('#edf [name=mail]', 'p2@example.com'); await ea.click('#ovOk'); await ea.wait_for_timeout(150); await ea.click('#amOk'); await ea.wait_for_timeout(500); check('ほかの申し込みがあります' in await ea.inner_text('#toast'), 'ほかの人のアドレスには直せない')
         await ea.fill('#edf [name=mail]', 'Loch2@example.com'); await ea.fill('#edf [name=name]', 'ロッホ改'); await ea.click('#ovOk'); await ea.wait_for_timeout(200); t = await ea.inner_text('#ovIn'); check('loch2@example.com' in t and 'roch@example.com' in t and not await ea.is_visible('#edf'), 'アドレスの直し：前と新しいアドレスを見せて聞く'); await ea.screenshot(path=str(SHOT / 'a2_ask.png'))
         await ea.click('#amNo'); await ea.wait_for_timeout(400); check(await ea.is_visible('#edf') and await ea.input_value('#edf [name=name]') == 'ロッホ改' and (await ea.evaluate("(k) => window.__t3.B.get('t3/test/ent/' + k)", en['key']))['mail'] == 'roch@example.com', '戻ると直す画面のまま。保存も送信もしていない')
         await ea.evaluate("(() => { const B = window.__t3.B, f = B.tx; B.tx = (g) => new Promise((r) => setTimeout(r, 600)).then(() => { B.tx = f; return f.call(B, g); }); })()")
@@ -142,13 +142,13 @@ async def main():
         e2 = await ea.evaluate("(k) => window.__t3.B.get('t3/test/ent/' + k)", en['key']); m1, m2 = await ea.evaluate("async () => [await window.__t3.B.get('t3/test/mail/roch@example.com'), await window.__t3.B.get('t3/test/mail/loch2@example.com')]")
         check('メールアドレスを直しました' in t and lk['email'] == 'loch2@example.com' and e2['mail'] == 'loch2@example.com' and e2['pin'] == en['pin'] and e2['no'] == en['no'] and not m1 and m2['key'] == en['key'], 'アドレスを直すと、新しいほうへ確認のメール。番号とPINはそのまま'); check(e2['contacted'] is False and e2['name'] == 'ロッホ改' and e2['nameKey'] == 'ロッホ改', 'チーム名も一緒に直せる。連絡済みは外れる'); await ea.click('#ovNo')
         await me.evaluate("sessionStorage.removeItem('t3_fake_auth')"); await me.goto(BASE + '?fake=1&box=test'); await me.wait_for_timeout(1000); await me.fill('#cf [name=cm]', 'p46@example.com'); await me.click('#cf [type=submit]'); await me.wait_for_timeout(800); t = await me.inner_text('#check .msg'); check('いまの状態' in t and 'PIN' not in t and 'オープンチャット' not in t, '確認のメールの送り直し：出ないかもしれないPINやオープンチャットを約束しない')
-        await ea.locator('[data-edit="%s"]' % en['key']).click(); await ea.fill('#edf [name=phone]', '0901'); await ea.click('#ovOk'); await ea.wait_for_timeout(500); check(await ea.is_hidden('#ov') and (await ea.evaluate("(k) => window.__t3.B.get('t3/test/ent/' + k)", en['key']))['phone'] == '0901', 'アドレスを変えていないときは、聞かずに保存（メールは送らない）')
+        await open_all(ea); await ea.locator('[data-edit="%s"]' % en['key']).click(); await ea.fill('#edf [name=phone]', '0901'); await ea.click('#ovOk'); await ea.wait_for_timeout(500); check(await ea.is_hidden('#ov') and (await ea.evaluate("(k) => window.__t3.B.get('t3/test/ent/' + k)", en['key']))['phone'] == '0901', 'アドレスを変えていないときは、聞かずに保存（メールは送らない）')
         # キャンセル待ち・個人・送信の失敗
         await ea.evaluate("window.__t3.B.sendLink = async () => { throw new Error('x'); }; 0")
         await add(kind='solo', div='bg', rep='そろ', phone='1', mail='solo@example.com', oc='そろ'); t = await ea.inner_text('#ovIn'); check('保存はできています' in t and 'キャンセル待ち' in t, 'メールが失敗しても、登録は済んだと分かる')
         await ea.click('#addGuide'); await ea.wait_for_timeout(500); a, d = parse(await ea.get_attribute('#mOpen', 'href')); check('キャンセル待ち' in d['subject'] and 'line.me' not in d['body'] and 'PIN' not in d['body'], '待ちの案内に、PINとオープンチャットを出さない'); await ea.click('#mNo')
         await ea.click('[data-tab=list]'); await ea.wait_for_timeout(300); check(await ea.evaluate("document.documentElement.scrollWidth <= innerWidth"), '一覧が横にはみ出さない'); await ea.screenshot(path=str(SHOT / 'g6_list.png'))
-        await ea.evaluate("document.documentElement.dataset.theme='dark'"); await ea.locator('[data-guide]').first.click(); await ea.wait_for_timeout(400); await ea.screenshot(path=str(SHOT / 'g7_dark.png'))
+        await ea.evaluate("document.documentElement.dataset.theme='dark'"); await open_all(ea); await ea.locator('[data-guide]').first.click(); await ea.wait_for_timeout(400); await ea.screenshot(path=str(SHOT / 'g7_dark.png'))
         check(not errs, 'エラーなし ' + str(errs[:2])); await b.close()
     print('ALL OK', T.n)
 if __name__ == '__main__': asyncio.run(main())

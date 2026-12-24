@@ -158,26 +158,44 @@ function renderSel(rows) {
   $('selGo').onclick = askCancelMany;
 }
 function firstWait(pool) { const p = A.pools[pool]; const k = p && Array.isArray(p.q) ? p.q[0] : null; return k ? A.ents.find((x) => x.key === k) : null; }
+/* メモを打っている間と、打ち終えて次のボタンを押す一瞬は、一覧を描き直さない（打った文字や押したボタンが消えるため） */
+function holdList() {
+  const a = document.activeElement, typing = !!(a && a.dataset && a.dataset.memo);
+  if (!typing && Date.now() >= (A.holdTill || 0)) return false;
+  clearTimeout(A.holdT); A.holdT = setTimeout(renderList, 450); return true;
+}
+/* 一覧は1件2行（番号・名前・気をつけること／メンバー）。押すと詳細と操作が開く。開いた key は A.open に覚え、描き直しても開いたまま */
 function renderList() {
-  const rows = filtered();
+  if (holdList()) return;
+  const rows = filtered(); if (!A.open) A.open = new Set();
   /* 選べるのは、いま表示していて、まだ取り消していない申し込みだけ（見えないものを取り消さない） */
   if (A.sel) { const ok = new Set(rows.filter((x) => x.status !== 'cancel').map((x) => x.key)); A.sel.forEach((k) => { if (!ok.has(k)) A.sel.delete(k); }); }
   renderSel(rows);
   $('alist').innerHTML = rows.length ? rows.map((x) => {
     const p = A.pools[x.pool], canUp = x.status === 'wait' && p && p.conf < p.cap && firstWait(x.pool) === x;
     const rank = x.status === 'wait' && p && Array.isArray(p.q) ? p.q.indexOf(x.key) + 1 : 0;
-    return `<article class="ent ${x.status}">${A.sel && x.status !== 'cancel' ? `<label class="ck selck"><input type="checkbox" data-sel="${esc(x.key)}" ${A.sel.has(x.key) ? 'checked' : ''}> 取り消しに選ぶ</label>` : ''}
-      <div class="eh"><span class="eno">${esc(x.no)}</span><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}${x.inv ? '<span class="tag inv">招待・参加費なし</span>' : ''}</div>
-      <p class="en">${esc(x.kind === 'team' ? x.name : x.rep)}${x.kind === 'team' ? `<small>（${esc(x.kana)}）</small>` : ''}</p>
-      ${x.kind === 'team' ? `<p class="mm">${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</p>` : x.with ? `<p class="mm">一緒に：${esc(x.with)}</p>` : ''}
+    const op = A.open.has(x.key), team = x.kind === 'team', id = 'ed_' + esc(x.key);
+    /* 待ち・取り消し・招待・メモと、運営から連絡が要る人（代理登録・繰り上げ）だけ印を出す。ふつうの確定は印なし */
+    const mk = [x.status === 'wait' ? `<span class="st">待ち${rank}番目</span>` : x.status === 'cancel' ? '<span class="st">取り消し</span>' : '', canUp ? '<span class="tag up">繰り上げ可</span>' : '',
+      x.inv ? '<span class="tag inv">招待</span>' : '', x.status === 'ok' && !x.contacted && (x.dev === 'staff' || x.upAt) ? '<span class="tag nc">未連絡</span>' : '', x.memo ? '<span class="tag">メモ</span>' : ''].join('');
+    const sub = team ? [x.m1, x.m2, x.m3].map(esc).join('、') + (x.m4 ? '、補欠 ' + esc(x.m4) : '') : x.team ? 'チーム：' + esc(x.team.name) : x.with ? '一緒に：' + esc(x.with) : '個人';
+    return `<article class="ent ${x.status}${op ? ' open' : ''}"><div class="erow">${A.sel && x.status !== 'cancel' ? `<label class="selck"><input type="checkbox" data-sel="${esc(x.key)}" aria-label="${esc(label(x))} を取り消しに選ぶ" ${A.sel.has(x.key) ? 'checked' : ''}></label>` : ''}
+      <button type="button" class="ebtn" data-open="${esc(x.key)}" aria-expanded="${op}" aria-controls="${id}"><span class="el1"><span class="eno">${esc(x.no)}</span><span class="en">${esc(team ? x.name : x.rep)}</span>${mk}</span><span class="mm">${sub}</span></button></div>
+      <div class="edet" id="${id}" ${op ? '' : 'hidden'}>
+      <div class="eh"><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}${x.inv ? '<span>参加費なし</span>' : ''}</div>
+      ${team ? `<p class="ct">ふりがな：${esc(x.kana)}</p>` : x.with && x.team ? `<p class="ct">一緒に：${esc(x.with)}</p>` : ''}
       <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}・徳島県民の条件 ${x.local ? 'あり' : x.local === false ? 'なし' : '—'}</p>
       <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　${x.kind === 'team' || x.team ? `PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button>` : 'PIN：チームが決まってから'}${x.kind === 'solo' && x.team ? '（' + esc(x.team.name) + '）' : ''}</p>
       <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" data-seen="${esc(x.status + ' ' + x.mail)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
         <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
       <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub" data-guide="${esc(x.key)}">案内メール</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}${x.kind === 'team' ? `<label class="ck invck"><input type="checkbox" data-inv="${esc(x.key)}" ${x.inv ? 'checked' : ''}> 招待</label>` : ''}</div>
-    </article>`;
+      </div></article>`;
   }).join('') : '<p class="muted">該当する申し込みはありません</p>';
   $('alist').querySelectorAll('[data-sel]').forEach((c) => { c.onchange = () => { if (!A.sel) return; if (c.checked) A.sel.add(c.dataset.sel); else A.sel.delete(c.dataset.sel); renderSel(filtered()); }; });
+  $('alist').querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => {
+    const k = b.dataset.open, on = !A.open.has(k), e = b.closest('.ent'); if (on) A.open.add(k); else A.open.delete(k);
+    b.setAttribute('aria-expanded', on ? 'true' : 'false'); e.classList.toggle('open', on); e.querySelector('.edet').hidden = !on;
+  }; });
   $('alist').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => { const x = A.ents.find((y) => y.key === b.dataset.pin); b.outerHTML = '<b class="pin">' + esc(x.team ? x.team.pin : x.pin) + '</b>'; }; });
   $('alist').querySelectorAll('[data-contact]').forEach((c) => { c.onchange = async () => {
     /* 見ていたアドレス・状態と違っていたら付けない（直したあとの新しいアドレスまで「連絡済み」にしない） */
@@ -187,7 +205,7 @@ function renderList() {
   }; });
   /* 招待（参加費なし）：お金に関わるので、押し間違えないように確認の窓を通す。印は保存できてから付く */
   $('alist').querySelectorAll('[data-inv]').forEach((c) => { c.onchange = () => { const on = c.checked; c.checked = !on; askInv(c.dataset.inv, on); }; });
-  $('alist').querySelectorAll('[data-memo]').forEach((c) => { c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.memo, data: { memo: c.value.slice(0, 300) } }]).then(() => toast('メモを保存しました'), () => toast('保存できませんでした', true)); });
+  $('alist').querySelectorAll('[data-memo]').forEach((c) => { c.onblur = () => { A.holdTill = Date.now() + 400; }; c.onchange = () => B.batch([{ op: 'update', path: ROOT + '/ent/' + c.dataset.memo, data: { memo: c.value.slice(0, 300) } }]).then(() => toast('メモを保存しました'), () => toast('保存できませんでした', true)); });
   $('alist').querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => askCancel(b.dataset.cancel); });
   $('alist').querySelectorAll('[data-up]').forEach((b) => { b.onclick = () => askUp(b.dataset.up); });
   $('alist').querySelectorAll('[data-guide]').forEach((b) => { b.onclick = () => guideMail(b.dataset.guide); });
