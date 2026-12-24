@@ -60,6 +60,8 @@
       <div id="capBox"></div>
       <h2 class="bar">オープンチャット</h2>
       <form id="ocf" class="af" novalidate><label class="fl">リンク（参加が確定した人の「申し込みの確認」にだけ出ます）<input name="url" inputmode="url"></label><button type="submit" class="btn main">保存</button></form>
+      <h2 class="bar">参加者からの連絡先</h2>
+      <form id="ctf" class="af" novalidate><label class="fl">メールアドレス・@インスタのアカウント・https のリンクの、どれか1つ<input name="contact" autocapitalize="off" autocorrect="off" placeholder="例：@account"></label><p class="note">エントリーの<wbr>ページに出て、<wbr>だれでも<wbr>見られます。<wbr>キャンセル待ちの人や、<wbr>確認のメールが<wbr>届かない人の<wbr>連絡先になります。</p><button type="submit" class="btn main">保存</button></form>
       <h2 class="bar">運営メンバー</h2>
       <div id="staffBox"></div>
     </section>
@@ -71,6 +73,8 @@
       <p id="rulesMsg" class="muted"></p>
       <label class="fl">公開ボタンの設定（クライアントID）<input id="rulesCid" placeholder="….apps.googleusercontent.com"></label><button type="button" class="btn sub" id="rulesCidSave">保存</button>
       <textarea id="rulesTa" readonly rows="8" aria-label="ルールの全文"></textarea>
+      <h2 class="bar">個人情報を消す（大会の1か月後）</h2>
+      <div id="purgeBox"></div>
     </section>
   </div>
 </main>

@@ -683,6 +683,41 @@ async function soloWrite(t, teams, old, before) {
   keys.forEach((k) => { if (!es[k]) return; const c = soloCopy(teams, es, k); if (teamSig(c) !== teamSig(es[k].team)) t.update(ROOT + '/ent/' + k, { team: c }); });
 }
 async function soloFix(B) { return B.tx(async (t) => { const L = ((await t.get(ROOT + '/dstaff/solo')) || {}).teams || []; if (L.length) await soloWrite(t, L, []); }); }
+/* ===== 請求（当日の運営の「請求」と、個人情報を消す前の未払いの確認で使う） ===== */
+const FEE = { team: 3000, solo: 1000 };
+const DAY0 = Date.parse('2027-03-27T00:00:00+09:00');
+function cancelFee(e) {
+  if (e.status !== 'cancel' || !e.cancelAt || e.inv) return 0;
+  if (e.wno > 0 && !e.upAt) return 0; // キャンセル待ちのまま（一度も参加確定になっていない）取り消した人には請求しない
+  const left = DAY0 - e.cancelAt, full = FEE[e.kind];
+  if (left > 27 * 86400e3) return 0; // 1か月前まで無料（2月27日のうちまで）
+  if (left > 7 * 86400e3) return full / 2; // 3月19日のうちまで半額
+  return full;
+}
+/* 招待のチームには、どの請求も出さない（中止のときに割るチームの数には入れるので、ほかのチームの額は変わらない） */
+function billRows(ents, bill, conf, teams, solo, recv) {
+  const rows = [], stop = (bill && bill.stop) || {}, ok = ents.filter((e) => e.status === 'ok');
+  if (stop.on) {
+    const nTeam = ok.filter((e) => e.kind === 'team').length + ok.filter((e) => e.kind === 'solo').length / 3, per = nTeam ? Math.ceil((stop.total || 0) / nTeam) : 0;
+    ok.filter((e) => !e.inv).forEach((e) => rows.push({ e, kind: '天候で中止', amt: e.kind === 'team' ? per : Math.ceil(per / 3) }));
+  }
+  ents.filter((e) => e.status === 'cancel').forEach((e) => { const f = cancelFee(e); if (f) rows.push({ e, kind: 'キャンセル料（' + fmtDT(e.cancelAt) + '取り消し）', amt: f }); });
+  if (conf && conf.phase === 'done' && teams) ok.filter((e) => !e.inv).forEach((e) => { const tid = e.kind === 'team' ? e.key : (solo.find((t) => t.members.includes(e.key)) || {}).id; if (tid && !(recv || {})[tid]) rows.push({ e, kind: '無断欠場', amt: FEE[e.kind] }); });
+  return rows;
+}
+/* ===== 運営の連絡先（受付の設定 conf/entry の contact。だれでも見られる）=====
+   メール・https のリンク・@インスタのアカウント のどれか。空なら '' */
+function contactLink(c) {
+  const v = String((c && c.contact) || '').trim();
+  if (/^https:/i.test(v)) {
+    let u; try { u = new URL(v); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || !/\.[a-z]{2,}$/i.test(u.hostname) || u.username || u.password || /[\s"'<>]/.test(v)) return '';
+    return `<a href="${esc(u.href)}" target="_blank" rel="noopener">${esc(v.replace(/^https:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>`;
+  }
+  if (/^[^@\s:\/]+@[^@\s:\/]+\.[^@\s:\/]+$/.test(v)) return `<a href="mailto:${encodeURIComponent(v)}">${esc(v)}</a>`;
+  if (/^@[\w.]{1,30}$/.test(v)) return `<a href="https://www.instagram.com/${esc(v.slice(1))}/" target="_blank" rel="noopener">Instagram ${esc(v)}</a>`;
+  return '';
+}
 /* ===== 案内メールの窓（運営画面で共通）=====
    中身の入ったメールは、運営のメールアプリから送る（Firebase が送れるのは、文面を変えられない確認のリンクだけ）。
    o = { to:[…], bcc（true なら宛先を BCC に）, subject, body, sentLabel, onSent, valid }

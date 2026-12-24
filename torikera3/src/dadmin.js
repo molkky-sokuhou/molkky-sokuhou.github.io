@@ -1201,26 +1201,10 @@ async function showPins() {
 }
 
 /* ===== 請求（キャンセル料・天候で中止のとき） ===== */
-const FEE = { team: 3000, solo: 1000 };
-const DAY0 = Date.parse('2027-03-27T00:00:00+09:00');
-function cancelFee(e) {
-  if (e.status !== 'cancel' || !e.cancelAt || e.inv) return 0;
-  if (e.wno > 0 && !e.upAt) return 0; // キャンセル待ちのまま（一度も参加確定になっていない）取り消した人には請求しない
-  const left = DAY0 - e.cancelAt, full = FEE[e.kind];
-  if (left > 27 * 86400e3) return 0; // 1か月前まで無料（2月27日のうちまで）
-  if (left > 7 * 86400e3) return full / 2; // 3月19日のうちまで半額
-  return full;
-}
 function paneBill() {
   const el = $('pane'), b = A.bill || { rows: {} }, stop = b.stop || {};
-  const ok = A.ents.filter((e) => e.status === 'ok'), free = A.ents.filter((e) => e.inv);
-  const rows = []; /* 招待のチームには、どの請求も出さない（中止のときに割るチームの数には入れるので、ほかのチームの額は変わらない） */
-  if (stop.on) {
-    const nTeam = ok.filter((e) => e.kind === 'team').length + ok.filter((e) => e.kind === 'solo').length / 3, per = nTeam ? Math.ceil((stop.total || 0) / nTeam) : 0;
-    ok.filter((e) => !e.inv).forEach((e) => rows.push({ e, kind: '天候で中止', amt: e.kind === 'team' ? per : Math.ceil(per / 3) }));
-  }
-  A.ents.filter((e) => e.status === 'cancel').forEach((e) => { const f = cancelFee(e); if (f) rows.push({ e, kind: 'キャンセル料（' + fmtDT(e.cancelAt) + '取り消し）', amt: f }); });
-  if (A.conf && A.conf.phase === 'done' && A.teams) ok.filter((e) => !e.inv).forEach((e) => { const tid = e.kind === 'team' ? e.key : ((A.solo && A.solo.teams || []).find((t) => t.members.includes(e.key)) || {}).id; if (tid && !recvAt(tid)) rows.push({ e, kind: '無断欠場', amt: FEE[e.kind] }); });
+  const free = A.ents.filter((e) => e.inv);
+  const rows = billRows(A.ents, b, A.conf, A.teams, (A.solo && A.solo.teams) || [], A.recv);
   const R = (k) => b.rows[k] || {};
   const sum = rows.reduce((a, r) => a + (R(r.e.key + '|' + r.kind).amt != null ? R(r.e.key + '|' + r.kind).amt : r.amt), 0), paid = rows.filter((r) => R(r.e.key + '|' + r.kind).paid).length;
   el.innerHTML = `<p class="note">キャンセル料：2月27日まで無料、2月28日〜3月19日は半額、3月20日から（当日の無断欠場を含む）全額。支払いは振込かPayPay。</p>${free.length ? `<p class="note">招待（請求しない）：${free.map((e) => esc(e.name)).join('、')}</p>` : ''}

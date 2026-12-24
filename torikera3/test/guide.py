@@ -69,7 +69,7 @@ async def main():
         await ec.evaluate("(k) => { const c = document.querySelector('[data-contact=\"' + k + '\"]'); c.dataset.seen = 'ok old@example.com'; c.click(); }", S[1]); await ec.wait_for_timeout(500); check(not (await G(adm, S[1])).get('contacted') and '変えています' in await ec.inner_text('#toast'), '前のアドレスを見ていた画面からは、連絡済みにできない')
         await ec.evaluate("window.__t3.B.get('t3/test/ent/x')"); await ec.close()
         await adm.click('[data-sml]'); await adm.wait_for_timeout(200); check(await adm.is_hidden('#ov') and '組み直して' in await adm.inner_text('#toast'), '取り消した人がいるチームは、組み直してから案内')
-        await adm.evaluate("([k, d]) => window.__t3a.B.batch([{op:'set', path:'t3/test/ent/'+k, data:d}])", [S[2], dict(E)[S[2]]]); await adm.wait_for_timeout(5500)
+        await adm.evaluate("([k, d]) => window.__t3a.B.batch([{op:'set', path:'t3/test/ent/'+k, data:d}, {op:'update', path:'t3/test/pub/'+k, data:{status:'ok'}}])", [S[2], dict(E)[S[2]]]); await adm.wait_for_timeout(5500)
         # ばらす → 本人の画面から消える。残りを抽選（まだの7人 → 2チーム）
         await adm.click('[data-sdel]'); await adm.wait_for_timeout(600); check((await adm.evaluate("(k) => window.__t3a.B.get('t3/test/ent/' + k)", S[0]))['team'] is None, 'ばらすと、本人の側からも消える')
         await adm.click('[data-rand=ex]'); await adm.wait_for_timeout(200); await click_ok(adm)

@@ -44,6 +44,13 @@ const preNote = (gen) => `<p class="note">先行の枠が<wbr>埋まったあと
 function poolLeft(p) { const x = E.pools[p]; return x ? Math.max(0, x.cap - x.conf) : null; }
 /* 先行受付の条件（県外に住んでいても、県内に通勤・通学していれば当てはまる） */
 const LOCALNOTE = '<p class="note">先行受付の条件：<wbr>チームは<wbr>3人のうち<wbr>2人以上、<wbr>1人・2人の<wbr>申し込みは<wbr>本人が、<wbr>徳島県に<wbr>住んでいるか、<wbr>通勤・通学している<wbr>こと<wbr>（自己申告）。</p>';
+/* 変更・取り消しの連絡先。待ちの人・メールが届かない人はオープンチャットに入れないので、運営の連絡先を出す */
+function contactText(wait) {
+  const l = contactLink(E.conf);
+  if (wait) return l ? `変更・取り消しは、<wbr>${l} に<wbr>連絡してください<wbr>（受付番号を<wbr>書いてください）。` : '変更・取り消しの<wbr>連絡先は、<wbr>準備しています。';
+  return `内容の変更・取り消しは、<wbr>オープンチャットで<wbr>運営に連絡してください。${l ? `<wbr>オープンチャットに<wbr>入れない人・<wbr>メールが届かない人は、<wbr>${l} へ。` : ''}`;
+}
+function fillContact() { document.querySelectorAll('[data-ctc]').forEach((el) => { el.innerHTML = contactText(el.dataset.ctc === 'wait'); }); }
 function renderState() {
   const now = serverNow(), ph = phase(now), el = $('state');
   if (ph === 'load') { el.innerHTML = '<p class="muted">読み込んでいます…</p>'; return; }
@@ -273,7 +280,7 @@ function showDone(fresh, fullMail) {
     <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${divisionLabel(d.div, d.kind)}</dd>${nm ? `<dt>名前</dt><dd>${esc(nm)}</dd>` : ''}<dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd></dl>
     <p><b>この画面を<wbr>スクリーンショットで<wbr>残してください。</b></p>
     <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail, false, d.kind === 'solo', st === 'wait'))}</div>
-    ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}
+    ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}${st === 'wait' ? `<p class="note ctc" data-ctc="wait">${contactText(true)}</p>` : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
   $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); syncKind(); $('doneBox').hidden = true; openForm(); };
   if (fresh && fullMail) sendLink(fullMail, true);
@@ -318,7 +325,7 @@ function renderCheck() {
     const x = E.myEnt;
     if (x === undefined) { el.innerHTML = '<p class="muted">申し込みを探しています…</p>'; return; }
     if (E.myErr) { el.innerHTML = `<div class="msg bad"><p>申し込みを読み込めませんでした。電波を確かめてください。</p></div><button type="button" class="btn main" id="reload">もう一度読み込む</button>`; $('reload').onclick = loadMine; return; }
-    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。まだ申し込みはありません。</p><p class="note">${['open', 'pre'].includes(phase(serverNow())) ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
+    if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。${E.conf && E.conf.purgedAt ? '大会が終わったので、申し込みの情報は消しました。' : 'まだ申し込みはありません。'}</p><p class="note">${E.conf && E.conf.purgedAt ? 'ご参加ありがとうございました。' : ['open', 'pre'].includes(phase(serverNow())) ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
     /* 個人エントリー：使うのは、チームを組んだときにできる「チームのPIN」。申し込みのときの番号は結果入力に使えないので出さない */
@@ -331,7 +338,7 @@ function renderCheck() {
       ${x.kind === 'solo' && !tm && st === 'ok' ? '<p class="note">チームは運営が3人ずつ組みます。決まったら、チーム名とPINをメールでお知らせします。</p>' : ''}
       ${st === 'ok' && (x.kind === 'team' || tm) ? '<p class="note">PINは大会当日、結果を入れるときに使います。人に見られる場所には書かないでください。</p>' : ''}
       ${st === 'ok' ? (E.oc ? `<div class="ocbox"><p>次に、LINEのオープンチャットに入ってください。「${esc(x.oc)}」の名前で入ってください。</p><a class="btn main wide" href="${esc(E.oc)}" target="_blank" rel="noopener">オープンチャットに入る</a></div>` : '<p class="muted">オープンチャットの案内を準備しています。</p>') : st === 'wait' ? '<p class="note">繰り上がったら、この画面に「参加確定」と出ます。運営からも連絡します。</p>' : ''}
-      <p class="note">内容の変更・取り消しは、オープンチャットで運営に連絡してください。</p>
+      ${st === 'cancel' ? '' : `<p class="note ctc" data-ctc="${st}">${contactText(st === 'wait')}</p>`}
       <button type="button" class="btn sub" id="logoutA">この端末での確認を終える</button>`;
     $('logoutA').onclick = () => B.logout();
     return;
@@ -392,7 +399,7 @@ function saveCache() {
     /* 一覧を見ていない（購読を止めている）間は覚え直さない（前に覚えた内容と時刻をそのまま残す） */
     if (!(E.fresh.conf && E.fresh.pub && POOLS.every((p) => E.fresh.pools[p]))) return;
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait', 'localCap']); });
-    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['id', 'no', 'div', 'kind', 'status', 'wno', 'name', 'at'])), upto: E.pubUpto };
+    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt', 'contact', 'purgedAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['id', 'no', 'div', 'kind', 'status', 'wno', 'name', 'at'])), upto: E.pubUpto };
     try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
   }, 500);
 }
@@ -514,7 +521,7 @@ async function start() {
     if (key !== last) renderState(); last = key; }, 1000);
   if (location.hash === '#check') setTimeout(() => $('checkBox').scrollIntoView(), 400);
   try { await bp; } catch (e) { E.loadErr = true; renderFresh(); return; }
-  B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; E.fresh.conf = true; renderState(); renderFresh(); saveCache(); });
+  B.subDoc(ROOT + '/conf/entry', (c) => { E.conf = c || { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false }; E.fresh.conf = true; renderState(); fillContact(); renderFresh(); saveCache(); });
   startWatch();
   /* ログインの印：メールのリンクで確かめた端末だけ、次に開いたときも auth を読み込む（確かめを終えたら消す） */
   B.onAuth((u) => {

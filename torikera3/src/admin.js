@@ -55,7 +55,9 @@ function renderStatus() {
     const waiting = POOLS.filter((p) => A.pools[p].wait > 0 && A.pools[p].conf < A.pools[p].cap);
     html = `<p class="big">${esc(ph)}</p><div class="pgrid">${POOLS.map((p) => { const x = A.pools[p]; return `<div class="pc ${p.slice(0, 2)}"><b>${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}</b><span>確定 ${x.conf}／${x.cap}</span><span>待ち ${x.wait}</span><span>先行 確定 ${Math.min(x.conf, localCapOf(x, p))}／${localCapOf(x, p)}</span>${x.conf >= localCapOf(x, p) ? '<span><b>先行は<wbr>埋まった</b></span>' : ''}</div>`; }).join('')}</div>
       ${waiting.length ? `<p class="warn">空きがあり、キャンセル待ちの人がいます：${waiting.map((p) => esc(DIVS[p.slice(0, 2)] + '・' + KINDS[p.slice(3)])).join('、')}。「申込」で先頭の人を繰り上げて、オープンチャットで連絡してください。</p>` : ''}
-      ${!A.oc && BOX === 'live' ? '<p class="warn">オープンチャットのリンクがまだです。「設定」で入れてください。</p>' : ''}`;
+      ${!A.oc && BOX === 'live' ? '<p class="warn">オープンチャットのリンクがまだです。「設定」で入れてください。</p>' : ''}${!contactLink(c) && !c.purging ? '<p class="warn">参加者からの連絡先がまだです。キャンセル待ちの人や、確認のメールが届かない人が連絡できません。「設定」で入れてください。</p>' : ''}`;
+    if (c.purging && !c.purgedAt) html += '<p class="warn">個人情報の削除が途中です。「システム」で続きを消してください。</p>';
+    else if (BOX === 'live' && serverNow() >= PURGE_AT && !c.purgedAt) html += '<p class="warn">大会から1か月がたちました。エントリーのときの約束どおり、個人情報を消してください。' + (purgeReady() ? '「システム」のいちばん下で、持ち主が消せます。' : '消すボタンの仕上げを、Claudeに頼んでください。') + '</p>';
   }
   $('statusBox').innerHTML = html;
   if ($('setup')) $('setup').onclick = setup;
@@ -97,7 +99,7 @@ function schedulePubSum(meta) {
 let sumFirst = 0;
 async function writePubSum() {
   sumFirst = 0;
-  if (!sumSrc || !A.staff) return;
+  if (!sumSrc || !A.staff || (A.conf && A.conf.purging)) return; // 個人情報を消している間・消したあとは、減った一覧で公開の一覧を書き直さない
   /* 印は、公開一覧が変わった時刻だけで決める（非公開の項目だけの変更では進めない）。
      pubAt は取り消し・繰り上げ・チーム名の変更で付ける。それより前の版で付けた変更は一覧に入っているので、印が小さめになるだけ */
   let upto = 0;
@@ -214,7 +216,7 @@ async function setInv(key, on) {
 }
 function askCancel(key) {
   const x = A.ents.find((y) => y.key === key);
-  dialog(`<h2>取り消しますか</h2><p><b>${esc(label(x))}</b>（${x.status === 'ok' ? '確定' : 'キャンセル待ち'}）</p><p class="note">オープンチャットで本人に「取り消します。よろしいですか」と確かめてから押してください。取り消すと枠が1つ空きます。${x.status === 'ok' ? 'キャンセル待ちの人がいれば、このあと先頭の人を繰り上げてください。' : ''}</p>`, () => cancelEnt(key), '取り消す', true);
+  dialog(`<h2>取り消しますか</h2><p><b>${esc(label(x))}</b>（${x.status === 'ok' ? '確定' : 'キャンセル待ち'}）</p><p class="note">${x.status === 'ok' ? 'オープンチャットなどで' : ''}本人に「取り消します。よろしいですか」と確かめてから押してください。取り消すと枠が1つ空きます。${x.status === 'ok' ? 'キャンセル待ちの人がいれば、このあと先頭の人を繰り上げてください。' : ''}</p>`, () => cancelEnt(key), '取り消す', true);
 }
 async function cancelEnt(key) {
   await B.tx(async (t) => {
@@ -428,6 +430,8 @@ function renderConf() {
   A.capSnap = {}; POOLS.forEach((p) => { A.capSnap[p] = (A.pools[p] || {}).cap; A.capSnap[p + '_l'] = A.pools[p] ? localCapOf(A.pools[p], p) : undefined; A.capSnap[p + '_w'] = A.pools[p] ? waitCapOf(A.pools[p], p) : undefined; });
   $('capBox').innerHTML = `<form id="capf" class="af" novalidate>${POOLS.map((p) => { const x = A.pools[p] || {}; return `<div class="row2 capr"><label class="fl">${DIVS[p.slice(0, 2)]}・${KINDS[p.slice(3)]}<wbr><span style="white-space:nowrap">（確定 ${x.conf || 0}）</span><input type="number" inputmode="numeric" min="${x.conf || 0}" name="${p}" value="${x.cap || ''}"></label><label class="fl">うち<wbr>先行の上限<input type="number" inputmode="numeric" min="0" name="${p}_l" value="${A.pools[p] ? localCapOf(x, p) : ''}"></label></div><label class="fl waitr">キャンセル待ちの<wbr>上限<wbr><span style="white-space:nowrap">（いま ${x.wait || 0}）</span><input type="number" inputmode="numeric" min="0" name="${p}_w" value="${A.pools[p] ? waitCapOf(x, p) : ''}"></label>`; }).join('')}<p class="note">個人の枠が埋まらないときは、個人を減らしてチームを増やせます（個人3人＝1チーム分）。確定している数より少なくはできません。</p><p class="note">先行の上限：<wbr>徳島県民の<wbr>先行受付で<wbr>受け付ける数です。<wbr>届いたら、<wbr>一般受付の開始まで<wbr>止めます<wbr>（キャンセル待ちにも<wbr>しません）。<wbr>一般受付のあとは<wbr>使いません。</p><p class="note">キャンセル待ちの上限：<wbr>いたずらの<wbr>申し込みで、<wbr>待ちが<wbr>際限なく<wbr>増えるのを<wbr>防ぎます。<wbr>届いたら、<wbr>空きが出るまで<wbr>受け付けません<wbr>（代理登録は<wbr>できます）。</p><button type="submit" class="btn main">枠の数を保存</button></form>`;
   $('capf').onsubmit = saveCaps;
+  if (document.activeElement !== $('ctf').elements.contact) $('ctf').elements.contact.value = c.contact || '';
+  renderPurge();
   if (document.activeElement !== $('ocf').elements.url) $('ocf').elements.url.value = A.oc || '';
   const st = A.staff || {};
   $('staffBox').innerHTML = `<p class="note">運営画面に入れる人のGoogleアカウントです。持ち主：${esc(st.owner || '')}</p><ul class="sl">${(st.emails || []).map((m) => `<li>${esc(m)} ${isOwner() && m !== st.owner ? `<button type="button" class="lnk" data-rm="${esc(m)}">外す</button>` : ''}</li>`).join('')}</ul>
@@ -502,6 +506,73 @@ async function clearTest() {
   /* 失敗したときに理由が英語で出ないように */
 }
 
+/* ===== 個人情報を消す（大会の1か月後。エントリーの画面で約束している） =====
+   申し込み（名前・電話・メール・PIN）、重複よけ、当日のPIN・送信の控え・個人チーム・請求・操作の記録
+   まだ消せないもの：Firebase のログインの名簿に残るメールアドレス（2026-12-24 時点。同じプロジェクトの帳簿の人を消さないよう、本物で試してから足す）
+   残すもの：受付番号とチーム名の公開の一覧、受付の時刻、組み合わせ・試合の結果・順位 */
+const PURGE_AT = Date.parse('2027-04-27T00:00:00+09:00');
+const PG = { busy: false, msg: '' };
+/* 本番の削除はまだ開けない。4月までに、消している間のほかの端末の書き込みをルールで止める・ログインの名簿・重複よけの残りを仕上げてから true にする（レビュー121） */
+const PURGE_READY = false;
+const purgeReady = () => PURGE_READY || (FAKE && !!window.__PURGE_READY);
+const purgeOpen = () => BOX === 'test' || (purgeReady() && serverNow() >= PURGE_AT);
+function renderPurge() {
+  const el = $('purgeBox'), c = A.conf || {}; if (!el) return;
+  const st = (at) => (at ? `✓ 消しました（${esc(fmtDT(at))}）` : 'まだ');
+  el.innerHTML = `<p class="note">消すもの：申し込みの名前・電話番号・メールアドレス・PIN、請求と操作の記録。残すもの：チーム名・試合の結果・順位。</p>
+    ${BOX === 'test' ? '<p class="note">練習では、練習の申し込みだけを消します。</p>' : `<p>${purgeOpen() ? '消せる時期になりました。' : `<b>${esc(fmtDT(PURGE_AT).replace(/0:00$/, ''))}から</b>消します。${purgeReady() ? 'それまでは押せません。' : '本番で消すボタンは仕上げの途中で、まだ押せません（練習では試せます）。'}`}</p>`}
+    <p>申し込みの情報：${st(c.purgedAt)}</p>${BOX === 'test' ? '' : '<p class="note">確認のメールを開いた人の「ログインの記録」（メールアドレス）は、ここではまだ消せません。4月までに、消し方を用意します。</p>'}
+    ${isOwner() ? `<div class="row"><button type="button" class="btn danger" id="pg1" ${PG.busy || !purgeOpen() ? 'disabled' : ''}>${c.purgedAt ? '残りがないか確かめて、もう一度消す' : '申し込みの情報を消す'}</button></div>` : '<p class="note">消せるのは持ち主だけです。</p>'}
+    <p class="muted" role="status">${esc(PG.msg)}</p>
+    ${c.purgedAt ? '<p class="warn">保存したExcel・控え（JSON）、スマホの連絡先、案内メールの送信済みにも名前や電話番号が残っています。要らないものは消してください。</p>' : ''}`;
+  if ($('pg1')) $('pg1').onclick = askPurge;
+}
+function pgSay(m) { PG.msg = m; renderPurge(); }
+async function askPurge() {
+  if (!isOwner() || !purgeOpen()) return;
+  let un;
+  try { un = await unpaid(); } catch (e) { return toast('請求を確かめられませんでした。電波を確かめて、もう一度押してください', true); }
+  dialog(`<h2>申し込みの情報を消しますか</h2><p><b>${BOX === 'test' ? '練習' : '本番'}の申し込み ${A.ents.length}件</b>の、名前・電話番号・メールアドレス・PINを消します。<b>元に戻せません。</b></p>
+    ${un.length ? `<p class="warn">まだ支払いが済んでいない請求が${un.length}件あります（${un.slice(0, 5).map((r) => esc(label(r.e))).join('、')}${un.length > 5 ? ' ほか' : ''}）。消すと連絡先が分からなくなります。</p><label class="ck"><input type="checkbox" id="pgUn"> 未払いのままで消してよい</label>` : '<p>未払いの請求はありません。</p>'}
+    <label class="fl">よければ「消す」と入れてください<input id="pgW" autocomplete="off"></label>`, async () => {
+    if ($('pgW').value.trim() !== '消す') throw new Error('「消す」と入れてください');
+    if (un.length && !$('pgUn').checked) throw new Error('未払いのままでよいか、チェックを入れてください');
+    await purge(un.map(unSig));
+  }, '消す', true);
+}
+async function unpaid() {
+  const [ents, bill, conf, teams, solo, recv] = await Promise.all([B.list(ROOT + '/ent')].concat(['dstaff/bill', 'dconf/main', 'dconf/teams', 'dstaff/solo', 'dstaff/recv'].map((p) => B.get(ROOT + '/' + p))));
+  const R = (bill && bill.rows) || {};
+  return billRows(ents, bill, conf, teams, (solo && solo.teams) || [], (recv && recv.t) || {}).map((r) => { const x = R[r.e.key + '|' + r.kind] || {}; return Object.assign({ due: x.paid ? 0 : x.amt != null ? x.amt : r.amt }, r); }).filter((r) => r.due > 0);
+}
+/* だれの・何の請求が・いくらか。確かめたあとに増えた・変わった請求を見分ける */
+const unSig = (r) => r.e.key + '|' + r.kind + '|' + r.due;
+async function purge(seen) {
+  if (!isOwner() || !purgeOpen()) throw new Error('まだ消せません');
+  PG.busy = true;
+  try {
+    /* 確かめている間に未払いが増えていたら止める */
+    if ((await unpaid()).some((r) => !seen.includes(unSig(r)))) throw new Error('未払いの請求が変わりました。窓を閉じて、もう一度確かめてください');
+    /* 先に受付を止める。途中で切れても、もう一度押せば続きから消える（申し込み1件分は必ず同じまとめで消す） */
+    await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { stopped: true, purging: true } }]);
+    const del = (p) => ({ op: 'delete', path: ROOT + '/' + p }), L = await B.list(ROOT + '/ent');
+    for (let i = 0; i < L.length; i += 100) {
+      const w = [];
+      L.slice(i, i + 100).forEach((e) => { w.push(del('ent/' + e.id)); if (e.mail) w.push(del('mail/' + e.mail)); if (e.kind === 'team' && e.nameKey) w.push(del('name/' + e.div + '_' + e.nameKey)); });
+      await B.batch(w); pgSay(Math.min(i + 100, L.length) + '／' + L.length + '件を消しました…');
+    }
+    const w = ['solo', 'bill', 'draft', 'tundo'].map((d) => del('dstaff/' + d));
+    for (const c of ['dsec', 'dproof', 'log']) (await B.list(ROOT + '/' + c)).forEach((d) => w.push(del(c + '/' + d.id)));
+    for (let i = 0; i < w.length; i += 400) await B.batch(w.slice(i, i + 400));
+    /* 全部を読み直して、残っていないことを確かめてから「消しました」にする（ほかの端末が、消している間に書いたとき） */
+    const rest = (await Promise.all(['ent', 'dsec', 'dproof', 'log'].map((c) => B.list(ROOT + '/' + c)))).some((x) => x.length) || (await Promise.all(['solo', 'bill', 'draft', 'tundo'].map((d) => B.get(ROOT + '/dstaff/' + d)))).some(Boolean);
+    if (rest) throw new Error('消している間に、新しい記録が入りました。もう一度押してください');
+    await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { purgedAt: TS } }]);
+    PG.msg = '申し込みの情報を消しました。';
+    toast('消しました');
+  } catch (e) { PG.msg = '最後まで消せませんでした。もう一度押すと、続きから消します。'; throw e; }
+  finally { PG.busy = false; renderPurge(); }
+}
 /* ===== Excel・控え ===== */
 function download(name, data, type) {
   const blob = data instanceof Blob ? data : new Blob([data], { type });
@@ -537,6 +608,7 @@ async function checkRules() {
   return RS.state;
 }
 function renderSys() {
+  renderPurge();
   $('rulesH').textContent = 'データを守るルール（ルールの版 ' + RULES_NO + '）';
   const st = { ok: '✓ |本番の|ルールは|最新です', old: '本番の|ルールが|古いです。|「ルールを公開」を|押してください', newer: 'この画面より|新しいルールが|公開されています。|ページを|再読み込みしてください', err: '本番の|ルールを|確かめられませんでした', checking: '確かめています…', '': '' }[RS.state] || '';
   $('rulesState').innerHTML = st.split('|').map(esc).join('<wbr>');
@@ -653,6 +725,7 @@ async function start() {
   $('af').onsubmit = addEntry; $('af').elements.kind.onchange = syncAddKind; syncAddKind();
   $('pf').onsubmit = savePeriod;
   $('ocf').onsubmit = (ev) => { ev.preventDefault(); const u = $('ocf').elements.url.value.trim(); if (u && !/^https:\/\/line\.me\//.test(u)) return toast('LINEのオープンチャットのリンク（https://line.me/…）を入れてください', true); B.batch([{ op: 'set', path: ROOT + '/sec/oc', data: { url: u.replace(/\?.*$/, ''), at: TS } }]).then(() => toast('保存しました'), () => toast('保存できませんでした', true)); };
+  $('ctf').onsubmit = (ev) => { ev.preventDefault(); let v = $('ctf').elements.contact.value.trim().replace(/＠/g, '@'); if (v && !contactLink({ contact: v })) return toast('メールアドレス・@から始まるインスタのアカウント・https から始まるリンクの、どれかを入れてください', true); B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { contact: v } }]).then(() => toast(v ? '保存しました。エントリーのページに出ます' : '連絡先を空にしました'), () => toast('保存できませんでした', true)); };
   $('clearTest').onclick = clearTest;
   $('xlsxBtn').onclick = saveXlsx; $('bkBtn').onclick = saveBackup;
   $('rulesPub').onclick = publishRules; $('rulesCheck').onclick = checkRules; $('rulesCopy').onclick = () => copyText($('rulesTa').value);
@@ -665,5 +738,5 @@ async function start() {
   B.onAuth((u) => { A.authSeen = true; A.authSeq = (A.authSeq || 0) + 1; if (!u || !A.me || u.email !== A.me.email) { dropToken(); A.rulesMsg = ''; } A.me = u; A.staff = null; A.ownerOnly = false; $('appBox').classList.remove('rulesonly'); if (u && u.provider !== 'google.com') { A.staff = false; stopSubs(); $('appBox').hidden = true; renderLogin(); $('loginBox').insertAdjacentHTML('afterbegin', '<p class="bad">いまは参加者のメールのリンクでログインしています。運営画面は、Googleでログインし直してください。</p>'); return; } if (u) enter(); else { stopSubs(); $('appBox').hidden = true; renderLogin(); } });
   setInterval(renderStatus, 30000);
 }
-window.__t3 = { get B() { return B; }, A, RS, ROOT, publishRules, cancelEnt, cancelMany, cancelSig, saveEdit };
+window.__t3 = { get B() { return B; }, A, RS, PG, purge, ROOT, publishRules, cancelEnt, cancelMany, cancelSig, saveEdit };
 start();
