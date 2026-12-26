@@ -98,6 +98,8 @@ legend{font-weight:700;margin-bottom:.3rem}
 .reqnote{margin:.2rem 0 .8rem;font-weight:700}.reqnote .req,.ck .req{margin-left:0}
 .cx{border:3px solid var(--bad);background:var(--sheet);padding:.6rem .9rem;margin:1.2rem 0 .8rem}.cx h3{margin:0 0 .4rem;font-size:1.1rem;color:var(--bad)}.cx p{margin:.5rem 0}
 .cx table{width:100%;border-collapse:collapse}.cx th,.cx td{border-top:1px solid var(--line);padding:.4rem 0;text-align:left;vertical-align:top}.cx td{text-align:right}.cx td b{font-size:1.15rem}.cx small{display:block;font-weight:400;font-size:.85rem;color:var(--sub)}
+.cx .ck{border-top:2px solid var(--bad);padding-top:.7rem}
+.draft{border-left:4px solid var(--or);background:var(--sheet);padding:.5rem .8rem;margin:0 0 .9rem;font-size:.9rem}.draft p{margin:.1rem 0}.draft .btn{margin:.5rem 0 .2rem;min-height:44px}
 .lack{list-style:none;margin:.5rem 0 0;padding:0}
 .lack button{display:flex;width:100%;gap:.6rem;align-items:center;justify-content:space-between;text-align:left;font:inherit;color:var(--ink);background:none;border:0;border-top:1px solid var(--line);padding:.5rem 0;min-height:48px;cursor:pointer}
 .lack b{display:block}.lack small{display:block;font-size:.88rem;color:var(--bad);font-weight:700}

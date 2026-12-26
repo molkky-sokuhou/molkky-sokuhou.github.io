@@ -37,7 +37,7 @@ function phase(now) {
 const nw = (t) => `<span style="white-space:nowrap">${esc(t)}</span>`;
 /* 「12月26日（土）」「朝6:00」をそれぞれ途中で折り返さない */
 function dtHtml(ms) { const t = fmtDTm(ms), i = t.indexOf('）') + 1; return nw(t.slice(0, i)) + '<wbr>' + nw(t.slice(i)); }
-const openBtn = () => ($('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">申し込む</button>' : '');
+const openBtn = () => ($('formBox').hidden && $('doneBox').hidden ? '<button type="button" class="btn main wide" id="openForm">' + (getDraft() ? '続きから申し込む' : '申し込む') + '</button>' : '');
 const closeNote = () => (E.conf.closeAt ? `<p class="note">締め切り：<wbr>${dtHtml(E.conf.closeAt)}<wbr>（枠が埋まったあとは<wbr>キャンセル待ちで<wbr>受け付けます）</p>` : '<p class="note">枠が埋まったあとは、<wbr>キャンセル待ちで<wbr>受け付けます。</p>');
 /* 先行受付中：先行の枠が埋まったらキャンセル待ちは受け付けない（ルールの preOk と同じ）ので、一般受付の案内を出す */
 const preNote = (gen) => `<p class="note">先行の枠が<wbr>埋まったあとは、<wbr>${dtHtml(gen)}からの<wbr>一般受付で<wbr>申し込めます。</p>${E.conf.closeAt ? `<p class="note">締め切り：<wbr>${dtHtml(E.conf.closeAt)}</p>` : ''}`;
@@ -129,7 +129,50 @@ function syncKind() {
   $('feeNote').firstChild.textContent = solo ? '参加費は当日、受付で払います（1人1,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。' : '参加費は当日、受付で払います（1チーム3,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。';
   renderLeft();
 }
-function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; renderState(); showForm(); }
+/* ===== 書きかけの自動保存 =====
+   この端末だけに残す。電話番号・メールアドレス・同意のチェックは残さない（連絡先を端末に残さない決まり。同意は申し込むたびに確かめてもらう）。
+   申し込みが済んだとき・「最初から入れ直す」・最後に書いてから7日で消す */
+const DK = 't3_draft_' + BOX, DRAFT_TTL = 7 * 86400e3;
+const DRAFT_TEXT = ['name', 'kana', 'm1', 'm2', 'm3', 'm4', 'rep', 'with', 'oc', 'club', 'pref'];
+function getDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DK)); if (!d) return null;
+    if (!(Math.abs(Date.now() - d.at) < DRAFT_TTL)) { localStorage.removeItem(DK); return null; }
+    return d;
+  } catch (e) { return null; }
+}
+function dropDraft() { try { localStorage.removeItem(DK); } catch (e) {} }
+function saveDraft() {
+  if (E.pend || E.sending) return;
+  const f = $('ef').elements, d = { at: Date.now(), kind: kindNow(), div: f.div.value || '', sns: f.sns.checked, local: f.local.checked };
+  DRAFT_TEXT.forEach((k) => { d[k] = f[k].value; });
+  try {
+    if (d.div || d.sns || d.local || DRAFT_TEXT.some((k) => d[k])) localStorage.setItem(DK, JSON.stringify(d)); else localStorage.removeItem(DK);
+    E.draftNg = false;
+  } catch (e) { E.draftNg = true; }
+  if (!E.restored || E.draftNg) draftNote();
+}
+function restoreDraft() {
+  if (E.pend || writing()) return;
+  const d = getDraft(); if (!d) return;
+  const f = $('ef').elements;
+  DRAFT_TEXT.forEach((k) => { if (typeof d[k] === 'string') f[k].value = d[k]; });
+  if (d.kind === 'team' || d.kind === 'solo') f.kind.value = d.kind;
+  if (d.div === 'ex' || d.div === 'bg') f.div.value = d.div;
+  f.sns.checked = d.sns === true; f.local.checked = d.local === true;
+  E.restored = true; syncKind();
+}
+function draftNote() {
+  const b = $('draftBox'), key = E.draftNg ? 'ng' : E.restored ? 'back' : 'on';
+  b.hidden = false; if (b.dataset.k === key) return; b.dataset.k = key;
+  const rest = '電話番号・<wbr>メールアドレス・<wbr>同意の<wbr>チェックは、<wbr>';
+  if (key === 'ng') b.innerHTML = '<p>この端末では<wbr>書きかけを<wbr>残せません。<wbr>最後まで<wbr>続けて<wbr>入力してください。</p>';
+  else if (key === 'back') {
+    b.innerHTML = `<p><b>前回の<wbr>続きです。</b><wbr>${rest}もう一度<wbr>入れてください。</p><button type="button" class="btn sub" id="draftClear">最初から入れ直す</button>`;
+    $('draftClear').onclick = () => { if (E.sending || E.pend) return; dropDraft(); E.restored = false; E.lack = false; $('ef').reset(); paintBad({}); setSend(''); syncKind(); syncMail(); draftNote(); };
+  } else b.innerHTML = `<p><b>途中で<wbr>やめても<wbr>大丈夫です。</b><wbr>入力した<wbr>内容は、<wbr>この端末に<wbr>7日間<wbr>残ります。</p><p>${rest}残りません。</p>`;
+}
+function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; restoreDraft(); draftNote(); renderState(); showForm(); }
 /* フォームの先頭を必ず画面に出す。なめらかな移動は、途中の描き直しやアプリ内ブラウザで止まることがあるので使わない。描き終わったあとにもう一度確かめる */
 function showForm() {
   const go = () => $('formBox').scrollIntoView({ block: 'start' });
@@ -139,7 +182,7 @@ function showForm() {
 function readForm() {
   const f = $('ef'), g = (n) => String((f.elements[n] && f.elements[n].value) || '').trim();
   const div = (document.querySelector('input[name="div"]:checked') || {}).value || '';
-  return { mail2: g('mail2').normalize('NFKC'), kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: half(g('phone')), mail: g('mail').normalize('NFKC'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, local: f.elements.local.checked, agree: f.elements.agree.checked };
+  return { mail2: g('mail2').normalize('NFKC'), kind: kindNow(), div, name: g('name'), kana: g('kana'), m1: g('m1'), m2: g('m2'), m3: g('m3'), m4: g('m4'), rep: g('rep'), with: g('with'), phone: half(g('phone')), mail: g('mail').normalize('NFKC'), oc: g('oc'), club: g('club'), pref: g('pref'), sns: f.elements.sns.checked, local: f.elements.local.checked, agree: f.elements.agree.checked, cxok: f.elements.cxok.checked };
 }
 /* 先行の上限に届いたときの文言（日付の途中で折り返さない） */
 function fullHtml(gen) { return `<p>先行受付の枠は<wbr>埋まりました。<wbr>${dtHtml(gen || generalOf(E.conf))}<wbr>からの<wbr>一般受付で<wbr>申し込めます</p>`; }
@@ -147,7 +190,7 @@ function fullHtml(gen) { return `<p>先行受付の枠は<wbr>埋まりました
 function fullBlock(v) { return !!v.div && phase(serverNow()) === 'pre' && !nearGeneral() && localLeft(v.div + '_' + v.kind) === 0; }
 function timeBlock(v) { return !v.local && phase(serverNow()) !== 'open' && !nearGeneral(); }
 /* 申し込めない理由をすべて集める（{ 欄の名前: 理由 }。画面の上から順） */
-const LABEL = { div: '部門', local: '徳島県民の条件', name: 'チーム名', kana: 'チーム名のふりがな', m1: 'メンバー 1人目', m2: 'メンバー 2人目', m3: 'メンバー 3人目', rep: '代表者の名前', phone: '電話番号', mail: 'メールアドレス', mail2: 'メールアドレス（もう一度）', oc: 'オープンチャットで使う名前', agree: '大会要項への同意' };
+const LABEL = { div: '部門', local: '徳島県民の条件', name: 'チーム名', kana: 'チーム名のふりがな', m1: 'メンバー 1人目', m2: 'メンバー 2人目', m3: 'メンバー 3人目', rep: '代表者の名前', phone: '電話番号', mail: 'メールアドレス', mail2: 'メールアドレス（もう一度）', oc: 'オープンチャットで使う名前', cxok: 'キャンセル料の確認', agree: '大会要項への同意' };
 function findBad(v) {
   const bad = {}, none = '入っていません';
   if (!v.div) bad.div = 'エキスパートかビギナーを選んでください';
@@ -164,6 +207,7 @@ function findBad(v) {
   if (!lockedMail() && !v.mail2) bad.mail2 = none;
   else if (!lockedMail() && !bad.mail && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上のメールアドレスと違っています';
   if (!v.oc) bad.oc = none;
+  if (!v.cxok) bad.cxok = 'キャンセル料の表を読んで、チェックを入れてください';
   if (!v.agree) bad.agree = 'チェックが入っていません';
   return bad;
 }
@@ -254,7 +298,7 @@ async function send() {
       }
     }
     if (!check(v)) return;
-    v.phone = half(v.phone); v.mail = normMail(v.mail); /* 画面に見えているアドレスで送る（黙って別のアドレスに替えない） */ delete v.mail2; delete v.agree;
+    v.phone = half(v.phone); v.mail = normMail(v.mail); /* 画面に見えているアドレスで送る（黙って別のアドレスに替えない） */ delete v.mail2; delete v.agree; delete v.cxok;
     pend = E.pend = { key: randKey(20), form: v };
     try { localStorage.setItem(LK, JSON.stringify(pend)); } catch (e) {}
   }
@@ -294,6 +338,7 @@ async function send() {
     const r = await Promise.race([result(), deadline]);
     /* 端末に覚える記録は、受付番号・部門・種類・状態・伏せたメールアドレスだけ（名前は、この画面を出している間だけ手元に持つ。
        確認メールは、いま手元にある v.mail で送る） */
+    dropDraft(); E.restored = false;
     E.pend = null; E.done = Object.assign(doneRecord(Object.assign({ mail: v.mail }, r)), { name: v.kind === 'team' ? v.name : v.rep });
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(doneRecord(E.done))); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
@@ -564,7 +609,7 @@ async function start() {
   if (!E.conf) E.conf = { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false };
   const bp = ready();
   $('ef').onsubmit = trySend;
-  ['input', 'change'].forEach((n) => $('ef').addEventListener(n, relack));
+  ['input', 'change'].forEach((n) => $('ef').addEventListener(n, () => { saveDraft(); relack(); }));
   document.querySelectorAll('input[name="kind"]').forEach((r) => { r.onchange = syncKind; });
   $('cancelForm').onclick = () => { if (E.sending) return; E.lack = false; paintBad({}); if (!E.pend) setSend(''); $('formBox').hidden = true; renderState(); };
   document.querySelectorAll('[data-ldiv]').forEach((b) => { b.onclick = () => { E.ldiv = b.dataset.ldiv; renderList(); }; });

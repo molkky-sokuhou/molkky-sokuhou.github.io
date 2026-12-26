@@ -14,6 +14,7 @@
     <h2 class="bar">申し込み</h2>
     <form id="ef" novalidate>
       <p class="reqnote"><span class="req">必須</span>の<wbr>項目を<wbr>すべて入れると<wbr>申し込めます。</p>
+      <div class="draft" id="draftBox" hidden></div>
       <fieldset class="seg2"><legend>申し込みのしかた</legend>
         <label class="pick"><input type="radio" name="kind" value="team" checked><span><b>チームで申し込む</b><small>3人＋<wbr>補欠1人まで</small></span></label>
         <label class="pick"><input type="radio" name="kind" value="solo"><span><b>1人・2人で<wbr>申し込む</b><small>運営が<wbr>ほかの人と<wbr>3人チームを<wbr>組みます</small></span></label>
@@ -57,7 +58,8 @@
         <table><tr><th>2月27日まで</th><td>無料</td></tr><tr><th>2月28日〜<wbr>3月19日</th><td><b id="cxHalf">1,500円</b><small>参加費の半額</small></td></tr><tr><th>3月20日〜当日<small>無断欠場を含む</small></th><td><b id="cxFull">3,000円</b><small>参加費の全額</small></td></tr></table>
         <p><b>天候で中止に<wbr>なった場合</b><br>それまでに<wbr>かかった費用<wbr>（会場費・<wbr>セットの<wbr>レンタル代など）を<wbr>エントリーした<wbr>チーム数で<wbr>割った額を、<wbr>後日<wbr>ご請求します<wbr>（個人エントリーの方は、<wbr>その3分の1）。</p>
         <p><b>当日、<wbr>雨や雷で<wbr>途中で<wbr>打ち切った場合</b><br>参加費は<wbr>お返ししません。</p>
-        <p class="note">要項の全文：<a href="youkou-ex.html" target="_blank" rel="noopener">エキスパート</a>　<a href="youkou-bg.html" target="_blank" rel="noopener">ビギナー</a></p></div>
+        <p class="note">要項の全文：<a href="youkou-ex.html" target="_blank" rel="noopener">エキスパート</a>　<a href="youkou-bg.html" target="_blank" rel="noopener">ビギナー</a></p>
+        <label class="ck"><input type="checkbox" name="cxok" required> <span><span class="req">必須</span>キャンセル料が<wbr>かかることを<wbr>理解しました</span></label><p class="err" id="e_cxok" hidden></p></div>
       <label class="ck"><input type="checkbox" name="agree" required> <span><span class="req">必須</span>大会要項（キャンセル料・天候による中止を含む）を<wbr>読んで、同意します</span></label><p class="err" id="e_agree" hidden></p>
       <p class="note" id="feeNote">参加費は当日、受付で払います（1チーム3,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。</p>
       <div class="sendbox" id="sendBox" role="alert" tabindex="-1" hidden></div>
