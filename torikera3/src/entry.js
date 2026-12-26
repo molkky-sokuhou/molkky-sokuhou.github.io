@@ -301,6 +301,7 @@ async function send() {
     }
     if (!check(v)) return;
     v.phone = half(v.phone); v.mail = normMail(v.mail); /* 画面に見えているアドレスで送る（黙って別のアドレスに替えない） */ delete v.mail2; delete v.agree; delete v.cxok; if (E.again && E.again === v.mail) v.again = true; // 確かめたアドレスと同じときだけ
+    if (v.kind === 'team') v.pin = randPin(); // 先に決めておく：返事が届かず確かめ直したときも、完了の画面に同じPINを出せる
     pend = E.pend = { key: randKey(20), form: v };
     try { localStorage.setItem(LK, JSON.stringify(pend)); } catch (e) {}
   }
@@ -343,7 +344,7 @@ async function send() {
     /* 送った申し込みの書きかけだけを消す（別のタブで書いている、ほかの申し込みの分は残す） */
     const dr = getDraft(); if (dr && dr.rep.trim() === v.rep && (v.kind === 'solo' || dr.name.trim() === v.name)) dropDraft();
     E.restored = false;
-    E.pend = null; E.done = Object.assign(doneRecord(Object.assign({ mail: v.mail }, r)), { name: v.kind === 'team' ? v.name : v.rep });
+    E.pend = null; E.done = Object.assign(doneRecord(Object.assign({ mail: v.mail }, r)), { name: v.kind === 'team' ? v.name : v.rep, pin: v.kind === 'team' && v.pin || '' }); // PIN はこの画面を出している間だけ（doneRecord に入れない）
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(doneRecord(E.done))); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
     showDone(true, v.mail);
@@ -392,7 +393,8 @@ function showDone(fresh, fullMail) {
   const st = pub ? pub.status : d.status, rank = pub && pub.status === 'wait' ? waitRank(E.pubs, pub) : 0;
   $('formBox').hidden = true; $('doneBox').hidden = false;
   $('doneBox').innerHTML = `<h2 class="bar">${st === 'ok' ? '受け付けました' : st === 'wait' ? 'キャンセル待ちで受け付けました' : '取り消し済みの申し込み'}</h2>
-    <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${divisionLabel(d.div, d.kind)}</dd>${nm ? `<dt>名前</dt><dd>${esc(nm)}</dd>` : ''}<dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd></dl>
+    <dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(d.no)}</dd><dt>部門</dt><dd>${divisionLabel(d.div, d.kind)}</dd>${nm ? `<dt>名前</dt><dd>${esc(nm)}</dd>` : ''}<dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank || ''}番目</b>` : '取り消し'}</dd>${d.pin && st === 'ok' ? `<dt>PIN</dt><dd class="pin">${esc(d.pin)}</dd>` : ''}</dl>
+    ${d.pin && st === 'ok' ? '<p class="note"><b>PINは<wbr>大会当日、<wbr>結果を<wbr>入れるときに<wbr>使います。</b><wbr>チームの外の<wbr>人には<wbr>見せないでください。<wbr>この画面を<wbr>閉じたあとは、<wbr>確認の<wbr>メールの<wbr>リンクから<wbr>見られます。</p>' : ''}
     <p><b>この画面を<wbr>スクリーンショットで<wbr>残してください。</b></p>
     <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail, false, d.kind === 'solo', st === 'wait'))}</div>
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}${st === 'wait' ? `<p class="note ctc" data-ctc="wait">${contactText(true)}</p>` : ''}
@@ -635,7 +637,7 @@ async function start() {
   try { E.pend = JSON.parse(localStorage.getItem(LK)); } catch (e) {}
   if (E.pend) { openForm(); trySend(); }
   else if (localStorage.getItem(LD)) showDone(false);
-  initVersion(() => !E.sending && !writing() && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))); // 先に「切り替えてよいとき」を決めてから
+  initVersion(() => !E.sending && !writing() && !(E.done && E.done.pin && !$('doneBox').hidden) && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))); // 先に「切り替えてよいとき」を決めてから
   syncClock().then(() => renderState()); // ページを開いたときに、サーバーの時刻とのずれを求める（版の確認と1回の通信で）
   window.addEventListener('online', () => { if (E.pend && !E.sending) trySend(); });
   let last = '';

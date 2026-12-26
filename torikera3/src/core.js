@@ -687,7 +687,7 @@ async function submitOnce(B, form, key, byStaff, seen) {
     const room = p.conf < p.cap && p.wait === 0;
     if (!byStaff && waitFull(p, pool)) { const e = new Error('wait-full'); e.code = 'wait-full'; throw e; }
     const seq = p.seq + 1, no = PREFIX[pool] + seq, wno = room ? 0 : p.wseq + 1, status = room ? 'ok' : 'wait';
-    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, local: !!form.local, pin: randPin(), at: TS, dev: byStaff ? 'staff' : '' };
+    const d = { key, pool, div: form.div, kind: form.kind, no, seq, status, wno, rep: form.rep, phone: form.phone, mail, oc: form.oc, club: form.club || '', pref: form.pref || '', sns: !!form.sns, local: !!form.local, pin: /^[0-9]{6}$/.test(form.pin || '') ? form.pin : randPin(), at: TS, dev: byStaff ? 'staff' : '' };
     if (form.kind === 'team') Object.assign(d, { name: form.name, kana: form.kana, nameKey: nk, m1: form.m1, m2: form.m2, m3: form.m3, m4: form.m4 || '' });
     else d.with = form.with || '';
     const q = Array.isArray(p.q) ? p.q : [];
