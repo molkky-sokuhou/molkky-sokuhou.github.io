@@ -44,6 +44,7 @@
       <div id="soloF" hidden><p class="note">2人で<wbr>参加するときは、<wbr>1人ずつ<wbr>申し込み、<wbr>『一緒に組みたい人』に<wbr>相手の名前を<wbr>書いてください。<wbr>参加費は<wbr>1人1,000円です</p><label class="fl">一緒に組みたい人（いれば）<span class="opt">任意</span><input name="with" maxlength="80" placeholder="例：○○さんと一緒に"></label></div>
       <label class="fl">電話番号<span class="req">必須</span><input required name="phone" inputmode="tel" maxlength="20" autocomplete="tel"></label><p class="err" id="e_phone" hidden></p>
       <label class="fl">メールアドレス<span class="req">必須</span><input required name="mail" type="email" inputmode="email" maxlength="120" autocomplete="email"></label><p class="err" id="e_mail" hidden></p>
+      <p class="note">1つの<wbr>アドレスで<wbr>申し込めるのは<wbr>1件です。</p>
       <p class="note" id="mailVerified" hidden></p>
       <label class="fl" id="mail2L">確認のため、もう一度<span class="req">必須</span><input required name="mail2" type="email" inputmode="email" maxlength="120" autocomplete="off"></label><p class="err" id="e_mail2" hidden></p>
       <div class="mailwarn"><p><b>申し込みのあと、このアドレスに確認のメールが届きます。</b>メールのリンクを開くと、申し込みの内容が見られ、参加が確定した人にはPIN・オープンチャットの案内も出ます（個人エントリーのPINは、チームが決まってからお知らせします）。</p><p class="hot">アドレスを打ち間違えると、ほかの人に届いてしまいます。入力の誤りは、申し込んだ人の責任になります。</p><p><b>迷惑メールのフォルダに<wbr>入ることが<wbr>多いです。</b>差出人は <span class="addr">noreply@<wbr>torikera3-afec3.<wbr>firebaseapp.com</span> です。</p><p class="note">受付開始の前に、下の「申し込みの確認」で、メールが届くことを確かめておくのがおすすめです。確かめた端末では、そのアドレスで申し込めます。</p></div>
@@ -51,6 +52,12 @@
       <label class="fl">所属チーム（あれば）<span class="opt">任意</span><input name="club" maxlength="40"></label>
       <label class="fl">地域（都道府県）<span class="opt">任意</span><input name="pref" maxlength="10" placeholder="例：徳島県"></label>
       <label class="ck"><input type="checkbox" name="sns"> <span>大会の写真や結果を<wbr>SNSに載せてもよい<span class="opt">任意</span></span></label>
+      <div class="cx"><h3>申し込む前に<wbr>必ず<wbr>読んでください</h3>
+        <p><b>キャンセル料</b>（取り消した日で<wbr>決まります）</p>
+        <table><tr><th>2月27日まで</th><td>無料</td></tr><tr><th>2月28日〜<wbr>3月19日</th><td><b id="cxHalf">1,500円</b><small>参加費の半額</small></td></tr><tr><th>3月20日〜当日<small>無断欠場を含む</small></th><td><b id="cxFull">3,000円</b><small>参加費の全額</small></td></tr></table>
+        <p><b>天候で中止に<wbr>なった場合</b><br>それまでに<wbr>かかった費用<wbr>（会場費・<wbr>セットの<wbr>レンタル代など）を<wbr>エントリーした<wbr>チーム数で<wbr>割った額を、<wbr>後日<wbr>ご請求します<wbr>（個人エントリーの方は、<wbr>その3分の1）。</p>
+        <p><b>当日、<wbr>雨や雷で<wbr>途中で<wbr>打ち切った場合</b><br>参加費は<wbr>お返ししません。</p>
+        <p class="note">要項の全文：<a href="youkou-ex.html" target="_blank" rel="noopener">エキスパート</a>　<a href="youkou-bg.html" target="_blank" rel="noopener">ビギナー</a></p></div>
       <label class="ck"><input type="checkbox" name="agree" required> <span><span class="req">必須</span>大会要項（キャンセル料・天候による中止を含む）を<wbr>読んで、同意します</span></label><p class="err" id="e_agree" hidden></p>
       <p class="note" id="feeNote">参加費は当日、受付で払います（1チーム3,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。</p>
       <div class="sendbox" id="sendBox" role="alert" tabindex="-1" hidden></div>

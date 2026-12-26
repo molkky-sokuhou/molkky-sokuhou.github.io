@@ -103,7 +103,8 @@ function randKey(n) { const a = new Uint8Array(n || 20); crypto.getRandomValues(
 function randPin() { const a = new Uint32Array(1); for (;;) { crypto.getRandomValues(a); if (a[0] < 4294000000) return String(a[0] % 1000000).padStart(6, '0'); } }
 function normMail(s) { return String(s || '').trim().toLowerCase(); }
 /* チーム名の重複よけの形：小文字にして空白（半角・全角）を除く。ルールでも同じ形かを確かめる */
-function nameKey(s) { return String(s || '').toLowerCase().replace(/[ \u3000]/g, ''); }
+/* 小文字にするのは半角の英字だけ：Firestore のルールの lower() は全角や Ö などを小文字にしないので、そろえないと「権限なし」で断られる（2026-12-26 エミュレーターで確認） */
+function nameKey(s) { return String(s || '').replace(/[A-Z]/g, (c) => c.toLowerCase()).replace(/[ \u3000]/g, ''); }
 function toast(msg, bad) {
   let t = $('toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
@@ -255,7 +256,7 @@ function fakeRules(before, after, writes, auth, now, staffList) {
       const bq = get(b, 'q', []), room = b.conf < b.cap && b.wait === 0;
       const okKeys = ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4', 'rep', 'phone', 'mail', 'oc', 'club', 'pref', 'with', 'sns', 'local', 'pin', 'at', 'dev'];
       const teamOk = rq(get(d, 'name', ''), 30) && rq(get(d, 'kana', ''), 40) && rq(get(d, 'm1', ''), 40) && rq(get(d, 'm2', ''), 40) && rq(get(d, 'm3', ''), 40) && opt(d, 'm4', 40)
-        && get(d, 'nameKey', '') === String(d.name).toLowerCase().replace(/[ \u3000]/g, '') && d.nameKey.length > 0 && !('with' in d);
+        && get(d, 'nameKey', '') === String(d.name).replace(/[A-Z]/g, (c) => c.toLowerCase()).replace(/[ \u3000]/g, '') && d.nameKey.length > 0 && !('with' in d);
       const soloOk = opt(d, 'with', 80) && !['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4'].some((k) => k in d);
       const ok = Object.keys(d).every((k) => okKeys.includes(k))
         && ['key', 'pool', 'div', 'kind', 'no', 'seq', 'status', 'wno', 'rep', 'phone', 'mail', 'oc', 'pin', 'at', 'sns', 'local'].every((k) => k in d)

@@ -125,6 +125,7 @@ function syncKind() {
   $('teamF').hidden = solo; $('soloF').hidden = !solo;
   $('repL').textContent = solo ? '名前' : '代表者の名前';
   syncLocal();
+  $('cxHalf').textContent = solo ? '500円' : '1,500円'; $('cxFull').textContent = solo ? '1,000円' : '3,000円';
   $('feeNote').firstChild.textContent = solo ? '参加費は当日、受付で払います（1人1,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。' : '参加費は当日、受付で払います（1チーム3,000円）。おつりのいらないように用意してください。入れてもらった情報は、大会の運営と連絡にだけ使い、大会の1か月後に消します。';
   renderLeft();
 }
@@ -160,8 +161,8 @@ function findBad(v) {
   if (!v.phone) bad.phone = none; else if (!/^[0-9+()\- ]{8,20}$/.test(v.phone)) bad.phone = '数字とハイフンで入れてください';
   if (!v.mail) bad.mail = none;
   else if (!/^[^@\s\/]+@[^@\s\/]+\.[^@\s\/]+$/.test(v.mail)) bad.mail = 'メールアドレスの形を確かめてください';
-  if (!verifiedMail() && !v.mail2) bad.mail2 = none;
-  else if (!verifiedMail() && !bad.mail && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上のメールアドレスと違っています';
+  if (!lockedMail() && !v.mail2) bad.mail2 = none;
+  else if (!lockedMail() && !bad.mail && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上のメールアドレスと違っています';
   if (!v.oc) bad.oc = none;
   if (!v.agree) bad.agree = 'チェックが入っていません';
   return bad;
@@ -199,19 +200,31 @@ function check(v) {
 }
 /* メールの確認を済ませた端末では、そのアドレスで申し込む（ルールでも同じアドレスかを確かめる） */
 function verifiedMail() { return E.me && E.me.verified ? E.me.email : ''; }
+/* 申し込みフォームのメール欄を固定するアドレス。確かめたアドレスでも、もう申し込みがあれば固定しない（1つのアドレスで1件なので、2件目は別のアドレスを入れてもらう） */
+function lockedMail() { const m = verifiedMail(); return E.usedMail && E.usedMail === m ? '' : m; }
 function syncMail() {
-  const m = verifiedMail(), f = $('ef');
+  const m = lockedMail(), f = $('ef'), used = !m && verifiedMail();
+  if (!m && f.elements.mail.readOnly) f.elements.mail.value = ''; // 固定を外したら空にして、入れられるようにする
   f.elements.mail.readOnly = !!m; if (m) f.elements.mail.value = m;
   $('mail2L').hidden = !!m;
-  $('mailVerified').hidden = !m;
-  $('mailVerified').innerHTML = m ? '✓ このアドレスは確認済みです。<button type="button" class="lnk" id="mailOther">別のアドレスで申し込む</button>' : '';
+  $('mailVerified').hidden = !m && !used;
+  $('mailVerified').innerHTML = m ? '✓ このアドレスは確認済みです。<button type="button" class="lnk" id="mailOther">別のアドレスで申し込む</button>' : used ? `<b>${esc(used)}</b> は<wbr>申し込み済みです。<wbr>別の<wbr>メールアドレスを<wbr>入れてください。` : '';
   if (m) $('mailOther').onclick = () => B.logout();
 }
 function half(s) { return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー－―‐‑‒–−ｰ]/g, '-').replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/\u3000/g, ' ').replace(/[＋]/g, '+'); }
 function setSend(html, cls) { const b = $('sendBox'); b.hidden = !html; b.className = 'sendbox ' + (cls || ''); b.innerHTML = html || ''; }
 const activeEntries = new Map();
-async function send(ev) {
-  if (ev) ev.preventDefault();
+/* 送る・送り直す・確かめ直すは、すべてここを通る。思わぬエラーでも、何も出ないまま止まらない。終わったら、結果の枠を必ず画面の中に出す */
+async function trySend(ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  try { await send(); } catch (e) {
+    E.sending = false; $('sendBtn').disabled = false;
+    setSend(`<p><b>申し込みできませんでした。</b><wbr>画面を開き直して、<wbr>もう一度お試しください。</p><p class="note">（${esc((e && (e.code || e.message)) || '')}）</p>`, 'bad');
+  }
+  const b = $('sendBox'); if (b.hidden || $('formBox').hidden) return;
+  const y = b.getBoundingClientRect(); if (y.top > innerHeight - 80 || y.bottom < 80) b.scrollIntoView({ block: 'center' });
+}
+async function send() {
   if (E.sending) return;
   /* 送り直しは、この画面で作った申し込み（または開き直したときに残っていた申し込み）だけ */
   let pend = E.pend;
@@ -236,12 +249,12 @@ async function send(ev) {
       E.sending = false; $('sendBtn').disabled = false; setSend('');
       if (fail) {
         setSend(`<p>${what === 'conf' ? '受付の時刻を' : '空きを'}<wbr>確かめられませんでした。<wbr>電波を確かめて、<wbr>もう一度<wbr>確かめてください。</p><button type="button" class="btn main" id="recheck">もう一度確かめる</button>`, 'warn');
-        $('recheck').onclick = () => send();
+        $('recheck').onclick = trySend;
         return;
       }
     }
     if (!check(v)) return;
-    v.phone = half(v.phone); v.mail = normMail(verifiedMail() || v.mail); delete v.mail2; delete v.agree;
+    v.phone = half(v.phone); v.mail = normMail(v.mail); /* 画面に見えているアドレスで送る（黙って別のアドレスに替えない） */ delete v.mail2; delete v.agree;
     pend = E.pend = { key: randKey(20), form: v };
     try { localStorage.setItem(LK, JSON.stringify(pend)); } catch (e) {}
   }
@@ -264,6 +277,8 @@ async function send(ev) {
       if (previous) return previous;
       if (!watching) throw Object.assign(new Error(), { code: 'deadline-exceeded' });
     }
+    /* 確かめたアドレスと違うアドレスで申し込むときは、先にその確認を終える（ルールは、確かめたアドレスと同じかを見る） */
+    if (verifiedMail() && v.mail !== verifiedMail()) await B.logout();
     const submit = () => submitEntry(B, v, pend.key, false, onRetry);
     const task = navigator.locks
       ? navigator.locks.request('t3-entry-' + BOX + '-' + pend.key, submit)
@@ -283,13 +298,15 @@ async function send(ev) {
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(doneRecord(E.done))); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
     showDone(true, v.mail);
+    E.usedMail = v.mail; // このアドレスは申し込み済み（一覧の読み込みを待たずに、2件目を別のアドレスで始められるように）
+    if (verifiedMail()) loadMine();
   } catch (e) {
     E.sending = false; $('sendBtn').disabled = false;
     const t = errText(e);
     if (e && e.code === 'local-full') { E.pend = null; try { localStorage.removeItem(LK); } catch (x) {} setSend(fullHtml(e.gen), 'bad'); return; }
     if (t === 'NET') {
       setSend(`<p><b>送信の結果を確認できていません。</b>申し込みが届いているかを再確認します。</p><p class="note">電波が戻ると自動で確かめます。同じ申し込みが2つになることはありません。</p><button type="button" class="btn main" id="resend">いま確かめる</button>`, 'warn');
-      $('resend').onclick = send;
+      $('resend').onclick = trySend;
     } else {
       E.pend = null; try { localStorage.removeItem(LK); } catch (x) {}
       setSend(`<p><b>申し込みできませんでした</b></p><p>${esc(t)}</p>${e && e.code ? `<p class="note">（理由の番号：${esc(e.code)}）</p>` : ''}`, 'bad');
@@ -325,7 +342,7 @@ function showDone(fresh, fullMail) {
     <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail, false, d.kind === 'solo', st === 'wait'))}</div>
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}${st === 'wait' ? `<p class="note ctc" data-ctc="wait">${contactText(true)}</p>` : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
-  $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); E.lack = false; paintBad({}); setSend(''); syncKind(); $('doneBox').hidden = true; openForm(); };
+  $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); E.lack = false; paintBad({}); setSend(''); syncKind(); syncMail(); $('doneBox').hidden = true; openForm(); };
   if (fresh && fullMail) sendLink(fullMail, true);
   renderState();
   if (fresh) $('doneBox').scrollIntoView({ block: 'start' }); // 長いフォームが閉じたあと、受付番号が画面の外に出ないように
@@ -416,7 +433,7 @@ async function loadMine() {
   let rows = null;
   try { rows = await B.list(ROOT + '/ent', 'mail', who); } catch (e) { if (seq !== E.loadSeq) return; E.myErr = true; E.myEnt = null; renderCheck(); return; }
   if (seq !== E.loadSeq || !E.me || E.me.email !== who) return;
-  E.myEnt = rows.sort((a, b) => (a.status === 'cancel') - (b.status === 'cancel'))[0] || null;
+  E.myEnt = rows.sort((a, b) => (a.status === 'cancel') - (b.status === 'cancel'))[0] || null; if (E.myEnt) E.usedMail = who; syncMail();
   if (E.myEnt && E.myEnt.status === 'ok') { try { const s2 = await B.get(ROOT + '/sec/oc'); if (seq !== E.loadSeq) return; E.oc = (s2 && s2.url) || ''; } catch (e) { E.oc = ''; } }
   renderCheck();
 }
@@ -546,21 +563,20 @@ async function start() {
   loadCache();
   if (!E.conf) E.conf = { openAt: DEFAULT_OPEN, closeAt: 0, stopped: false };
   const bp = ready();
-  /* 思わぬエラーでも、何も出ないまま止まらない */
-  $('ef').onsubmit = (ev) => { ev.preventDefault(); send().catch((e) => { E.sending = false; $('sendBtn').disabled = false; setSend(`<p><b>申し込みできませんでした。</b><wbr>画面を開き直して、<wbr>もう一度お試しください。</p><p class="note">（${esc((e && (e.code || e.message)) || '')}）</p>`, 'bad'); }); };
+  $('ef').onsubmit = trySend;
   ['input', 'change'].forEach((n) => $('ef').addEventListener(n, relack));
   document.querySelectorAll('input[name="kind"]').forEach((r) => { r.onchange = syncKind; });
-  $('cancelForm').onclick = () => { E.lack = false; paintBad({}); setSend(''); $('formBox').hidden = true; renderState(); };
+  $('cancelForm').onclick = () => { if (E.sending) return; E.lack = false; paintBad({}); if (!E.pend) setSend(''); $('formBox').hidden = true; renderState(); };
   document.querySelectorAll('[data-ldiv]').forEach((b) => { b.onclick = () => { E.ldiv = b.dataset.ldiv; renderList(); }; });
   /* 「申し込みの確認」を触ったら、メールのリンクを送るための auth を先に読み込み始める */
   $('check').addEventListener('focusin', () => { ready().then((b) => b.loadAuth()).catch(() => {}); });
   syncKind(); renderState(); renderList(); renderCheck(); renderFresh();
   try { E.pend = JSON.parse(localStorage.getItem(LK)); } catch (e) {}
-  if (E.pend) { openForm(); send(); }
+  if (E.pend) { openForm(); trySend(); }
   else if (localStorage.getItem(LD)) showDone(false);
   initVersion(() => !E.sending && !writing() && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))); // 先に「切り替えてよいとき」を決めてから
   syncClock().then(() => renderState()); // ページを開いたときに、サーバーの時刻とのずれを求める（版の確認と1回の通信で）
-  window.addEventListener('online', () => { if (E.pend && !E.sending) send(); });
+  window.addEventListener('online', () => { if (E.pend && !E.sending) trySend(); });
   let last = '';
   /* 受付前のカウントダウンは、表示が変わるときだけ描き直す（1日以上前は分まで、それより近いと秒まで） */
   setInterval(() => { const now = serverNow(), ph = phase(now), left = (E.conf && E.conf.openAt || 0) - now;
