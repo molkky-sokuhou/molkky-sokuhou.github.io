@@ -185,7 +185,7 @@ function renderList() {
       <div class="eh"><span class="tag ${x.div}">${DIVS[x.div]}・${KINDS[x.kind]}</span><span class="st">${x.status === 'ok' ? '確定' : x.status === 'wait' ? `待ち${rank}番目` : '取り消し'}</span>${x.dev === 'staff' ? '<span class="tag">代理</span>' : ''}${x.inv ? '<span>参加費なし</span>' : ''}</div>
       ${team ? `<p class="ct">ふりがな：${esc(x.kana)}</p>` : x.with && x.team ? `<p class="ct">一緒に：${esc(x.with)}</p>` : ''}
       <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}・徳島県民の条件 ${x.local ? 'あり' : x.local === false ? 'なし' : '—'}</p>
-      <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　${x.kind === 'team' || x.team ? `PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button>` : 'PIN：チームが決まってから'}${x.kind === 'solo' && x.team ? '（' + esc(x.team.name) + '）' : ''}</p>
+      <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　${x.kind === 'team' || x.team ? `PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button>` : 'PIN：チームが決まってから'}${x.kind === 'solo' && x.team ? '（' + esc(x.team.name) + '）' : ''}${x.memAt ? '<br>メンバーを本人が変更 ' + esc(fmtDT(x.memAt)) : ''}</p>
       <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" data-seen="${esc(x.status + ' ' + x.mail)}" ${told(x) ? 'checked' : ''}> 連絡済み${autoTold(x) ? '（自動メール）' : ''}</label>
         <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
       <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub" data-guide="${esc(x.key)}">案内メール</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}${x.kind === 'team' ? `<label class="ck invck"><input type="checkbox" data-inv="${esc(x.key)}" ${x.inv ? 'checked' : ''}> 招待</label>` : ''}</div>
@@ -652,11 +652,18 @@ async function checkRules() {
     /* 古い・確かめられないと分かったときも、下の再確認の予約を通ってから戻る */
     if (cur) { try { await B.get('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'ok' : 'err'; } }
   } catch (e) { RS.state = 'err'; }
-  renderSys();
+  renderSys(); flagRules();
+  /* 公開が行き渡るまで確かめ直す（行き渡ったら、参加者の「メンバーの変更」が出る） */
+  if (!A.ownerOnly && RS.reenter) { if (RS.state === 'ok') RS.reenter = false; else if (RS.state !== 'newer') { clearTimeout(RS.again); RS.again = setTimeout(checkRules, 15000); } }
   /* 名簿が読めずにルールの公開だけを出していたとき、公開が行き渡ったら、いつもの運営画面に入り直す */
   if (A.ownerOnly && RS.reenter && RS.state === 'ok') { RS.reenter = false; enter(); }
   else if (A.ownerOnly && RS.reenter && (RS.state === 'old' || RS.state === 'err')) { clearTimeout(RS.again); RS.again = setTimeout(checkRules, 15000); }
   return RS.state;
+}
+/* 公開済みのルールの版を受付設定に書いておく。参加者の画面は、版11が公開されてから「メンバーの変更」を出す */
+function flagRules() {
+  if (!A.staff || RS.state !== 'ok' || !A.conf || A.conf.rules >= RULES_NO) return;
+  B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { rules: RULES_NO } }]).catch(() => {});
 }
 function renderSys() {
   renderPurge();
@@ -751,7 +758,7 @@ async function enter() {
   checkRules();
 }
 function startSubs() {
-  A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); }));
+  A.unsub.push(B.subDoc(ROOT + '/conf/entry', (c) => { A.conf = c; renderStatus(); renderConf(); flagRules(); }));
   POOLS.forEach((p) => A.unsub.push(B.subDoc(ROOT + '/pools/' + p, (x) => { A.pools[p] = x; renderStatus(); renderConf(); renderList(); fixQueues(); })));
   A.unsub.push(B.subCol(ROOT + '/ent', (rows, meta) => { A.ents = rows.filter(Boolean); A.entsLoaded = true; A.entMeta = meta; renderList(); fixQueues(); schedulePubSum(meta); }, () => { if (A.staff) toast('申込を読めませんでした', true); }, true));
   A.unsub.push(B.subDoc(ROOT + '/conf/pubsum', (x) => { A.pubsum = x; }, () => {}));

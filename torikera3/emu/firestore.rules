@@ -1,5 +1,5 @@
 rules_version = '2';
-// トリケラスリー2歩目 エントリー  ルールの版 10
+// トリケラスリー2歩目 エントリー  ルールの版 11
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null && request.auth.token.email_verified == true; }
@@ -60,6 +60,17 @@ service cloud.firestore {
         && key in mailKeys(getAfter(P(box, 'mail', d.mail)).data)
         && (d.kind == 'solo' || getAfter(P(box, 'name', d.div + '_' + d.nameKey)).data.key == key);
     }
+    // メンバーの変更（版11）：変えられるのはメンバーの名前だけ。申込のメールで確かめた本人か、PIN を知っている人。大会の前の日まで。
+    // PIN は「PIN_毎回変わる文字（memK）」の形で一緒に書かせて照合する（memK が前と同じなら断るので、PIN を省いた書き込みは通らない）
+    function memOk(box, b, a) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return b.kind == 'team' && b.status in ['ok', 'wait'] && c.get('purging', false) != true
+        && request.time.toMillis() < c.get('memUntil', 1806073200000)
+        && a.diff(b).affectedKeys().hasOnly(['m1','m2','m3','m4','memAt','memK','memP'])
+        && req(a.m1, 40) && req(a.m2, 40) && req(a.m3, 40) && opt(a, 'm4', 40) && a.memAt == request.time
+        && ((signed() && b.mail == request.auth.token.email && !a.diff(b).affectedKeys().hasAny(['memK','memP']))
+          || (s(a.get('memK', ''), 40) && a.memK.size() >= 10 && a.memK != b.get('memK', '') && a.get('memP', '') == b.pin + '_' + a.memK));
+    }
     function newEnt(box, key) { return key is string && !exists(P(box, 'ent', key)) && existsAfter(P(box, 'ent', key)); }
     function pubOk(box, key, d) {
       let e = getAfter(P(box, 'ent', key)).data;
@@ -80,7 +91,7 @@ service cloud.firestore {
         && n == k.concat([n[k.size()]]) && newEnt(box, n[k.size()]) && getAfter(P(box, 'ent', n[k.size()])).data.mail == m;
     }
     match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
-    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 10; }
+    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 11; }
     match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
     match /t3/{box}/pools/{p} {
       allow read: if true;
@@ -93,7 +104,8 @@ service cloud.firestore {
     match /t3/{box}/ent/{key} {
       allow get, list: if isStaff() || (signed() && resource.data.mail == request.auth.token.email);
       allow create: if isStaff() || (openNow(box) && entOk(box, key, request.resource.data));
-      allow update, delete: if isStaff();
+      allow update: if isStaff() || memOk(box, resource.data, request.resource.data);
+      allow delete: if isStaff();
     }
     match /t3/{box}/pub/{key} {
       allow read: if true;

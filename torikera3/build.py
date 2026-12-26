@@ -79,6 +79,8 @@ _rules = re.search(r"const RULES = `(.*?)`;", _core, re.S).group(1)
 _dayr = re.search(r"const DAY_RULES = `(.*?)`;", _day, re.S).group(1)
 _no = re.search(r"const RULES_NO = (\d+)", _core).group(1)
 _gm = re.search(r"const GENERAL_MS_IN_RULES = (\d+)", _core).group(1)
+_mu = re.search(r"const MEM_UNTIL = (\d+)", _core).group(1)
+_rules = _rules.replace('${MEM_UNTIL}', _mu)
 _rules = _rules.replace('${DAY_RULES}', _dayr).replace('${RULES_NO}', _no).replace('${GENERAL_MS_IN_RULES}', _gm).replace('__OWNER__', 'owner@example.com')
 assert '${' not in _rules, 'ルールに埋め込みが残っています'
 (H / 'emu').mkdir(exist_ok=True)

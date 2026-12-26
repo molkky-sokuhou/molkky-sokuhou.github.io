@@ -14,7 +14,7 @@ const firebaseConfig = {
    はじく（強制）かどうかは Firebase のコンソールで切り替える。同じプロジェクトを使う帳簿（choubo-src/build.py の APPCHECK）にも同じキーを入れてから強制にする */
 const APPCHECK_KEY = '';
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 10; // 版10：同じメールアドレスで8件まで申し込める（mail の keys）
+const RULES_NO = 11; // 版11：チームが自分でメンバーを変えられる（ent の m1〜m4）。版10：同じメールアドレスで8件まで（mail の keys）
 // 版9：キャンセル待ちの上限（waitCap）を足した（版8：大会当日のデータ）
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
@@ -35,6 +35,9 @@ const DEFAULT_OPEN = Date.parse('2026-12-26T06:00:00+09:00'); // 徳島県民の
 /* 一般受付（県外の人も申し込める）の開始。受付設定に generalAt がないときはこの日時（ルールにも同じ数を書く） */
 const DEFAULT_GENERAL = Date.parse('2027-01-26T06:00:00+09:00');
 const GENERAL_MS_IN_RULES = 1800910800000; // = DEFAULT_GENERAL
+/* チームが自分でメンバーを変えられるのは大会の前の日まで（受付設定の memUntil があればそちら。ルールにも同じ数を書く） */
+const MEM_UNTIL = 1806073200000; // 2027-03-27T00:00:00+09:00
+function memUntilOf(c) { return c && typeof c.memUntil === 'number' ? c.memUntil : MEM_UNTIL; }
 function generalOf(c) { return c && c.generalAt ? c.generalAt : DEFAULT_GENERAL; }
 /* 朝の時刻は「朝6:00」と書く */
 function fmtDTm(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t.w + '）' + (t.h >= 4 && t.h < 10 ? '朝' : '') + t.h + ':' + String(t.mi).padStart(2, '0'); }
@@ -181,6 +184,17 @@ service cloud.firestore {
         && key in mailKeys(getAfter(P(box, 'mail', d.mail)).data)
         && (d.kind == 'solo' || getAfter(P(box, 'name', d.div + '_' + d.nameKey)).data.key == key);
     }
+    // メンバーの変更（版11）：変えられるのはメンバーの名前だけ。申込のメールで確かめた本人か、PIN を知っている人。大会の前の日まで。
+    // PIN は「PIN_毎回変わる文字（memK）」の形で一緒に書かせて照合する（memK が前と同じなら断るので、PIN を省いた書き込みは通らない）
+    function memOk(box, b, a) {
+      let c = get(/databases/$(database)/documents/t3/$(box)/conf/entry).data;
+      return b.kind == 'team' && b.status in ['ok', 'wait'] && c.get('purging', false) != true
+        && request.time.toMillis() < c.get('memUntil', ${MEM_UNTIL})
+        && a.diff(b).affectedKeys().hasOnly(['m1','m2','m3','m4','memAt','memK','memP'])
+        && req(a.m1, 40) && req(a.m2, 40) && req(a.m3, 40) && opt(a, 'm4', 40) && a.memAt == request.time
+        && ((signed() && b.mail == request.auth.token.email && !a.diff(b).affectedKeys().hasAny(['memK','memP']))
+          || (s(a.get('memK', ''), 40) && a.memK.size() >= 10 && a.memK != b.get('memK', '') && a.get('memP', '') == b.pin + '_' + a.memK));
+    }
     function newEnt(box, key) { return key is string && !exists(P(box, 'ent', key)) && existsAfter(P(box, 'ent', key)); }
     function pubOk(box, key, d) {
       let e = getAfter(P(box, 'ent', key)).data;
@@ -214,7 +228,8 @@ service cloud.firestore {
     match /t3/{box}/ent/{key} {
       allow get, list: if isStaff() || (signed() && resource.data.mail == request.auth.token.email);
       allow create: if isStaff() || (openNow(box) && entOk(box, key, request.resource.data));
-      allow update, delete: if isStaff();
+      allow update: if isStaff() || memOk(box, resource.data, request.resource.data);
+      allow delete: if isStaff();
     }
     match /t3/{box}/pub/{key} {
       allow read: if true;
@@ -268,6 +283,12 @@ function fakeRules(before, after, writes, auth, now, staffList) {
       if (isNew || !open) return 'permission-denied';
       const b = G(w.path); const ks = Object.keys(Object.assign({}, b, d)).filter((k) => !same(b[k], d[k]));
       if (!ks.every((k) => ['seq', 'conf', 'wait', 'wseq', 'last', 'q'].includes(k)) || !newEnt(d.last) || (A(P('ent/' + d.last)) || {}).pool !== id) return 'permission-denied';
+    } else if (col === 'ent' && !isNew) { /* メンバーの変更（ルールの memOk） */
+      const b = G(w.path), ks = Object.keys(Object.assign({}, b, d)).filter((k) => !same(b[k], d[k])); let pubNo = RULES_NO; try { pubNo = Number(localStorage.getItem('t3_fake_rules_no')) || RULES_NO; } catch (x) {}
+      const mk = get(d, 'memK', '');
+      if (!(pubNo >= 11 && b.kind === 'team' && ['ok', 'wait'].includes(b.status) && c.purging !== true && now < get(c, 'memUntil', MEM_UNTIL)
+        && ks.every((k) => ['m1', 'm2', 'm3', 'm4', 'memAt', 'memK', 'memP'].includes(k)) && rq(d.m1, 40) && rq(d.m2, 40) && rq(d.m3, 40) && opt(d, 'm4', 40) && d.memAt === now
+        && ((who.signed && b.mail === auth.email && !ks.includes('memK') && !ks.includes('memP')) || (isS(mk, 40) && mk.length >= 10 && mk !== get(b, 'memK', '') && get(d, 'memP', '') === b.pin + '_' + mk)))) return 'permission-denied';
     } else if (col === 'ent') {
       if (!isNew || !open) return 'permission-denied';
       const pp = P('pools/' + d.pool), b = G(pp), a = A(pp);
