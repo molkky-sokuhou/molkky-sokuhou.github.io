@@ -91,6 +91,15 @@ legend{font-weight:700;margin-bottom:.3rem}
 .sendbox.warn{border-color:#c77700;background:var(--warnbg)}
 .sendbox.bad{border-color:var(--bad)}
 .sendbox p{margin:.2rem 0}
+/* 必須・任意の印と、申し込めない理由の一覧（押すとその欄へ動く） */
+.req,.opt{display:inline-block;font:700 .75rem/1.5 "BIZ UDPGothic",system-ui,sans-serif;padding:0 .45em;margin:0 .45em;white-space:nowrap;vertical-align:.1em}
+.req{background:#b3261e;color:#fff}
+.opt{border:1px solid var(--sub);color:var(--sub)}
+.reqnote{margin:.2rem 0 .8rem;font-weight:700}.reqnote .req,.ck .req{margin-left:0}
+.lack{list-style:none;margin:.5rem 0 0;padding:0}
+.lack button{display:flex;width:100%;gap:.6rem;align-items:center;justify-content:space-between;text-align:left;font:inherit;color:var(--ink);background:none;border:0;border-top:1px solid var(--line);padding:.5rem 0;min-height:48px;cursor:pointer}
+.lack b{display:block}.lack small{display:block;font-size:.88rem;color:var(--bad);font-weight:700}
+.lack i{font-style:normal;flex:none;text-decoration:underline;font-size:.9rem}
 .done{background:var(--sheet);border:3px solid var(--ok);padding:.5rem 1rem 1rem}
 .rcpt{display:grid;grid-template-columns:auto 1fr;gap:.3rem .9rem;margin:.6rem 0}
 .rcpt dt{font-weight:700;color:var(--sub)}
