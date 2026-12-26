@@ -177,7 +177,7 @@ function renderList() {
     const op = A.open.has(x.key), team = x.kind === 'team', id = 'ed_' + esc(x.key);
     /* 待ち・取り消し・招待・メモと、運営から連絡が要る人（代理登録・繰り上げ）だけ印を出す。ふつうの確定は印なし */
     const mk = [x.status === 'wait' ? `<span class="st">待ち${rank}番目</span>` : x.status === 'cancel' ? '<span class="st">取り消し</span>' : '', canUp ? '<span class="tag up">繰り上げ可</span>' : '',
-      x.inv ? '<span class="tag inv">招待</span>' : '', x.status === 'ok' && !x.contacted && (x.dev === 'staff' || x.upAt) ? '<span class="tag nc">未連絡</span>' : '', x.memo ? '<span class="tag">メモ</span>' : ''].join('');
+      x.inv ? '<span class="tag inv">招待</span>' : '', x.status === 'ok' && !told(x) ? '<span class="tag nc">未連絡</span>' : '', x.memo ? '<span class="tag">メモ</span>' : ''].join('');
     const sub = team ? [x.m1, x.m2, x.m3].map(esc).join('、') + (x.m4 ? '、補欠 ' + esc(x.m4) : '') : x.team ? 'チーム：' + esc(x.team.name) : x.with ? '一緒に：' + esc(x.with) : '個人';
     return `<article class="ent ${x.status}${op ? ' open' : ''}"><div class="erow">${A.sel && x.status !== 'cancel' ? `<label class="selck"><input type="checkbox" data-sel="${esc(x.key)}" aria-label="${esc(label(x))} を取り消しに選ぶ" ${A.sel.has(x.key) ? 'checked' : ''}></label>` : ''}
       <button type="button" class="ebtn" data-open="${esc(x.key)}" aria-expanded="${op}" aria-controls="${id}"><span class="el1"><span class="eno">${esc(x.no)}</span><span class="en">${esc(team ? x.name : x.rep)}</span>${mk}</span><span class="mm">${sub}</span></button></div>
@@ -186,7 +186,7 @@ function renderList() {
       ${team ? `<p class="ct">ふりがな：${esc(x.kana)}</p>` : x.with && x.team ? `<p class="ct">一緒に：${esc(x.with)}</p>` : ''}
       <p class="ct">${esc(x.rep)}・<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>・${esc(x.mail)}<br>オープンチャット：${esc(x.oc)}${x.club ? '・所属 ' + esc(x.club) : ''}${x.pref ? '・' + esc(x.pref) : ''}・SNS ${x.sns ? '可' : '不可'}・徳島県民の条件 ${x.local ? 'あり' : x.local === false ? 'なし' : '—'}</p>
       <p class="ct">申込 ${x.at ? esc(fmtDT(x.at)) : ''}　${x.kind === 'team' || x.team ? `PIN <button type="button" class="lnk" data-pin="${esc(x.key)}">見る</button>` : 'PIN：チームが決まってから'}${x.kind === 'solo' && x.team ? '（' + esc(x.team.name) + '）' : ''}</p>
-      <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" data-seen="${esc(x.status + ' ' + x.mail)}" ${x.contacted ? 'checked' : ''}> 連絡済み</label>
+      <div class="ctl"><label class="ck"><input type="checkbox" data-contact="${esc(x.key)}" data-seen="${esc(x.status + ' ' + x.mail)}" ${told(x) ? 'checked' : ''}> 連絡済み${autoTold(x) ? '（自動メール）' : ''}</label>
         <input class="memo" data-memo="${esc(x.key)}" value="${esc(x.memo || '')}" placeholder="メモ" aria-label="メモ"></div>
       <div class="row">${canUp ? `<button type="button" class="btn main" data-up="${esc(x.key)}">繰り上げる</button>` : ''}${x.status !== 'cancel' ? `<button type="button" class="btn sub" data-edit="${esc(x.key)}">直す</button><button type="button" class="btn sub" data-guide="${esc(x.key)}">案内メール</button><button type="button" class="btn sub danger" data-cancel="${esc(x.key)}">取り消す</button>` : ''}${x.kind === 'team' ? `<label class="ck invck"><input type="checkbox" data-inv="${esc(x.key)}" ${x.inv ? 'checked' : ''}> 招待</label>` : ''}</div>
       </div></article>`;
@@ -250,6 +250,16 @@ function askCancel(key) {
   const x = A.ents.find((y) => y.key === key);
   dialog(`<h2>取り消しますか</h2><p><b>${esc(label(x))}</b>（${x.status === 'ok' ? '確定' : 'キャンセル待ち'}）</p><p class="note">${x.status === 'ok' ? 'オープンチャットなどで' : ''}本人に「取り消します。よろしいですか」と確かめてから押してください。取り消すと枠が1つ空きます。${x.status === 'ok' ? 'キャンセル待ちの人がいれば、このあと先頭の人を繰り上げてください。' : ''}</p>`, () => cancelEnt(key), '取り消す', true);
 }
+/* 連絡済みか。本人が申し込んだものは、申し込みのすぐあとに確認のメールが自動で出るので「連絡済み」とみなす（2026-12-26 丸岡さん）。
+   運営が印を外した・繰り上げた・アドレスを直したもの（contacted が false）は、みなさない */
+function autoTold(x) { return x.contacted === undefined && x.dev !== 'staff' && !x.upAt; }
+function told(x) { return !!x.contacted || autoTold(x); }
+/* アドレスの記録から、取り消した受付を外す（同じアドレスのほかの申し込みは残す） */
+function mailDrop(t, mail, m, keys) {
+  const k = mailKeys(m), rest = k.filter((x) => !keys.includes(x)); if (rest.length === k.length) return;
+  const d = mailDoc(rest, atMs(typeof m.at === 'number' ? m.at : Date.now()));
+  if (d) t.set(ROOT + '/mail/' + mail, d); else t.delete(ROOT + '/mail/' + mail);
+}
 async function cancelEnt(key) {
   await B.tx(async (t) => {
     const e = await t.get(ROOT + '/ent/' + key); if (!e || e.status === 'cancel') throw new Error('すでに取り消されています');
@@ -259,7 +269,7 @@ async function cancelEnt(key) {
     t.update(ROOT + '/ent/' + key, Object.assign({ status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS }, e.team ? { team: null } : {}));
     t.update(ROOT + '/pub/' + key, { status: 'cancel', u: TS });
     t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'cancel', no: e.no, from: e.status });
-    if (mi && mi.key === key) t.delete(ROOT + '/mail/' + e.mail);
+    mailDrop(t, e.mail, mi, [key]);
     if (ni && ni.key === key) t.delete(ROOT + '/name/' + e.div + '_' + e.nameKey);
   });
   toast('取り消しました'); fixMates();
@@ -306,7 +316,7 @@ async function cancelMany(L, onProg) {
           t.update(ROOT + '/ent/' + g.key, Object.assign({ status: 'cancel', cancelAt: TS, cancelBy: A.me.email, pubAt: TS }, g.e.team ? { team: null } : {}));
           t.update(ROOT + '/pub/' + g.key, { status: 'cancel', u: TS });
           t.set(ROOT + '/log/' + Date.now() + '_' + randKey(8), { at: TS, by: A.me.email, act: 'cancel', no: g.e.no, from: g.e.status, many: true });
-          if (ml[j] && ml[j].key === g.key) t.delete(ROOT + '/mail/' + g.e.mail);
+          if (go.findIndex((h) => h.e.mail === g.e.mail) === j) mailDrop(t, g.e.mail, ml[j], go.filter((h) => h.e.mail === g.e.mail).map((h) => h.key)); // 同じアドレスは1回でまとめて外す
           if (nm[j] && nm[j].key === g.key) t.delete(ROOT + '/name/' + g.e.div + '_' + g.e.nameKey);
         });
         return { n: go.length, sk };
@@ -357,7 +367,7 @@ async function saveEdit(x) {
     const nm = up.mail !== undefined ? up.mail : '';
     if (nm) up.contacted = false; // 新しいアドレスには、まだ案内していない
     const mNew = nm ? await t.get(ROOT + '/mail/' + nm) : null, mOld = nm ? await t.get(ROOT + '/mail/' + e.mail) : null;
-    if (mNew) throw new Error('このメールアドレスでは、ほかの申し込みがあります');
+    if (mailKeys(mNew).length >= MAIL_MAX) throw new Error('このメールアドレスでは、もう' + MAIL_MAX + '件の申し込みがあります');
     if (up.name !== undefined) {
       const nk = nameKey(up.name);
       if (nk !== e.nameKey) {
@@ -371,8 +381,8 @@ async function saveEdit(x) {
       up.pubAt = TS; // 公開一覧が変わった時刻（まとめの印に使う）
     }
     if (nm) {
-      if (mOld && mOld.key === x.key) t.delete(ROOT + '/mail/' + e.mail);
-      t.set(ROOT + '/mail/' + nm, { key: x.key, at: TS });
+      mailDrop(t, e.mail, mOld, [x.key]);
+      t.set(ROOT + '/mail/' + nm, mailDoc(mailKeys(mNew).concat([x.key]), TS));
       t.set(ROOT + '/log/' + Date.now() + '_' + randKey(4), { at: TS, by: A.me.email, act: 'mail', no: e.no });
     }
     t.update(ROOT + '/ent/' + x.key, Object.assign({ editAt: TS, editBy: A.me.email }, up));
@@ -411,7 +421,10 @@ async function addedSheet(key, v, r, title) {
   draw('<p>確認のメールを送っています…</p>'); $('ov').hidden = false;
   const slot = $('addMail'); // 送っている間に別の窓を開いたら、そちらには書かない
   let m;
-  try { await B.sendLink(v.mail, entryUrl() + '#check'); m = `<p>確認のメールを、<b>${esc(v.mail)}</b> へ自動で送りました。</p><p class="note">申し込んだ本人に届くものと同じメールです（文面は変えられません。迷惑メールに入ることが多いです）。${r.status !== 'ok' ? '受付番号とキャンセル待ちの説明' : v.kind === 'team' ? '受付番号・PIN・オープンチャット' : '受付番号・オープンチャット'}を書いた案内は、下のボタンから送れます。</p>`; }
+  try { await B.sendLink(v.mail, entryUrl() + '#check');
+    /* 自動のメールを送れたら「連絡済み」にする（送っている間にアドレスや状態が変わっていたら付けない） */
+    try { await B.tx(async (t) => { const e = await t.get(ROOT + '/ent/' + key); if (e && e.mail === v.mail && e.status === r.status) t.update(ROOT + '/ent/' + key, { contacted: true }); }); } catch (x) {}
+    m = `<p>確認のメールを、<b>${esc(v.mail)}</b> へ自動で送りました。</p><p class="note">申し込んだ本人に届くものと同じメールです（文面は変えられません。迷惑メールに入ることが多いです）。${r.status !== 'ok' ? '受付番号とキャンセル待ちの説明' : v.kind === 'team' ? '受付番号・PIN・オープンチャット' : '受付番号・オープンチャット'}を書いた案内は、下のボタンから送れます。</p>`; }
   catch (e) { m = '<p class="warn">保存はできていますが、確認のメールを自動で送れませんでした。下のボタンから案内メールを送ってください。</p>'; }
   if ($('addMail') === slot) slot.innerHTML = m; else if (/warn/.test(m)) toast(v.mail + ' への確認のメールを送れませんでした', true);
 }
@@ -620,7 +633,7 @@ function download(name, data, type) {
 function stamp() { const t = jst(Date.now()); const p = (n) => String(n).padStart(2, '0'); return t.y + p(t.mo) + p(t.d) + '_' + p(t.h) + p(t.mi); }
 function saveXlsx() {
   const head = ['受付番号', '部門', '種類', '状態', '待ち順', 'チーム名', 'ふりがな', '1人目', '2人目', '3人目', '補欠', '代表者', '一緒に組みたい人', '電話', 'メール', 'オープンチャットの名前', '所属', '地域', 'SNS', '徳島県民の条件', 'PIN', '申込日時', '連絡済み', 'メモ', '代理', '招待（参加費なし）'];
-  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || (x.team && x.team.name) || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.kind === 'team' ? x.pin : x.team ? x.team.pin : '', x.at ? fmtDTY(x.at) : '', x.contacted ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : '', x.inv ? '招待' : ''];
+  const rowOf = (x) => [x.no, DIVS[x.div], KINDS[x.kind], { ok: '確定', wait: 'キャンセル待ち', cancel: '取り消し' }[x.status], x.status === 'wait' ? x.wno : '', x.name || (x.team && x.team.name) || '', x.kana || '', x.m1 || '', x.m2 || '', x.m3 || '', x.m4 || '', x.rep, x.with || '', x.phone, x.mail, x.oc, x.club || '', x.pref || '', x.sns ? '可' : '不可', x.local ? 'あり' : x.local === false ? 'なし' : '', x.kind === 'team' ? x.pin : x.team ? x.team.pin : '', x.at ? fmtDTY(x.at) : '', told(x) ? '済' : '', x.memo || '', x.dev === 'staff' ? '代理' : '', x.inv ? '招待' : ''];
   const all = A.ents.slice().sort((a, b) => (a.pool > b.pool ? 1 : a.pool < b.pool ? -1 : a.seq - b.seq));
   const sheets = [{ name: '申込一覧', rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.map(rowOf)), freeze: 1 }].concat(['ex', 'bg'].map((d) => ({ name: DIVS[d], rows: [head.map((v) => ({ v, s: 'h' }))].concat(all.filter((x) => x.div === d && x.status !== 'cancel').map(rowOf)), freeze: 1 })));
   download('トリケラスリー2歩目_エントリー_' + stamp() + '.xlsx', buildXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

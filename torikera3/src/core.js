@@ -14,7 +14,8 @@ const firebaseConfig = {
    はじく（強制）かどうかは Firebase のコンソールで切り替える。同じプロジェクトを使う帳簿（choubo-src/build.py の APPCHECK）にも同じキーを入れてから強制にする */
 const APPCHECK_KEY = '';
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 9; // 版9：キャンセル待ちの上限（waitCap）を足した（版8：大会当日のデータ）
+const RULES_NO = 10; // 版10：同じメールアドレスで8件まで申し込める（mail の keys）
+// 版9：キャンセル待ちの上限（waitCap）を足した（版8：大会当日のデータ）
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
 const DIVS = { ex: 'エキスパート', bg: 'ビギナー' };
@@ -101,6 +102,12 @@ function fmtDT(ms) { const t = jst(ms); return t.mo + '月' + t.d + '日（' + t
 function fmtDTY(ms) { const t = jst(ms); return t.y + '年' + fmtDT(ms); }
 function randKey(n) { const a = new Uint8Array(n || 20); crypto.getRandomValues(a); return Array.from(a, (x) => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''); }
 function randPin() { const a = new Uint32Array(1); for (;;) { crypto.getRandomValues(a); if (a[0] < 4294000000) return String(a[0] % 1000000).padStart(6, '0'); } }
+/* 1つのメールアドレスで申し込める数（いたずらで際限なく増えないように。ルールにも同じ数を書く）。
+   mail/{アドレス} は { key: 最初の受付, keys: [受付…]（2件目から）, at }。keys がなければ [key] */
+const MAIL_MAX = 8;
+function mailKeys(m) { return !m ? [] : Array.isArray(m.keys) && m.keys.length ? m.keys : [m.key]; }
+/* 運営用：アドレスの記録から受付を外した・足した形（空になったら null＝消す） */
+function mailDoc(keys, at) { return keys.length ? Object.assign({ key: keys[0], at }, keys.length > 1 ? { keys } : {}) : null; }
 function normMail(s) { return String(s || '').trim().toLowerCase(); }
 /* チーム名の重複よけの形：小文字にして空白（半角・全角）を除く。ルールでも同じ形かを確かめる */
 /* 小文字にするのは半角の英字だけ：Firestore のルールの lower() は全角や Ö などを小文字にしないので、そろえないと「権限なし」で断られる（2026-12-26 エミュレーターで確認） */
@@ -145,6 +152,8 @@ service cloud.firestore {
         && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
     }
     function soloOk(d) { return opt(d, 'with', 80) && !d.keys().hasAny(['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4']); }
+    // アドレスの記録（mail）の受付の並び。2件目から keys に足していく（版10）
+    function mailKeys(m) { return m.get('keys', [m.key]); }
     function entOk(box, key, d) {
       let pp = /databases/$(database)/documents/t3/$(box)/pools/$(d.pool);
       let b = get(pp).data;
@@ -169,7 +178,7 @@ service cloud.firestore {
           : (b.wait < b.get('waitCap', {'ex_team':20,'ex_solo':12,'bg_team':10,'bg_solo':9}[d.pool]) && d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
         && d.at == request.time
         && getAfter(P(box, 'pub', key)).data.no == d.no
-        && getAfter(P(box, 'mail', d.mail)).data.key == key
+        && key in mailKeys(getAfter(P(box, 'mail', d.mail)).data)
         && (d.kind == 'solo' || getAfter(P(box, 'name', d.div + '_' + d.nameKey)).data.key == key);
     }
     function newEnt(box, key) { return key is string && !exists(P(box, 'ent', key)) && existsAfter(P(box, 'ent', key)); }
@@ -180,7 +189,16 @@ service cloud.firestore {
         && d.name == (e.kind == 'team' ? e.name : '') && d.at == request.time;
     }
     function confirmedApplicant(box) {
-      return signed() && get(P(box, 'pub', get(P(box, 'mail', request.auth.token.email)).data.key)).data.status == 'ok';
+      let k = mailKeys(get(P(box, 'mail', request.auth.token.email)).data);
+      return signed() && (okAt(box, k, 0) || okAt(box, k, 1) || okAt(box, k, 2) || okAt(box, k, 3) || okAt(box, k, 4) || okAt(box, k, 5) || okAt(box, k, 6) || okAt(box, k, 7));
+    }
+    function okAt(box, k, i) { return i < k.size() && get(P(box, 'pub', k[i])).data.status == 'ok'; }
+    // 同じアドレスの2件目から：いまの並びの最後に、同時に作る自分の申込を1つ足すだけ（ほかの受付は消せない・替えられない）。8件まで
+    function mailAdd(box, m, b, a) {
+      let k = mailKeys(b);
+      let n = a.get('keys', []);
+      return a.diff(b).affectedKeys().hasOnly(['keys']) && k.size() < 8 && n.size() == k.size() + 1
+        && n == k.concat([n[k.size()]]) && newEnt(box, n[k.size()]) && getAfter(P(box, 'ent', n[k.size()])).data.mail == m;
     }
     match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
     match /rulesVer/{v} { allow get: if isStaff() && int(v) <= ${RULES_NO}; }
@@ -207,7 +225,8 @@ service cloud.firestore {
       allow get: if true;
       allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
         && getAfter(P(box, 'ent', request.resource.data.key)).data.mail == m);
-      allow update, delete: if isStaff();
+      allow update: if isStaff() || mailAdd(box, m, resource.data, request.resource.data);
+      allow delete: if isStaff();
     }
     match /t3/{box}/name/{n} {
       allow get: if true;
@@ -275,7 +294,7 @@ function fakeRules(before, after, writes, auth, now, staffList) {
           : (b.wait < get(b, 'waitCap', DEFAULT_WAIT_CAP[d.pool]) && d.status === 'wait' && d.wno === b.wseq + 1 && a.wseq === d.wno && a.wait === b.wait + 1 && a.conf === b.conf && same(get(a, 'q', []), bq.concat([id]))))
         && d.at === now
         && (A(P('pub/' + id)) || {}).no === d.no
-        && (A(P('mail/' + d.mail)) || {}).key === id
+        && mailKeys(A(P('mail/' + d.mail))).includes(id)
         && (d.kind === 'solo' || (A(P('name/' + d.div + '_' + d.nameKey)) || {}).key === id);
       if (!ok) return 'permission-denied';
     } else if (col === 'pub') {
@@ -284,6 +303,12 @@ function fakeRules(before, after, writes, auth, now, staffList) {
         || d.no !== e.no || d.div !== e.div || d.kind !== e.kind || d.status !== e.status || d.wno !== e.wno || d.name !== (e.kind === 'team' ? e.name : '') || d.at !== now) return 'permission-denied';
     } else if (col === 'mail' || col === 'name') {
       const e = A(P('ent/' + (d && d.key))) || {};
+      if (col === 'mail' && !isNew) { /* 2件目から（ルールの mailAdd） */
+        const b = G(w.path), k = mailKeys(b), n = Array.isArray(d.keys) ? d.keys : [], nk = n[k.length]; let pubNo = RULES_NO; try { pubNo = Number(localStorage.getItem('t3_fake_rules_no')) || RULES_NO; } catch (x) {}
+        const bare = (o) => { const r = Object.assign({}, o); delete r.keys; return r; };
+        if (pubNo < 10 || !same(bare(b), bare(d)) || k.length >= MAIL_MAX || !same(n, k.concat([nk])) || !newEnt(nk) || (A(P('ent/' + nk)) || {}).mail !== id) return 'permission-denied';
+        continue;
+      }
       if (!isNew || !Object.keys(d).every((k) => ['key', 'at'].includes(k)) || !newEnt(d.key)) return 'permission-denied';
       if (col === 'mail' && e.mail !== id) return 'permission-denied';
       if (col === 'name' && e.div + '_' + e.nameKey !== id) return 'permission-denied';
@@ -305,7 +330,7 @@ function fakeCanRead(path, data, auth, staffList, docs) {
   if (col && col[0] === 'd') return fakeDayCanRead(path, docs);
   if (['conf', 'pools', 'pub', 'mail', 'name'].includes(col)) return true;
   if (col === 'ent') return who.signed && data && data.mail === auth.email;
-  if (col === 'sec') { const box = seg[1], m = docs && docs['t3/' + box + '/mail/' + (auth && auth.email)], p = m && docs['t3/' + box + '/pub/' + m.key]; return who.signed && !!p && p.status === 'ok'; }
+  if (col === 'sec') { const box = seg[1], m = docs && docs['t3/' + box + '/mail/' + (auth && auth.email)]; return who.signed && mailKeys(m).some((k) => (docs['t3/' + box + '/pub/' + k] || {}).status === 'ok'); }
   return false;
 }
 
@@ -621,6 +646,8 @@ async function submitEntry(B, form, key, byStaff, onRetry) {
           }
         }
       }
+      /* 2件目を許すルール（版10）がまだ公開されていないとき */
+      if (!clash && c === 'permission-denied' && seen.mail2) throw Object.assign(new Error(), { code: 'dup-mail' });
       if (!clash) throw e;
       /* 90秒たったら止める（画面は「確認できていません」へ）。最後の待ちは90秒ちょうどまでに縮めて、もう1回送る */
       const left = RETRY_MS - (Date.now() - t0);
@@ -650,7 +677,11 @@ async function submitOnce(B, form, key, byStaff, seen) {
       if (serverNow() < gen && localFull(p, pool)) { const e = new Error('local-full'); e.code = 'local-full'; e.gen = gen; throw e; }
     }
     const m = await t.get(ROOT + '/mail/' + mail);
-    if (m) { const e = new Error('mail'); e.code = 'dup-mail'; throw e; }
+    const mk = mailKeys(m);
+    if (seen) seen.mail2 = mk.length > 0;
+    if (mk.length >= MAIL_MAX) { const e = new Error('mail'); e.code = 'mail-full'; throw e; }
+    /* 同じアドレスの2件目から：うっかりの二重の申し込みで枠を取らないよう、別の申し込みだと確かめてから（form.again） */
+    if (mk.length && !byStaff && !form.again) { const e = new Error('mail'); e.code = 'mail-again'; throw e; }
     const nk = form.kind === 'team' ? nameKey(form.name) : '';
     if (nk) { const n = await t.get(ROOT + '/name/' + form.div + '_' + nk); if (n) { const e = new Error('name'); e.code = 'dup-name'; throw e; } }
     const room = p.conf < p.cap && p.wait === 0;
@@ -663,7 +694,7 @@ async function submitOnce(B, form, key, byStaff, seen) {
     t.update(ROOT + '/pools/' + pool, room ? { seq, conf: p.conf + 1, last: key, q } : { seq, wait: p.wait + 1, wseq: wno, last: key, q: q.concat([key]) });
     t.set(ROOT + '/ent/' + key, d);
     t.set(ROOT + '/pub/' + key, { no, div: form.div, kind: form.kind, status, wno, name: form.kind === 'team' ? form.name : '', at: TS });
-    t.set(ROOT + '/mail/' + mail, { key, at: TS });
+    if (mk.length) t.update(ROOT + '/mail/' + mail, { keys: mk.concat([key]) }); else t.set(ROOT + '/mail/' + mail, { key, at: TS });
     if (nk) t.set(ROOT + '/name/' + form.div + '_' + nk, { key, at: TS });
     return { no, status, wno, div: form.div, kind: form.kind };
   });
@@ -759,7 +790,8 @@ function errText(e) {
   if (c === 'wait-full') return 'この部門は、枠もキャンセル待ちもいっぱいになったため、いまは受け付けられません。空きが出ると、また申し込めるようになります';
   if (c === 'entry-local') return 'いまは徳島県民の先行受付中です。徳島県民の条件にチェックがないと申し込めません。県外の方は、一般受付が始まってから申し込めます';
   if (c === 'entry-closed') return '申し込みの受付は締め切りました';
-  if (c === 'dup-mail') return 'このメールアドレスでは、すでに申し込みがあります。申し込みの内容は「申し込みの確認」から見られます';
+  if (c === 'dup-mail') return '同じメールアドレスの2件目を受け付けられませんでした。少し待ってからもう一度送るか、別のメールアドレスで申し込んでください';
+  if (c === 'mail-full') return '1つのメールアドレスで申し込めるのは' + MAIL_MAX + '件までです。別のメールアドレスを入れてください';
   if (c === 'dup-name') return '同じチーム名の申し込みがすでにあります。チーム名を少し変えてください';
   if (c === 'permission-denied') return '受け付けられませんでした。受付の時間外か、入力の形が違います。画面を開き直してから、もう一度お試しください';
   if (c === 'nopool') return BOX === 'test' ? '練習の準備ができていません。エントリーの運営画面を「練習」に切り替えて「受付の準備をする」を押してください' : '受付の準備ができていません。運営にお知らせください';

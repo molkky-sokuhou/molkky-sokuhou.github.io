@@ -1,5 +1,5 @@
 rules_version = '2';
-// トリケラスリー2歩目 エントリー  ルールの版 9
+// トリケラスリー2歩目 エントリー  ルールの版 10
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null && request.auth.token.email_verified == true; }
@@ -31,6 +31,8 @@ service cloud.firestore {
         && d.get('nameKey', '') == d.name.lower().replace('[ 　]', '') && d.nameKey.size() > 0 && !d.keys().hasAny(['with']);
     }
     function soloOk(d) { return opt(d, 'with', 80) && !d.keys().hasAny(['name', 'kana', 'nameKey', 'm1', 'm2', 'm3', 'm4']); }
+    // アドレスの記録（mail）の受付の並び。2件目から keys に足していく（版10）
+    function mailKeys(m) { return m.get('keys', [m.key]); }
     function entOk(box, key, d) {
       let pp = /databases/$(database)/documents/t3/$(box)/pools/$(d.pool);
       let b = get(pp).data;
@@ -55,7 +57,7 @@ service cloud.firestore {
           : (b.wait < b.get('waitCap', {'ex_team':20,'ex_solo':12,'bg_team':10,'bg_solo':9}[d.pool]) && d.status == 'wait' && d.wno == b.wseq + 1 && a.wseq == d.wno && a.wait == b.wait + 1 && a.conf == b.conf && a.get('q', []) == bq.concat([key])))
         && d.at == request.time
         && getAfter(P(box, 'pub', key)).data.no == d.no
-        && getAfter(P(box, 'mail', d.mail)).data.key == key
+        && key in mailKeys(getAfter(P(box, 'mail', d.mail)).data)
         && (d.kind == 'solo' || getAfter(P(box, 'name', d.div + '_' + d.nameKey)).data.key == key);
     }
     function newEnt(box, key) { return key is string && !exists(P(box, 'ent', key)) && existsAfter(P(box, 'ent', key)); }
@@ -66,10 +68,19 @@ service cloud.firestore {
         && d.name == (e.kind == 'team' ? e.name : '') && d.at == request.time;
     }
     function confirmedApplicant(box) {
-      return signed() && get(P(box, 'pub', get(P(box, 'mail', request.auth.token.email)).data.key)).data.status == 'ok';
+      let k = mailKeys(get(P(box, 'mail', request.auth.token.email)).data);
+      return signed() && (okAt(box, k, 0) || okAt(box, k, 1) || okAt(box, k, 2) || okAt(box, k, 3) || okAt(box, k, 4) || okAt(box, k, 5) || okAt(box, k, 6) || okAt(box, k, 7));
+    }
+    function okAt(box, k, i) { return i < k.size() && get(P(box, 'pub', k[i])).data.status == 'ok'; }
+    // 同じアドレスの2件目から：いまの並びの最後に、同時に作る自分の申込を1つ足すだけ（ほかの受付は消せない・替えられない）。8件まで
+    function mailAdd(box, m, b, a) {
+      let k = mailKeys(b);
+      let n = a.get('keys', []);
+      return a.diff(b).affectedKeys().hasOnly(['keys']) && k.size() < 8 && n.size() == k.size() + 1
+        && n == k.concat([n[k.size()]]) && newEnt(box, n[k.size()]) && getAfter(P(box, 'ent', n[k.size()])).data.mail == m;
     }
     match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
-    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 9; }
+    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 10; }
     match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
     match /t3/{box}/pools/{p} {
       allow read: if true;
@@ -93,7 +104,8 @@ service cloud.firestore {
       allow get: if true;
       allow create: if isStaff() || (request.resource.data.keys().hasOnly(['key','at']) && newEnt(box, request.resource.data.key)
         && getAfter(P(box, 'ent', request.resource.data.key)).data.mail == m);
-      allow update, delete: if isStaff();
+      allow update: if isStaff() || mailAdd(box, m, resource.data, request.resource.data);
+      allow delete: if isStaff();
     }
     match /t3/{box}/name/{n} {
       allow get: if true;

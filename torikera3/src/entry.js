@@ -150,7 +150,7 @@ function saveDraft() {
     if (d.div || d.sns || d.local || DRAFT_TEXT.some((k) => d[k])) localStorage.setItem(DK, JSON.stringify(d)); else localStorage.removeItem(DK);
     E.draftNg = false;
   } catch (e) { E.draftNg = true; }
-  if (!E.restored || E.draftNg) draftNote();
+  draftNote();
 }
 function restoreDraft() {
   if (E.pend || writing()) return;
@@ -166,11 +166,14 @@ function draftNote() {
   const b = $('draftBox'), key = E.draftNg ? 'ng' : E.restored ? 'back' : 'on';
   b.hidden = false; if (b.dataset.k === key) return; b.dataset.k = key;
   const rest = '電話番号・<wbr>メールアドレス・<wbr>同意の<wbr>チェックは、<wbr>';
-  if (key === 'ng') b.innerHTML = '<p>この端末では<wbr>書きかけを<wbr>残せません。<wbr>最後まで<wbr>続けて<wbr>入力してください。</p>';
+  const clr = '<button type="button" class="btn sub" id="draftClear">最初から入れ直す</button>';
+  if (key === 'ng') b.innerHTML = `<p>この端末では<wbr>書きかけを<wbr>残せません。<wbr>最後まで<wbr>続けて<wbr>入力してください。</p>${E.restored ? clr : ''}`;
   else if (key === 'back') {
-    b.innerHTML = `<p><b>前回の<wbr>続きです。</b><wbr>${rest}もう一度<wbr>入れてください。</p><button type="button" class="btn sub" id="draftClear">最初から入れ直す</button>`;
-    $('draftClear').onclick = () => { if (E.sending || E.pend) return; dropDraft(); E.restored = false; E.lack = false; $('ef').reset(); paintBad({}); setSend(''); syncKind(); syncMail(); draftNote(); };
+    b.innerHTML = `<p><b>前回の<wbr>続きです。</b><wbr>${rest}もう一度<wbr>入れてください。</p>${clr}`;
   } else b.innerHTML = `<p><b>途中で<wbr>やめても<wbr>大丈夫です。</b><wbr>入力した<wbr>内容は、<wbr>この端末に<wbr>7日間<wbr>残ります。</p><p>${rest}残りません。</p>`;
+  if ($('draftClear')) {
+    $('draftClear').onclick = () => { if (E.sending || E.pend) return; dropDraft(); E.restored = false; E.lack = false; $('ef').reset(); paintBad({}); setSend(''); syncKind(); syncMail(); draftNote(); };
+  }
 }
 function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; restoreDraft(); draftNote(); renderState(); showForm(); }
 /* フォームの先頭を必ず画面に出す。なめらかな移動は、途中の描き直しやアプリ内ブラウザで止まることがあるので使わない。描き終わったあとにもう一度確かめる */
@@ -204,8 +207,8 @@ function findBad(v) {
   if (!v.phone) bad.phone = none; else if (!/^[0-9+()\- ]{8,20}$/.test(v.phone)) bad.phone = '数字とハイフンで入れてください';
   if (!v.mail) bad.mail = none;
   else if (!/^[^@\s\/]+@[^@\s\/]+\.[^@\s\/]+$/.test(v.mail)) bad.mail = 'メールアドレスの形を確かめてください';
-  if (!lockedMail() && !v.mail2) bad.mail2 = none;
-  else if (!lockedMail() && !bad.mail && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上のメールアドレスと違っています';
+  if (!verifiedMail() && !v.mail2) bad.mail2 = none;
+  else if (!verifiedMail() && !bad.mail && normMail(v.mail) !== normMail(v.mail2)) bad.mail2 = '上のメールアドレスと違っています';
   if (!v.oc) bad.oc = none;
   if (!v.cxok) bad.cxok = 'キャンセル料の表を読んで、チェックを入れてください';
   if (!v.agree) bad.agree = 'チェックが入っていません';
@@ -244,15 +247,14 @@ function check(v) {
 }
 /* メールの確認を済ませた端末では、そのアドレスで申し込む（ルールでも同じアドレスかを確かめる） */
 function verifiedMail() { return E.me && E.me.verified ? E.me.email : ''; }
-/* 申し込みフォームのメール欄を固定するアドレス。確かめたアドレスでも、もう申し込みがあれば固定しない（1つのアドレスで1件なので、2件目は別のアドレスを入れてもらう） */
-function lockedMail() { const m = verifiedMail(); return E.usedMail && E.usedMail === m ? '' : m; }
+/* 申し込みフォームのメール欄を固定するアドレス（確かめ済みのアドレス。2件目からも同じアドレスで申し込める） */
 function syncMail() {
-  const m = lockedMail(), f = $('ef'), used = !m && verifiedMail();
+  const m = verifiedMail(), f = $('ef');
   if (!m && f.elements.mail.readOnly) f.elements.mail.value = ''; // 固定を外したら空にして、入れられるようにする
   f.elements.mail.readOnly = !!m; if (m) f.elements.mail.value = m;
   $('mail2L').hidden = !!m;
-  $('mailVerified').hidden = !m && !used;
-  $('mailVerified').innerHTML = m ? '✓ このアドレスは確認済みです。<button type="button" class="lnk" id="mailOther">別のアドレスで申し込む</button>' : used ? `<b>${esc(used)}</b> は<wbr>申し込み済みです。<wbr>別の<wbr>メールアドレスを<wbr>入れてください。` : '';
+  $('mailVerified').hidden = !m;
+  $('mailVerified').innerHTML = m ? '✓ このアドレスは確認済みです。<button type="button" class="lnk" id="mailOther">別のアドレスで申し込む</button>' : '';
   if (m) $('mailOther').onclick = () => B.logout();
 }
 function half(s) { return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー－―‐‑‒–−ｰ]/g, '-').replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/\u3000/g, ' ').replace(/[＋]/g, '+'); }
@@ -298,7 +300,7 @@ async function send() {
       }
     }
     if (!check(v)) return;
-    v.phone = half(v.phone); v.mail = normMail(v.mail); /* 画面に見えているアドレスで送る（黙って別のアドレスに替えない） */ delete v.mail2; delete v.agree; delete v.cxok;
+    v.phone = half(v.phone); v.mail = normMail(v.mail); /* 画面に見えているアドレスで送る（黙って別のアドレスに替えない） */ delete v.mail2; delete v.agree; delete v.cxok; if (E.again && E.again === v.mail) v.again = true; // 確かめたアドレスと同じときだけ
     pend = E.pend = { key: randKey(20), form: v };
     try { localStorage.setItem(LK, JSON.stringify(pend)); } catch (e) {}
   }
@@ -338,16 +340,24 @@ async function send() {
     const r = await Promise.race([result(), deadline]);
     /* 端末に覚える記録は、受付番号・部門・種類・状態・伏せたメールアドレスだけ（名前は、この画面を出している間だけ手元に持つ。
        確認メールは、いま手元にある v.mail で送る） */
-    dropDraft(); E.restored = false;
+    /* 送った申し込みの書きかけだけを消す（別のタブで書いている、ほかの申し込みの分は残す） */
+    const dr = getDraft(); if (dr && dr.rep.trim() === v.rep && (v.kind === 'solo' || dr.name.trim() === v.name)) dropDraft();
+    E.restored = false;
     E.pend = null; E.done = Object.assign(doneRecord(Object.assign({ mail: v.mail }, r)), { name: v.kind === 'team' ? v.name : v.rep });
     try { localStorage.removeItem(LK); localStorage.setItem(LD, JSON.stringify(doneRecord(E.done))); } catch (e) {}
     E.sending = false; $('sendBtn').disabled = false; setSend('');
     showDone(true, v.mail);
-    E.usedMail = v.mail; // このアドレスは申し込み済み（一覧の読み込みを待たずに、2件目を別のアドレスで始められるように）
+    E.again = ''; E.last = { phone: v.phone, mail: v.mail }; // 続けて2件目を申し込むときに入れておく（画面を開いている間だけ。端末には残さない）
     if (verifiedMail()) loadMine();
   } catch (e) {
     E.sending = false; $('sendBtn').disabled = false;
     const t = errText(e);
+    if (e && e.code === 'mail-again') {
+      E.pend = null; try { localStorage.removeItem(LK); } catch (x) {}
+      setSend('<p><b>この<wbr>メールアドレスでは、<wbr>もう<wbr>申し込みがあります。</b></p><p>前とは<wbr>別の<wbr>チーム・<wbr>別の人の<wbr>申し込みですか？</p><div class="row"><button type="button" class="btn sub" id="againNo">送らない</button><button type="button" class="btn main" id="againYes"><span>別の申し込みとして<wbr>送る</span></button></div>', 'warn');
+      $('againYes').onclick = () => { E.again = v.mail; trySend(); }; $('againNo').onclick = () => setSend('');
+      return;
+    }
     if (e && e.code === 'local-full') { E.pend = null; try { localStorage.removeItem(LK); } catch (x) {} setSend(fullHtml(e.gen), 'bad'); return; }
     if (t === 'NET') {
       setSend(`<p><b>送信の結果を確認できていません。</b>申し込みが届いているかを再確認します。</p><p class="note">電波が戻ると自動で確かめます。同じ申し込みが2つになることはありません。</p><button type="button" class="btn main" id="resend">いま確かめる</button>`, 'warn');
@@ -387,7 +397,7 @@ function showDone(fresh, fullMail) {
     <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail, false, d.kind === 'solo', st === 'wait'))}</div>
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}${st === 'wait' ? `<p class="note ctc" data-ctc="wait">${contactText(true)}</p>` : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
-  $('again').onclick = () => { E.done = null; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); E.lack = false; paintBad({}); setSend(''); syncKind(); syncMail(); $('doneBox').hidden = true; openForm(); };
+  $('again').onclick = () => { E.done = null; E.again = E.last ? E.last.mail : ''; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); E.lack = false; paintBad({}); setSend(''); syncKind(); if (E.last) { const f = $('ef').elements; f.phone.value = E.last.phone; f.mail.value = f.mail2.value = E.last.mail; } syncMail(); $('doneBox').hidden = true; openForm(); };
   if (fresh && fullMail) sendLink(fullMail, true);
   renderState();
   if (fresh) $('doneBox').scrollIntoView({ block: 'start' }); // 長いフォームが閉じたあと、受付番号が画面の外に出ないように
@@ -431,19 +441,24 @@ function renderCheck() {
     if (x === undefined) { el.innerHTML = '<p class="muted">申し込みを探しています…</p>'; return; }
     if (E.myErr) { el.innerHTML = `<div class="msg bad"><p>申し込みを読み込めませんでした。電波を確かめてください。</p></div><button type="button" class="btn main" id="reload">もう一度読み込む</button>`; $('reload').onclick = loadMine; return; }
     if (!x) { el.innerHTML = `<p>✓ <b>${esc(E.me.email)}</b> は確認できました。${E.conf && E.conf.purgedAt ? '大会が終わったので、申し込みの情報は消しました。' : 'まだ申し込みはありません。'}</p><p class="note">${E.conf && E.conf.purgedAt ? 'ご参加ありがとうございました。' : ['open', 'pre'].includes(phase(serverNow())) ? '上の「申し込む」から、このアドレスで申し込めます。' : '受付が始まったら、この端末から、このアドレスで申し込めます。'}</p><button type="button" class="btn sub" id="logoutA">別のメールアドレスで確かめる</button>`; $('logoutA').onclick = () => B.logout(); return; }
+    const one = (x) => {
     const pub = E.pubs.find((p) => p.no === x.no && p.div === x.div && p.kind === x.kind) || x;
     const st = pub.status, rank = st === 'wait' ? waitRank(E.pubs, Object.assign({}, x, pub)) : 0;
     /* 個人エントリー：使うのは、チームを組んだときにできる「チームのPIN」。申し込みのときの番号は結果入力に使えないので出さない */
     const tm = x.kind === 'solo' && st === 'ok' && x.team ? x.team : null;
-    el.innerHTML = `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
+    return `<dl class="rcpt"><dt>受付番号</dt><dd class="no">${esc(x.no)}</dd><dt>状態</dt><dd>${st === 'ok' ? '<b>参加確定</b>' : st === 'wait' ? `<b>キャンセル待ち ${rank}番目</b>` : '取り消し'}</dd>
       <dt>部門</dt><dd>${divisionLabel(x.div, x.kind)}</dd>
       ${x.kind === 'team' ? `<dt>チーム名</dt><dd>${esc(x.name)}（${esc(x.kana)}）</dd><dt>メンバー</dt><dd>${[x.m1, x.m2, x.m3].map(esc).join('、')}${x.m4 ? '、補欠 ' + esc(x.m4) : ''}</dd>` : `<dt>一緒に組みたい人</dt><dd>${esc(x.with || 'なし')}</dd>${tm ? `<dt>チーム</dt><dd><b>${esc(tm.name)}</b></dd><dt>メンバー</dt><dd>${(tm.mem || []).map(esc).join('、')}</dd>` : ''}`}
       <dt>代表者</dt><dd>${esc(x.rep)}</dd><dt>電話</dt><dd>${esc(maskPhone(x.phone))}<small>（末尾4桁）</small></dd><dt>メール</dt><dd>${esc(x.mail)}</dd><dt>オープンチャットの名前</dt><dd>${esc(x.oc)}</dd>
       ${st === 'ok' && (x.kind === 'team' || tm) ? `<dt>${tm ? 'チームのPIN' : 'PIN'}</dt><dd class="pin">${esc(tm ? tm.pin : x.pin)}</dd>` : st !== 'ok' ? '' : '<dt>PIN</dt><dd>チームが決まると、ここに出ます</dd>'}</dl>
       ${x.kind === 'solo' && !tm && st === 'ok' ? '<p class="note">チームは運営が3人ずつ組みます。決まったら、チーム名とPINをメールでお知らせします。</p>' : ''}
       ${st === 'ok' && (x.kind === 'team' || tm) ? '<p class="note">PINは大会当日、結果を入れるときに使います。人に見られる場所には書かないでください。</p>' : ''}
-      ${st === 'ok' ? (E.oc ? `<div class="ocbox"><p>次に、LINEのオープンチャットに入ってください。「${esc(x.oc)}」の名前で入ってください。</p><a class="btn main wide" href="${esc(E.oc)}" target="_blank" rel="noopener">オープンチャットに入る</a></div>` : '<p class="muted">オープンチャットの案内を準備しています。</p>') : st === 'wait' ? '<p class="note">繰り上がったら、この画面に「参加確定」と出ます。運営からも連絡します。</p>' : ''}
-      ${st === 'cancel' ? '' : `<p class="note ctc" data-ctc="${st}">${contactText(st === 'wait')}</p>`}
+      ${st === 'wait' ? '<p class="note">繰り上がったら、この画面に「参加確定」と出ます。運営からも連絡します。</p>' : ''}
+      ${st === 'cancel' ? '' : `<p class="note ctc" data-ctc="${st}">${contactText(st === 'wait')}</p>`}`;
+    };
+    const L = E.mine && E.mine.length ? E.mine : [x], stOf = (y) => (E.pubs.find((p) => p.no === y.no && p.div === y.div && p.kind === y.kind) || y).status, okN = L.filter((y) => stOf(y) === 'ok');
+    el.innerHTML = `${L.length > 1 ? `<p><b>この<wbr>アドレスの<wbr>申し込みは<wbr>${L.length}件です。</b></p>` : ''}${L.map((y) => `<div class="mine">${one(y)}</div>`).join('')}
+      ${okN.length ? (E.oc ? `<div class="ocbox"><p>次に、LINEのオープンチャットに入ってください。${okN.map((y) => '「' + esc(y.oc) + '」').join('')}の名前で入ってください。</p><a class="btn main wide" href="${esc(E.oc)}" target="_blank" rel="noopener">オープンチャットに入る</a></div>` : '<p class="muted">オープンチャットの案内を準備しています。</p>') : ''}
       <button type="button" class="btn sub" id="logoutA">この端末での確認を終える</button>`;
     $('logoutA').onclick = () => B.logout();
     return;
@@ -478,8 +493,9 @@ async function loadMine() {
   let rows = null;
   try { rows = await B.list(ROOT + '/ent', 'mail', who); } catch (e) { if (seq !== E.loadSeq) return; E.myErr = true; E.myEnt = null; renderCheck(); return; }
   if (seq !== E.loadSeq || !E.me || E.me.email !== who) return;
-  E.myEnt = rows.sort((a, b) => (a.status === 'cancel') - (b.status === 'cancel'))[0] || null; if (E.myEnt) E.usedMail = who; syncMail();
-  if (E.myEnt && E.myEnt.status === 'ok') { try { const s2 = await B.get(ROOT + '/sec/oc'); if (seq !== E.loadSeq) return; E.oc = (s2 && s2.url) || ''; } catch (e) { E.oc = ''; } }
+  E.myEnt = rows.sort((a, b) => (a.status === 'cancel') - (b.status === 'cancel'))[0] || null;
+  E.mine = rows;
+  if (rows.some((x) => x.status === 'ok')) { try { const s2 = await B.get(ROOT + '/sec/oc'); if (seq !== E.loadSeq) return; E.oc = (s2 && s2.url) || ''; } catch (e) { E.oc = ''; } }
   renderCheck();
 }
 
