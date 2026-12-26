@@ -1,4 +1,4 @@
-"""トリケラスリー：メンバーの変更（受付番号とPIN・メールで確かめた本人）。python3 test/member.py"""
+"""トリケラスリー：メンバーの変更（申し込みのメールで確かめた本人だけ。同じアドレスで何チームでも）。python3 test/member.py"""
 import asyncio, pathlib
 from playwright.async_api import async_playwright
 from watch import serve, FORM, AUTH, BASE
@@ -20,7 +20,7 @@ async def main():
         await adm.evaluate("localStorage.removeItem('t3_fake_rules_no')"); await adm.reload(); await adm.wait_for_timeout(1000)
         await adm.evaluate("""() => window.__t3.B.batch(['ex_team','ex_solo','bg_team','bg_solo'].map(p => ({op:'set', path:'t3/test/pools/'+p, data:{cap:p==='bg_team'?1:60, localCap:27, seq:0, conf:0, wait:0, wseq:0, last:'', q:[]}})).concat([{op:'set', path:'t3/test/conf/entry', data:{openAt:0, generalAt:1, closeAt:0, stopped:false}}]))""")
         await adm.wait_for_timeout(500)
-        c = await adm.evaluate("window.__t3.B.get('t3/test/conf/entry')"); check(c.get('rules') == 12, '運営画面が、公開済みの版を受付設定に書く')
+        c = await adm.evaluate("window.__t3.B.get('t3/test/conf/entry')"); check(c.get('rules') == 13, '運営画面が、公開済みの版を受付設定に書く')
         await p.goto(BASE + '?fake=1&box=test'); await p.wait_for_timeout(700)
         async def sub(f, k): return await p.evaluate("([f,k]) => window.__t3.ready().then(B => window.__t3.submitEntry(B, f, k, false)).then(x => x.no + x.status)", [f, k.ljust(20, 'x')])
         F1 = dict(FORM(1), pin='123456', m4='補欠さん'); check(await sub(F1, 'k1') == 'E1ok', '申し込み済みにする')
@@ -32,71 +32,55 @@ async def main():
         check(not await p.is_visible('#memBox'), '新しいルールの公開前は欄を出さない')
         adm = await ctx.new_page(); adm.on('pageerror', lambda e: errs.append(str(e))); await adm.goto(BASE + 'admin/?fake=1&box=test'); await adm.evaluate(AUTH); await adm.reload(); await adm.wait_for_timeout(1200)
         await p.reload(); await p.wait_for_timeout(800); check(await p.is_visible('#memBox'), '公開が済むと欄が出る')
-        await p.click('#memOpen'); await p.click('#memGo'); t = await p.inner_text('#memMsg'); check('受付番号' in t and 'PIN' in t and '1人目' in t, '足りない欄をまとめて知らせる')
-        async def fill(no, pin, *m):
-            await p.fill('#memF [name=no]', no); await p.fill('#memF [name=pin]', pin)
-            for i, v in enumerate(m): await p.fill(f'#memF [name=m{i+1}]', v)
-            await p.click('#memGo'); await p.wait_for_timeout(500)
-        await fill('E1', '000000', '新A', '新B', '新C'); await p.wait_for_timeout(200)
-        check('違います' in await p.inner_text('#memMsg') and (await ent())['m1'] == 'a', 'PINが違うと変わらない'); check(await p.input_value('#memF [name=m1]') == '新A', '断られても入力は残る')
-        await fill('E99', '123456', '新A', '新B', '新C'); check('違います' in await p.inner_text('#memMsg'), 'ない番号も同じ文言（どちらが違うかは教えない）')
-        await p.screenshot(path=str(SH / 'mem_ng.png'))
-        await fill('ＥＳ1', '123456', '新A', '新B', '新C'); check('チームの申し込みだけ' in (await p.inner_text('#memMsg')).replace('\n', ''), '個人の番号は断る')
-        await fill('ｅ１', '１２３４５６', '新A', '新B', '新C'); e = await ent()
-        check([e['m1'], e['m2'], e['m3'], e['m4']] == ['新A', '新B', '新C', ''], '番号とPINで変わる（全角・小文字でもよい。空けた補欠は消える）')
-        check(e['pin'] == '123456' and e['name'] == 'チーム1' and e['rep'] == '代表1' and e['status'] == 'ok', 'ほかの項目は変わらない')
-        check('新A' in await p.inner_text('#mem') and not await p.is_visible('#memF'), '変わった内容を出して閉じる')
-        await p.screenshot(path=str(SH / 'mem_ok.png'))
-        await adm.wait_for_timeout(300); check('新A' in await adm.inner_text('#alist') and 'メンバーを本人が変更' in await adm.locator('#alist').evaluate("e => e.textContent"), '運営の一覧にすぐ出て、本人の変更だと分かる')
-        # 画面を通さない書き込み
+        LOGIN = lambda m: "sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'%s',verified:true,uid:'u',provider:'emailLink'}))" % m
+        async def login(m): await p.evaluate(LOGIN(m)); await p.reload(); await p.wait_for_timeout(900); await p.evaluate("window.__t3.B.loadAuth()"); await p.wait_for_timeout(400)
+        flat = lambda t: t.replace('\n', '')
         W = "([k,d]) => window.__t3.B.batch([{op:'update', path:'t3/test/ent/'+k.padEnd(20,'x'), data:Object.assign({m1:'悪',m2:'b',m3:'c',m4:'',memAt:{__ts:true}}, d)}]).then(()=>'ok', e=>e.code)"
         no = 'permission-denied'
-        check(await p.evaluate(W, ['k1', {}]) == no, 'PINを省いた書き込みは断る（前に一度変えたあとでも）')
-        check(await p.evaluate(W, ['k1', {'memK': 'zzzzzzzzzzzz', 'memP': '000000_zzzzzzzzzzzz'}]) == no, '違うPINは断る')
-        check(await p.evaluate(W, ['k1', {'memK': e['memK'], 'memP': e['memP']}]) == no, '前の書き込みの使い回しは断る')
-        for bad in ({'pin': '999999'}, {'name': '別'}, {'status': 'cancel'}, {'mail': 'x@example.com'}, {'inv': True}, {'m1': ''}, {'m1': 'あ' * 41}, {'m1': 5}):
-            check(await p.evaluate(W, ['k1', dict({'memK': 'yyyyyyyyyyyy', 'memP': '123456_yyyyyyyyyyyy'}, **bad)]) == no, 'メンバー以外・形の違いは断る ' + str(list(bad)) )
-        # 通信
-        await p.click('#memOpen'); await p.evaluate("window.__FAKE_DROP_REPLY = true"); await fill('E1', '123456', '新A', '新B', '再送')
-        check('もう一度' in (await p.inner_text('#memMsg')).replace('\n', ''), '返事が届かないときは「変えました」と出さない'); await p.click('#memGo'); await p.wait_for_timeout(400)
-        check((await ent())['m3'] == '再送' and not await p.is_visible('#memF'), 'もう一度押すと完了する')
-        # 本人（メール）
-        await p.evaluate("sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'p3@example.com',verified:true,uid:'u3',provider:'emailLink'}))"); await p.reload(); await p.wait_for_timeout(1000)
-        await p.evaluate("window.__t3.B.loadAuth()"); await p.wait_for_timeout(300); await p.click('#check [data-mem]'); check(await p.input_value('#memF [name=m1]') == 'a' and await p.locator('#memF [name=pin]').count() == 0, 'メールで確かめた本人は、いまの名前が入っていてPINは要らない（待ちのチームも）')
-        await p.fill('#memF [name=m2]', '入れ替え'); await p.screenshot(path=str(SH / 'mem_mine.png')); await p.click('#memGo'); await p.wait_for_timeout(600)
-        check((await ent('k3'))['m2'] == '入れ替え' and '入れ替え' in await p.inner_text('#check'), '1人だけ直して変わる。確認の内容にも出る')
-        check(await p.evaluate(W, ['k1', {}]) == no, 'ほかのチームは変えられない')
+        # ログインなし：PINの入り口はない
+        check(await p.locator('#mem input').count() == 0 and 'PIN' not in await p.inner_text('#mem') and 'メールアドレス' in flat(await p.inner_text('#mem')), 'ログインなしでは、メールで確かめる案内だけ')
+        await p.click('#memOpen'); check(await p.is_visible('#cf'), 'ボタンで「申し込みの確認」へ')
+        check(await p.evaluate(W, ['k1', {}]) == no, 'ログインなしの書き込みは断る')
+        check(await p.evaluate(W, ['k1', {'memK': 'yyyyyyyyyyyy', 'memP': '123456_yyyyyyyyyyyy'}]) == no, '正しいPINを付けても断る（前の版の書き方）')
+        # 同じアドレスで3チーム（エキスパート2・ビギナーの待ち1）
+        sub2 = "([f,k]) => window.__t3.ready().then(B => window.__t3.submitEntry(B, Object.assign(f, {again:true}), k, false)).then(x => x.no + x.status, e => e.code)"
+        r = [await p.evaluate(sub2, [dict(FORM(10 + i), mail='many@example.com', div=d, pin='44444%d' % i), ('m%d' % i).ljust(20, 'x')]) for i, d in enumerate(['ex', 'ex', 'bg'])]; check(r == ['E2ok', 'E3ok', 'B3wait'], '同じアドレスで3チーム申し込む ' + str(r))
+        await login('many@example.com')
+        check(await p.locator('#check [data-mem]').count() == 3, '3チームそれぞれに「メンバーを変える」が出る')
+        await p.screenshot(path=str(SH / 'mem_many.png'), full_page=True)
+        for i, nm in enumerate(['チーム10', 'チーム11', 'チーム12']):
+            k = 'm%d' % i; await p.click(f'#check [data-mem="{k.ljust(20, "x")}"]')
+            check(nm in await p.inner_text('#memF') and await p.input_value('#memF [name=m1]') == 'a' and await p.locator('#memF [name=pin]').count() == 0, nm + ' の欄が、いまの名前入りで開く')
+            await p.fill('#memF [name=m2]', '交代%d' % i); await p.click('#memGo'); await p.wait_for_timeout(700)
+            check([(await ent('m%d' % q))['m2'] for q in range(3)] == ['交代%d' % q if q <= i else 'b' for q in range(3)], nm + ' だけが変わる（ほかの2チームはそのまま）')
+        e = await ent('m0'); check(e['pin'] == '444440' and e['name'] == 'チーム10' and e['status'] == 'ok' and 'memP' not in e, 'ほかの項目は変わらない')
+        t = await p.inner_text('#check'); check(all('交代%d' % i in t for i in range(3)), '確認の内容にも出る')
+        check('交代0' in await adm.inner_text('#alist') and 'メンバーを本人が変更' in await adm.locator('#alist').evaluate("e => e.textContent"), '運営の一覧にも出る')
+        # 画面を通さない書き込み
+        check(await p.evaluate(W, ['k1', {}]) == no, 'ほかの人のチームは変えられない')
+        for bad in ({'pin': '999999'}, {'name': '別'}, {'status': 'cancel'}, {'mail': 'x@example.com'}, {'inv': True}, {'memP': 'x'}, {'m1': ''}, {'m1': 'あ' * 41}, {'m1': 5}):
+            check(await p.evaluate(W, ['m0', bad]) == no, 'メンバー以外・形の違いは断る ' + str(list(bad)))
+        # 足りない・通信
+        B0 = '#check [data-mem="' + 'm0'.ljust(20, 'x') + '"]'
+        await p.click(B0); await p.fill('#memF [name=m1]', ''); await p.click('#memGo'); check('1人目' in flat(await p.inner_text('#memMsg')), '足りない欄を知らせる')
+        await p.fill('#memF [name=m1]', '再送'); await p.evaluate("window.__FAKE_DROP_REPLY = true"); await p.click('#memGo'); await p.wait_for_timeout(500)
+        check('もう一度' in flat(await p.inner_text('#memMsg')), '返事が届かないときは「変えました」と出さない'); await p.click('#memGo'); await p.wait_for_timeout(500); check((await ent('m0'))['m1'] == '再送' and not await p.is_visible('#memF'), 'もう一度押すと完了する')
         for th in range(2): await p.click('#fsBtn')
-        await p.click('#memOpen'); check(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), '文字が特大でもはみ出さない')
+        await p.click(B0); check(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), '文字が特大でもはみ出さない')
         # ログアウトで残さない
-        await p.click('#check [data-mem]'); await p.fill('#memF [name=m1]', '残る名前'); await p.click('#logoutA'); await p.wait_for_timeout(300)
-        check(not await p.is_visible('#memF') and '入れ替え' not in await p.locator('#mem').evaluate("e => e.innerHTML") and await p.evaluate("window.__t3.MEM.ent === null"), '確認を終えたら、変更の欄の名前も消える')
-        # 番号を調べるのが遅くて打ち切ったあと、直して送った内容が残る
-        await p.evaluate("() => { const B = window.__t3.B, o = B.list; let first = true; window.__MEM_WAIT = 300; B.list = async (...a) => { if (first && a[1] === 'no') { first = false; await new Promise(r => setTimeout(r, 1500)); } return o.apply(B, a); }; }")
-        await p.click('#memOpen'); await fill('B2', '333333', '古い', 'b', 'c'); check('まだ変わっていません' in (await p.inner_text('#memMsg')).replace('\n', ''), '調べるのが遅いときは打ち切り、変わっていないと伝える')
-        await fill('B2', '333333', '新しい', 'b', 'c'); await p.wait_for_timeout(1700); check((await ent('k3'))['m1'] == '新しい', '遅れた古い処理は、あとの内容を上書きしない')
-        # 書き始めたあとは、結果が出るまで直せない・完了と出さない
-        await p.evaluate("() => { const B = window.__t3.B, o = B.batch; B.batch = async (w) => { await new Promise(r => setTimeout(r, 1200)); return o.call(B, w); }; }")
-        await p.click('#memOpen'); await fill('B2', '333333', '待つ', 'b', 'c')
-        check(await p.is_disabled('#memF [name=m1]') and await p.is_disabled('#memGo') and '待っています' in (await p.inner_text('#memMsg')).replace('\n', ''), '返事待ちの間は、欄を直せず、待っていると出る')
-        await p.wait_for_timeout(1200); check('待つ' in await p.inner_text('#mem') and not await p.is_visible('#memF'), '返事が来たら完了と出る')
-        # 送信中にログインが切り替わったら、前の人の結果を出さない
-        await p.evaluate("sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'p3@example.com',verified:true,uid:'u3',provider:'emailLink'}))"); await p.reload(); await p.wait_for_timeout(900)
-        await p.evaluate("() => { const B = window.__t3.B, o = B.batch; B.loadAuth(); B.batch = async (w) => { await new Promise(r => setTimeout(r, 900)); return o.call(B, w); }; }"); await p.wait_for_timeout(200)
-        await p.click('#check [data-mem]'); await p.click('#memGo'); await p.wait_for_timeout(150); await p.evaluate("window.__t3.B.logout()"); await p.wait_for_timeout(200)
-        await p.click('#memOpen'); await fill('B2', '333333', '追い越し', 'b', 'c'); check('前の変更の返事' in (await p.inner_text('#memMsg')).replace('\n', ''), '書き始めた変更の返事が来るまで、次を送らせない'); await p.click('#memNo'); await p.wait_for_timeout(1300)
+        await p.fill('#memF [name=m1]', '残る名前'); await p.click('#logoutA'); await p.wait_for_timeout(300)
+        check(not await p.is_visible('#memF') and '再送' not in await p.locator('#mem').evaluate("e => e.innerHTML") and await p.evaluate("window.__t3.MEM.ent === null") and 'メールアドレス' in flat(await p.inner_text('#mem')), '確認を終えたら、変更の欄の名前も消え、案内に戻る')
+        # 返事待ち・送信中のログアウト
+        await login('p3@example.com'); SLOW = "() => { const B = window.__t3.B, o = B.batch; window.__MEM_WAIT = 300; B.batch = async (w) => { await new Promise(r => setTimeout(r, 1200)); return o.call(B, w); }; }"
+        await p.evaluate(SLOW); await p.click('#check [data-mem]'); await p.fill('#memF [name=m1]', '待つ'); await p.click('#memGo'); await p.wait_for_timeout(500)
+        check(await p.is_disabled('#memF [name=m1]') and await p.is_disabled('#memGo') and '待っています' in flat(await p.inner_text('#memMsg')), '返事待ちの間は、欄を直せず、待っていると出る')
+        await p.wait_for_timeout(1300); check('待つ' in await p.inner_text('#mem') and not await p.is_visible('#memF') and (await ent('k3'))['m1'] == '待つ', '返事が来たら完了と出る（待ちのチームも変えられる）')
+        await p.click('#check [data-mem]'); await p.click('#memGo'); await p.wait_for_timeout(150); await p.evaluate("window.__t3.B.logout()"); await p.wait_for_timeout(1700)
         check('変えました' not in await p.inner_text('#mem') and '待つ' not in await p.inner_text('#mem'), '送信中に確認を終えたら、結果の名前を出さない')
-        await p.evaluate("sessionStorage.setItem('t3_fake_auth', JSON.stringify({email:'p3@example.com',verified:true,uid:'u3',provider:'emailLink'}))"); await p.reload(); await p.wait_for_timeout(900); await p.evaluate("window.__t3.B.loadAuth()"); await p.click('#check [data-mem]')
         # 期限・取り消し
-        await adm.evaluate("window.__t3.cancelEnt('k1'.padEnd(20,'x'))"); await adm.wait_for_timeout(300)
-        check(await p.evaluate(W, ['k1', {'memK': 'yyyyyyyyyyyy', 'memP': '123456_yyyyyyyyyyyy'}]) == no, '取り消したチームは変えられない')
-        await adm.evaluate("window.__t3.B.batch([{op:'merge', path:'t3/test/conf/entry', data:{memUntil:Date.now()+1500}}])"); await p.wait_for_timeout(300); check(await p.is_visible('#memF'), '期限の前は開いている'); await p.wait_for_timeout(2600)
-        check(not await p.is_visible('#memBox') and await p.locator('#check [data-mem]').count() == 0 and await p.evaluate(W, ['k3', {}]) == no, '開いたまま期限をまたぐと欄が消え、書き込みも断る')
-        await adm.evaluate("window.__t3.B.batch([{op:'merge', path:'t3/test/conf/entry', data:{memUntil:Date.now()+3000}}])"); await p.wait_for_timeout(400)
-        await p.evaluate("() => { const B = window.__t3.B, o = B.list, w = B.batch; window.__MEM_WAIT = 9000; window.__wrote = 0; B.batch = (...a) => { window.__wrote++; return w.apply(B, a); }; B.list = async (...a) => { if (a[1] === 'no') await new Promise(r => setTimeout(r, 4500)); return o.apply(B, a); }; }")
-        await p.click('#memOpen'); 
-        if await p.locator('#memF [name=no]').count() == 0: raise AssertionError('番号の欄がない')
-        await fill('B2', '333333', '期限後', 'b', 'c'); await p.wait_for_timeout(5500)
-        check(await p.evaluate("window.__wrote") == 0 and not await p.is_visible('#memBox') and await p.locator('#memF').count() == 0, '調べている間に期限を過ぎたら、書かずに欄も捨てる')
+        await adm.evaluate("window.__t3.cancelEnt('m1'.padEnd(20,'x'))"); await adm.wait_for_timeout(300); await login('many@example.com')
+        check(await p.locator('#check [data-mem]').count() == 2 and await p.evaluate(W, ['m1', {}]) == no, '取り消したチームは変えられない。ほかの2チームは変えられる')
+        await p.click('#check [data-mem]'); await adm.evaluate("window.__t3.B.batch([{op:'merge', path:'t3/test/conf/entry', data:{memUntil:Date.now()+1500}}])"); await p.wait_for_timeout(300); check(await p.is_visible('#memF'), '期限の前は開いている'); await p.wait_for_timeout(2600)
+        check(not await p.is_visible('#memBox') and await p.locator('#check [data-mem]').count() == 0 and await p.evaluate(W, ['m0', {}]) == no, '開いたまま期限をまたぐと欄が消え、書き込みも断る')
         check(not errs, '画面のエラーなし ' + str(errs[:3])); print('ALL OK', n)
 if __name__ == '__main__': asyncio.run(main())

@@ -29,7 +29,7 @@ async def main():
         if not await a.is_visible('#appBox'): await a.evaluate(AUTH); await a.reload()
         await a.wait_for_timeout(2000)
         check(await pub() == ['', ''], '運営画面を開くと、残っていた名前が消える')
-        check(await a.evaluate("window.__t3.B.get('t3/test/conf/entry').then(x => x.rules)") == 12, '版12を受付設定に書く')
+        check(await a.evaluate("window.__t3.B.get('t3/test/conf/entry').then(x => x.rules)") == 13, '新しい版を受付設定に書く')
         check('チーム1' in await a.inner_text('body'), '運営の一覧には名前が出る')
         await p.reload(); await p.wait_for_timeout(600)
         check(await sub(3, 'n3') == 'E3ok', '版12で申し込める'); check(await pub() == ['', '', ''], '新しい申し込みは最初から名前を書かない')
@@ -57,7 +57,12 @@ async def main():
         await a.add_init_script("window.__RETRY_MS=600; window.__SUM_WAIT=1200;"); await a.goto(BASE + 'admin/?fake=1&box=test'); await a.evaluate(AUTH); await a.reload(); await a.wait_for_timeout(300)
         await a.evaluate("() => { const B = window.__t3.B, o = B.batch.bind(B); window.__f = 0; B.batch = async (w) => { if (w.some(x => x.path.endsWith('conf/pubsum')) && !window.__f++) throw new Error('x'); return o(w); }; }"); await a.wait_for_timeout(4000)
         s = json.dumps(await a.evaluate("window.__t3.B.get('t3/test/conf/pubsum')"), ensure_ascii=False); check(await a.evaluate('window.__f') >= 2 and 'チーム' not in s, 'まとめの書き込みが失敗しても、もう一度書いて消す')
-        await a.close(); await p.evaluate(RAW, "Object.keys(D).filter(k => k.startsWith('t3/test/ent/')).forEach(k => delete D[k]); D['t3/test/pub/' + 'n1'.padEnd(20, 'x')].name = 'チーム残り';")
+        await a.close(); await p.evaluate(RAW, "D['t3/test/conf/pubsum'].rows.forEach(r => { r.name = 'チーム残り'; }); delete D['t3/test/conf/pubsum'].nn;")
+        for code, lo, hi, l in (('unavailable', 11, 11, '失敗が続いたら10回でやめる'), ('permission-denied', 1, 1, '権限がないときは、くり返さない')):
+            a = await ctx.new_page(); await a.add_init_script("window.__RETRY_MS=60; window.__SUM_WAIT=1200;"); await a.goto(BASE + 'admin/?fake=1&box=test'); await a.evaluate(AUTH); await a.reload(); await a.wait_for_timeout(300)
+            await a.evaluate("(c) => { const B = window.__t3.B, o = B.batch.bind(B); window.__f = 0; B.batch = async (w) => { if (w.some(x => x.path.endsWith('conf/pubsum'))) { window.__f++; throw Object.assign(new Error('x'), { code: c }); } return o(w); }; }", code); await a.wait_for_timeout(4500)
+            c = await a.evaluate('window.__f'); check(lo <= c <= hi, l + ' ' + str(c)); await a.close()
+        await p.evaluate(RAW, "Object.keys(D).filter(k => k.startsWith('t3/test/ent/')).forEach(k => delete D[k]); D['t3/test/pub/' + 'n1'.padEnd(20, 'x')].name = 'チーム残り';")
         a = await ctx.new_page(); a.on('pageerror', lambda e: errs.append(str(e))); await a.goto(BASE + 'admin/?fake=1&box=test'); await a.evaluate(AUTH); await a.reload(); await a.wait_for_timeout(2500)
         check(not any(await pub()), '申し込みが0件でも、残った名前が消える')
         # 完了の画面：開き直してもチーム名が出る。個人の名前は端末に残さない

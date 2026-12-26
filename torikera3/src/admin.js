@@ -97,6 +97,9 @@ function schedulePubSum(meta) {
   sumT = setTimeout(writePubSum, Math.max(0, Math.min(wait, sumFirst + most - Date.now())));
 }
 let sumFirst = 0, sumRe = 0;
+/* 1分後にもう一度するのは、続けて10回まで。権限がないときはしない（一覧が変わったとき・開き直したときに、また試す） */
+const RETRY = { sum: 0, pub: 0 };
+function retryLater(k, fn, e) { return (e && e.code === 'permission-denied') || ++RETRY[k] > 10 ? 0 : setTimeout(fn, window.__RETRY_MS || 60000); }
 async function writePubSum() {
   sumFirst = 0; clearTimeout(sumRe); cleanPubNames();
   if (!sumSrc || !A.staff || (A.conf && A.conf.purging)) return; // 個人情報を消している間・消したあとは、減った一覧で公開の一覧を書き直さない
@@ -109,7 +112,7 @@ async function writePubSum() {
   }).sort((a, b) => (a.at - b.at) || (a.id < b.id ? -1 : 1));
   const cur = A.pubsum;
   if (cur && cur.nn && cur.upto === upto && JSON.stringify(cur.rows) === JSON.stringify(rows)) return;
-  try { await B.batch([{ op: 'set', path: ROOT + '/conf/pubsum', data: { rows, upto: atMs(upto), at: TS, nn: true } }]); } catch (e) { clearTimeout(sumRe); sumRe = setTimeout(writePubSum, window.__RETRY_MS || 60000); } // だめなら1分後にもう一度
+  try { await B.batch([{ op: 'set', path: ROOT + '/conf/pubsum', data: { rows, upto: atMs(upto), at: TS, nn: true } }]); RETRY.sum = 0; } catch (e) { clearTimeout(sumRe); sumRe = retryLater('sum', writePubSum, e); } // だめなら1分後にもう一度
 }
 /* 公開の一覧（pub）に残っているチーム名を消す。前の版で書いた分と、開いたままの古い画面から届いた分。
    最初の1回だけ全部を読み、そのあとは新しく届いた申込の分だけを読む */
@@ -126,8 +129,8 @@ async function cleanPubNames() {
   pubBusy = true; pubAgain = false; clearTimeout(pubT);
   try {
     await wipePubNames(pubSeen ? await Promise.all(fresh.map((k) => B.get(ROOT + '/pub/' + k).then((x) => x && Object.assign({}, x, { id: k })))) : await B.list(ROOT + '/pub'));
-    pubSeen = new Set([...(pubSeen || []), ...fresh]);
-  } catch (e) { pubT = setTimeout(cleanPubNames, window.__RETRY_MS || 60000); } // 電波などでだめなら、1分後にもう一度
+    pubSeen = new Set([...(pubSeen || []), ...fresh]); RETRY.pub = 0;
+  } catch (e) { pubT = retryLater('pub', cleanPubNames, e); } // 電波などでだめなら、1分後にもう一度
   finally { pubBusy = false; }
   if (pubAgain) cleanPubNames();
 }
@@ -675,14 +678,14 @@ async function checkRules() {
     if (cur) { try { await B.get('rulesVer/' + (RULES_NO + 1)); RS.state = 'newer'; } catch (e) { RS.state = e && e.code === 'permission-denied' ? 'ok' : 'err'; } }
   } catch (e) { RS.state = 'err'; }
   renderSys(); flagRules();
-  /* 公開が行き渡るまで確かめ直す（行き渡ったら、参加者の「メンバーの変更」が出る） */
+  /* 公開が行き渡るまで確かめ直す */
   if (!A.ownerOnly && RS.reenter) { if (RS.state === 'ok') RS.reenter = false; else if (RS.state !== 'newer') { clearTimeout(RS.again); RS.again = setTimeout(checkRules, 15000); } }
   /* 名簿が読めずにルールの公開だけを出していたとき、公開が行き渡ったら、いつもの運営画面に入り直す */
   if (A.ownerOnly && RS.reenter && RS.state === 'ok') { RS.reenter = false; enter(); }
   else if (A.ownerOnly && RS.reenter && (RS.state === 'old' || RS.state === 'err')) { clearTimeout(RS.again); RS.again = setTimeout(checkRules, 15000); }
   return RS.state;
 }
-/* 公開済みのルールの版を受付設定に書いておく。参加者の画面は、版11が公開されてから「メンバーの変更」を出す */
+/* 公開済みのルールの版を受付設定に書いておく。参加者の画面は、この数で公開済みのルールに合わせる */
 function flagRules() {
   if (!A.staff || RS.state !== 'ok' || !A.conf || A.conf.rules >= RULES_NO) return;
   B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { rules: RULES_NO } }]).catch(() => {});

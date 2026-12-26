@@ -500,9 +500,8 @@ async function finishLinkIfAny() {
   await finishWith(m);
 }
 /* ===== メンバーの変更 =====
-   受付番号とPIN（または、メールで確かめた本人）で、チームが自分で直す。大会の前の日まで。守りはルールの memOk。
-   PIN だけの人には、いまのメンバーを見せられない（申込は本人と運営しか読めない）ので、全員を入れ直してもらう。
-   ルールの版11が公開されると、運営画面が受付設定に rules を書き、この欄が出る */
+   申し込みのメールで確かめた本人が、チームごとに自分で直す（同じアドレスで何チームあってもよい）。大会の前の日まで。守りはルールの memOk。
+   入口は「申し込みの確認」の各チームのボタン。この欄は、案内・入力・結果を出す */
 function memOn() { return !!(E.conf && E.conf.rules >= 11 && !E.conf.purging && serverNow() < memUntilOf(E.conf)); }
 const MEM = { open: false, ent: null, busy: false, done: null, run: 0, writing: false };
 /* 開いている欄・名前・結果をすべて捨てる。送信中の処理も失効させる（ログアウト・別の人への切り替え・欄が使えなくなったとき） */
@@ -511,67 +510,58 @@ function memBlock() { return MEM.open && [...$('mem').querySelectorAll('input')]
 function renderMem(force) {
   if (MEM.busy) return;
   const on = memOn(); $('memBox').hidden = !on; if (!on) { if (MEM.open || MEM.done) dropMem(); return; }
-  const key = MEM.open ? 'open' : MEM.done ? 'done' : 'shut'; if (!force && $('mem').dataset.k === key) return; // 入力中の文字を消さない
+  const key = MEM.open ? 'open' : MEM.done ? 'done' : E.me && E.me.verified ? 'mine' : 'shut'; if (!force && $('mem').dataset.k === key) return; // 入力中の文字を消さない
   $('mem').dataset.k = key;
   if (!MEM.open) {
     const d = MEM.done;
-    $('mem').innerHTML = `${d ? `<div class="msg" role="status"><p><b>${esc(d.no)}${d.name ? ' ' + esc(d.name) : ''} の<wbr>メンバーを<wbr>変えました</b></p><p>${d.m.slice(0, 3).map(nw).join('、<wbr>')}${d.m[3] ? '、<wbr>補欠 ' + nw(d.m[3]) : ''}</p></div>` : '<p>受付番号と<wbr>PINで、<wbr>自分で<wbr>変えられます。<wbr>大会の<wbr>前の日まで<wbr>何度でも<wbr>できます。</p>'}
-      <button type="button" class="btn sub" id="memOpen">${d ? 'もう一度変える' : 'メンバーを変える'}</button>`;
-    $('memOpen').onclick = () => openMem(null); return;
+    $('mem').innerHTML = `${d ? `<div class="msg" role="status"><p><b>${esc(d.no)}${d.name ? ' ' + esc(d.name) : ''} の<wbr>メンバーを<wbr>変えました</b></p><p>${d.m.slice(0, 3).map(nw).join('、<wbr>')}${d.m[3] ? '、<wbr>補欠 ' + nw(d.m[3]) : ''}</p></div>` : `<p>${E.me && E.me.verified ? '上の<wbr>「申し込みの確認」に<wbr>出ている<wbr>チームごとに、<wbr>変えられます。' : '上の<wbr>「申し込みの確認」で、<wbr>申し込んだ<wbr>ときの<wbr>メールアドレスを<wbr>確かめると、<wbr>チームごとに<wbr>変えられます。'}<wbr>大会の<wbr>前の日まで<wbr>何度でも<wbr>できます。</p>`}
+      <button type="button" class="btn sub" id="memOpen">「申し込みの確認」へ</button>`;
+    $('memOpen').onclick = () => { MEM.done = null; renderMem(true); $('checkBox').scrollIntoView({ block: 'start' }); }; return;
   }
   const x = MEM.ent, f = (n, l, v, need, more) => `<label class="fl">${l}<span class="${need ? 'req' : 'opt'}">${need ? '必須' : '任意'}</span><input name="${n}" value="${esc(v || '')}" ${more || 'maxlength="40" autocomplete="off"'}></label>`;
-  $('mem').innerHTML = `<form id="memF" novalidate>${x ? `<p><b>${esc(x.no)} ${esc(x.name)}</b></p>` : f('no', '受付番号', E.done && E.done.kind === 'team' ? E.done.no : '', true, 'maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="例：E12"') + f('pin', 'PIN（数字6けた）', '', true, 'maxlength="6" inputmode="numeric" autocomplete="off"') + '<p class="note">PINは、<wbr>確認の<wbr>メールの<wbr>リンクから<wbr>見られます。</p><p><b>変わらない人も<wbr>含めて、<wbr>全員の名前を<wbr>入れてください。</b></p>'}
-    ${f('m1', '1人目', x && x.m1, true)}${f('m2', '2人目', x && x.m2, true)}${f('m3', '3人目', x && x.m3, true)}${f('m4', '補欠（いなければ空けておく）', x && x.m4, false)}
+  $('mem').innerHTML = `<form id="memF" novalidate><p><b>${esc(x.no)} ${esc(x.name)}</b></p>
+    ${f('m1', '1人目', x.m1, true)}${f('m2', '2人目', x.m2, true)}${f('m3', '3人目', x.m3, true)}${f('m4', '補欠（いなければ空けておく）', x.m4, false)}
     <p class="note">先行受付で<wbr>申し込んだ<wbr>チームは、<wbr>変えたあとも<wbr>3人のうち<wbr>2人以上が<wbr>徳島県民の<wbr>条件に<wbr>当てはまるように<wbr>してください。<wbr>代表者が<wbr>代わるときは、<wbr>運営に<wbr>連絡してください。</p>
     <div id="memMsg" role="alert"></div>
     <div class="row"><button type="button" class="btn sub" id="memNo">やめる</button><button type="submit" class="btn main" id="memGo">この内容に変える</button></div></form>`;
   $('memNo').onclick = () => { if (MEM.busy) return; MEM.open = false; MEM.ent = null; renderMem(true); };
   $('memF').onsubmit = (ev) => { ev.preventDefault(); saveMem(); };
 }
-function openMem(x) { if (MEM.busy) return; MEM.open = true; MEM.ent = x; MEM.done = null; renderMem(true); $('memBox').scrollIntoView({ block: 'start' }); }
+function openMem(x) { if (MEM.busy || !x) return; MEM.open = true; MEM.ent = x; MEM.done = null; renderMem(true); $('memBox').scrollIntoView({ block: 'start' }); }
 async function saveMem() {
   if (MEM.busy) return;
   if (!memOn()) { const past = E.conf && serverNow() >= memUntilOf(E.conf); $('memMsg').innerHTML = `<div class="msg bad"><p>${past ? 'メンバーの変更は<wbr>締め切りました。<wbr>運営に<wbr>連絡してください。' : 'いまは<wbr>変えられません。<wbr>画面を<wbr>開き直して<wbr>ください。'}</p></div>`; return; }
   /* 書き始めた変更の返事がまだなら、次を送らせない（ログアウトで欄を捨てたあとも、書き込みは取り消せない） */
   if (MEM.writing) { $('memMsg').innerHTML = '<div class="msg"><p>前の変更の<wbr>返事を<wbr>待っています。<wbr>少し待ってから<wbr>もう一度<wbr>押してください。</p></div>'; return; }
   const f = $('memF').elements, g = (n) => (f[n] ? f[n].value.trim() : ''), say = (h, c) => { $('memMsg').innerHTML = h ? `<div class="msg ${c || ''}"><p>${h}</p></div>` : ''; };
-  const x = MEM.ent, m = [g('m1'), g('m2'), g('m3'), g('m4')], no = half(g('no').normalize('NFKC')).replace(/\s/g, '').toUpperCase(), pin = half(g('pin')).replace(/\s/g, '');
-  const lack = [!x && !/^[EB]\d+$/.test(no) && ['no', /^(ES|BS)/.test(no) ? 'この欄で変えられるのは、チームの申し込みだけです' : '受付番号（例：E12）'], !x && !/^\d{6}$/.test(pin) && ['pin', 'PIN（数字6けた）'], ...[0, 1, 2].map((i) => !m[i] && ['m' + (i + 1), (i + 1) + '人目の名前'])].filter(Boolean);
-  ['no', 'pin', 'm1', 'm2', 'm3'].forEach((n) => { if (f[n]) f[n].removeAttribute('aria-invalid'); });
+  const x = MEM.ent, m = [g('m1'), g('m2'), g('m3'), g('m4')];
+  const lack = [0, 1, 2].filter((i) => !m[i]).map((i) => ['m' + (i + 1), (i + 1) + '人目の名前']);
+  ['m1', 'm2', 'm3'].forEach((n) => { if (f[n]) f[n].removeAttribute('aria-invalid'); });
   if (lack.length) { lack.forEach(([n]) => f[n].setAttribute('aria-invalid', 'true')); say('<b>確かめてください：</b><wbr>' + lack.map((l) => nw(l[1])).join('、<wbr>'), 'bad'); return; }
   /* run：この送信の番号。時間切れ・ログアウト・切り替えのあとに古い処理が進んで、新しい内容を上書きしないよう、書く直前に確かめる */
   const run = ++MEM.run, live = () => run === MEM.run, lock = (on) => [...f].forEach((e) => { e.disabled = on; });
   MEM.busy = true; lock(true); say('変えています…');
   let err = '', done = null, wait = 0, slow = 0;
   try {
-    /* 番号を調べるところまでは、20秒で打ち切る（まだ何も書いていない） */
-    const at = await Promise.race([(async () => {
-      const b = await ready(); if (x) return { b, key: x.key, name: x.name };
-      const p = (await b.list(ROOT + '/pub', 'no', no))[0];
-      if (!p) throw Object.assign(new Error(), { code: 'mem-ng' });
-      if (p.status === 'cancel') throw Object.assign(new Error(), { code: 'mem-cancel' });
-      return { b, key: p.id, name: p.name };
-    })(), new Promise((_, rj) => { wait = setTimeout(() => rj(Object.assign(new Error(), { code: 'mem-slow' })), window.__MEM_WAIT || 20000); })]);
+    /* つながるまでは、20秒で打ち切る（まだ何も書いていない） */
+    const b = await Promise.race([ready(), new Promise((_, rj) => { wait = setTimeout(() => rj(Object.assign(new Error(), { code: 'mem-slow' })), window.__MEM_WAIT || 20000); })]);
     clearTimeout(wait); if (!live()) return;
-    if (!memOn()) throw Object.assign(new Error(), { code: 'mem-off' }); // 調べている間に期限を過ぎた・止まった
+    if (!memOn()) throw Object.assign(new Error(), { code: 'mem-off' }); // つなぐ間に期限を過ぎた・止まった
     const data = { m1: m[0], m2: m[1], m3: m[2], m4: m[3], memAt: TS };
-    if (!x) { data.memK = randKey(12); data.memP = pin + '_' + data.memK; }
     /* 書き始めたら、結果が分かるまで待つ（打ち切ると、あとから届いた古い内容が、直した内容を上書きすることがある） */
     slow = setTimeout(() => { if (live()) say('まだ返事を<wbr>待っています。<wbr>電波の<wbr>よい所で、<wbr>この画面を<wbr>開いたまま<wbr>待ってください。'); }, window.__MEM_WAIT || 8000);
     MEM.writing = true;
-    try { await at.b.batch([{ op: 'update', path: ROOT + '/ent/' + at.key, data }]); } finally { MEM.writing = false; }
-    done = { no: x ? x.no : no, name: at.name, m };
+    try { await b.batch([{ op: 'update', path: ROOT + '/ent/' + x.key, data }]); } finally { MEM.writing = false; }
+    done = { no: x.no, name: x.name, m };
   } catch (e) {
     const c = (e && e.code) || '';
-    err = c === 'mem-cancel' ? 'この<wbr>申し込みは<wbr>取り消されています。'
-      : c === 'mem-ng' || c === 'not-found' || (c === 'permission-denied' && !x) ? '受付番号か<wbr>PINが<wbr>違います。<wbr>もう一度<wbr>確かめてください。'
-      : c === 'permission-denied' ? '変えられませんでした。<wbr>画面を<wbr>開き直して<wbr>ください。'
+    err = c === 'permission-denied' || c === 'not-found' ? '変えられませんでした。<wbr>画面を<wbr>開き直して<wbr>ください。'
       : c === 'mem-slow' ? 'つながりませんでした。<wbr>まだ<wbr>変わっていません。<wbr>電波を<wbr>確かめて、<wbr>もう一度<wbr>押してください。'
       : '変わったかどうかを<wbr>確かめられませんでした。<wbr>もう一度<wbr>押すと、<wbr>いま入れた<wbr>内容に<wbr>なります。';
   } finally { clearTimeout(wait); clearTimeout(slow); }
   if (!live()) return;
   MEM.busy = false; lock(false);
-  if (err && !memOn()) { dropMem(); renderMem(true); return; } // 使えなくなっていたら、名前もPINも残さない
+  if (err && !memOn()) { dropMem(); renderMem(true); return; } // 使えなくなっていたら、名前を残さない
   if (err) { say(err, 'bad'); return; }
   MEM.open = false; MEM.ent = null; MEM.done = done; renderMem(true); $('memBox').scrollIntoView({ block: 'nearest' });
   if (E.me && E.me.verified) loadMine();
@@ -740,7 +730,7 @@ async function start() {
   /* ログインの印：メールのリンクで確かめた端末だけ、次に開いたときも auth を読み込む（確かめを終えたら消す） */
   B.onAuth((u) => {
     if (E.me && (!u || u.email !== E.me.email)) { dropMem(); renderMem(true); } // 前の人の名前を残さない
-    E.me = u; syncMail(); syncWatch();
+    E.me = u; syncMail(); syncWatch(); renderMem();
     try { if (u && u.verified) localStorage.setItem(AK, '1'); else if (B.authLoaded()) localStorage.removeItem(AK); } catch (e) {}
     if (u && u.verified) loadMine(); else { E.loadSeq++; E.myEnt = undefined; renderCheck(); }
   });
