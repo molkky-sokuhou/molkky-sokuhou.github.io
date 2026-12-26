@@ -51,7 +51,7 @@ async def main():
         await adm.evaluate("window.__t3.A.ents.length")
         # 新しく開いた参加者：まとめ＋そのあとの分だけを読む
         p2 = await ctx.new_page(); p2.on('pageerror', lambda e: errs.append(str(e)))
-        await p2.goto(BASE + '?fake=1&box=test'); await p2.wait_for_timeout(1200)
+        await p2.goto(BASE + '?fake=1&box=test'); await p2.evaluate("document.getElementById('doneBox').hidden = false"); await p2.wait_for_timeout(1200)
         got = await p2.evaluate("({n: window.__t3.E.pubs.length, upto: window.__t3.E.pubUpto})")
         check(got['n'] == 12 and got['upto'] == sum_['upto'], '新しく開いた参加者：まとめで12件、購読はまとめ以降だけ')
         part = await p2.evaluate("""() => new Promise(r => window.__t3.B.subSince('t3/test/pub', 'at', %d, rows => r(rows.length)))""" % sum_['upto'])
@@ -79,14 +79,14 @@ async def main():
         check(len(s2['rows']) == 13 and s2['upto'] > sum_['upto'] and [x for x in s2['rows'] if x['no'] == 'E1'][0]['status'] == 'cancel', 'まとめが新しくなる（13件・取り消しを含む）')
         # 前に開いた端末：覚えておいた upto ですぐ購読し、新しいまとめで1回だけ購読し直す
         p3 = await ctx.new_page(); p3.on('pageerror', lambda e: errs.append(str(e)))
-        await p3.goto(BASE + '?fake=1&box=test'); await p3.wait_for_timeout(1200)
+        await p3.goto(BASE + '?fake=1&box=test'); await p3.evaluate("document.getElementById('doneBox').hidden = false"); await p3.wait_for_timeout(1200)
         got = await p3.evaluate("({n: window.__t3.E.pubs.length, c: window.__t3.E.pubs.filter(x=>x.status==='cancel').length, upto: window.__t3.E.pubUpto})")
         check(got['n'] == 13 and got['c'] == 1 and got['upto'] == s2['upto'], '開き直した端末も同じ一覧（13件・取り消し1件）')
         # まとめがない（古い置き場所）ときは全部を読む
         await adm.evaluate("window.__t3.B.batch([{op:'delete', path:'t3/test/conf/pubsum'}])")
         await adm.close()
         p4 = await ctx.new_page(); await p4.goto(BASE + '?fake=1&box=test')
-        await p4.evaluate("localStorage.removeItem('t3_cache_test')"); await p4.reload(); await p4.wait_for_timeout(1200)
+        await p4.evaluate("localStorage.removeItem('t3_cache_test')"); await p4.reload(); await p4.evaluate("document.getElementById('doneBox').hidden = false"); await p4.wait_for_timeout(1200)
         check(await p4.evaluate("window.__t3.E.pubs.length") == 13, 'まとめがなければ、これまでどおり全部を読む')
         check(not errs, '画面のエラーなし ' + str(errs[:3]))
         print('ALL OK', n)

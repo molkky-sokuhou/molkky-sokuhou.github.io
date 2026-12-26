@@ -50,7 +50,7 @@ async def main():
         check(await pl.evaluate(direct) == 'ok', '上限を4に上げると、同じ書き込みが通る（断った理由は上限）')
         await pl.evaluate("document.getElementById('openForm').click()"); await pl.wait_for_timeout(400)
         t = await pl.inner_text('#leftEx'); check('いっぱい' in t.replace('\n', ''), '申し込み画面に「いっぱい」と出る')
-        check('あと2' in (await pl.inner_text('#leftBg')), 'ほかの部門の残りはそのまま')
+        t = await pl.inner_text('#leftBg'); check('受付中' in t or '残りわずか' in t, 'ほかの部門はそのまま受け付ける（数は出さない）')
         # 上限がない枠は決まった数
         await adm.evaluate("window.__t3.B.batch([{op:'update',path:'t3/test/pools/bg_team',data:{conf:2,wait:10}}])")
         check(await pl.evaluate(SEND, [FORM(90, 'bg'), 'b90']) == 'ERR wait-full', 'waitCap がない枠は決まった数（10）で止まる')

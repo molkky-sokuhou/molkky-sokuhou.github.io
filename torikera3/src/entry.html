@@ -32,7 +32,7 @@
         <p class="err" id="e_local" hidden></p>
       </fieldset>
       <div id="teamF">
-        <label class="fl">チーム名<span class="req">必須</span><input required name="name" maxlength="30" autocomplete="off"></label><p class="err" id="e_name" hidden></p>
+        <label class="fl">チーム名<span class="req">必須</span><input required name="name" maxlength="30" autocomplete="off"></label><p class="err" id="e_name" hidden></p><p class="dup" id="dupName" role="status" hidden>この<wbr>チーム名は<wbr>すでに<wbr>使われています。<wbr>別の<wbr>名前に<wbr>してください。</p>
         <label class="fl">チーム名のふりがな<span class="req">必須</span><input required name="kana" maxlength="40" autocomplete="off"></label><p class="err" id="e_kana" hidden></p>
         <fieldset class="mem"><legend>メンバー（3人＋補欠1人まで）</legend>
           <label class="fl">1人目<span class="req">必須</span><input required name="m1" maxlength="40"></label><p class="err" id="e_m1" hidden></p>
@@ -67,11 +67,6 @@
     </form>
   </section>
   <section id="doneBox" class="done" hidden></section>
-  <section id="listBox">
-    <h2 class="bar">申し込んだチーム</h2>
-    <div class="tabs" role="tablist"><button type="button" role="tab" data-ldiv="ex" aria-selected="true">エキスパート</button><button type="button" role="tab" data-ldiv="bg" aria-selected="false">ビギナー</button></div>
-    <div id="list"></div>
-  </section>
   <section id="checkBox">
     <h2 class="bar">申し込みの確認</h2>
     <div id="check"></div>

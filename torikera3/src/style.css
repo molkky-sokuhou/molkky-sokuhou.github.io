@@ -70,6 +70,8 @@ legend{font-weight:700;margin-bottom:.3rem}
 .pick input{position:absolute;opacity:0}
 .pick>span{display:block;border:2px solid var(--line);background:var(--sheet);padding:.6rem .7rem;min-height:64px}
 .pick b{display:block}
+.pick small .few{display:inline;color:var(--bad)}
+.dup{border-left:4px solid var(--bad);padding-left:.6rem;color:var(--bad);font-weight:700;margin:.3rem 0 .6rem}
 .pick small{display:block;font-size:.85rem;color:var(--sub)}
 .pick input:checked+span{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--or)}
 .pick.ex input:checked+span{border-color:var(--ex);box-shadow:inset 0 0 0 2px var(--ex)}
@@ -120,10 +122,7 @@ legend{font-weight:700;margin-bottom:.3rem}
 .tabs button[aria-selected=true]{background:var(--or);color:#1c1c1c}
 #list h3{font-size:1rem;margin:1rem 0 .3rem}
 .tl{margin:0;padding-left:2.2em;columns:2;column-gap:1.5rem}
-.tl li{break-inside:avoid;padding:.1rem 0}
-.tl.wait li{color:var(--sub)}
 @media (max-width:380px){.tl{columns:1}}
-.solo{margin:.8rem 0 0;font-weight:700}
 .msg{border-left:4px solid var(--or);padding-left:.7rem;margin-top:.8rem}
 .msg.bad{border-left-color:var(--bad)}
 .ocbox{border:3px solid var(--ok);padding:.7rem .9rem;margin-top:.8rem}

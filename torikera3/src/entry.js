@@ -7,7 +7,7 @@ function divisionLabel(div, kind) {
   return `<span style="white-space:nowrap">${esc(DIVS[div])}</span><wbr>${group}`;
 }
 let B = null;
-const E = { conf: null, pools: {}, pubs: [], ldiv: 'ex', sending: false, me: null, myEnt: undefined, myErr: false, oc: '', checkMsg: '', checkErr: false, linkFail: false, loadSeq: 0 };
+const E = { conf: null, pools: {}, pubs: [], sending: false, me: null, myEnt: undefined, myErr: false, oc: '', checkMsg: '', checkErr: false, linkFail: false, loadSeq: 0 };
 const LK = 't3_pending_' + BOX, LD = 't3_done_' + BOX, LM = 't3_linkmail';
 /* 確認リンクのために覚えたメールアドレス：{ m, at }。1日たったら消す。前の版の形（アドレスだけ）は、いまの時刻を付けて覚え直す */
 const LM_TTL = 86400e3;
@@ -85,27 +85,36 @@ function preNow() { const ph = phase(serverNow()); return ph === 'before' || ph 
 function localLeft(p) { const x = E.pools[p]; if (!x) return null; return x.wait > 0 ? 0 : Math.max(0, Math.min(localCapOf(x, p), x.cap) - x.conf); }
 /* 一般受付の開始の前後30秒か（この間は、県民の条件なし・先行の上限でフォームでは止めず、submitEntry に任せて開始を待つ） */
 function nearGeneral() { return Math.abs(serverNow() - generalOf(E.conf)) <= OPEN_GRACE_MS; }
-/* 残りの枠は、申し込みフォームの部門の選択肢にだけ出す（枠の一覧カードは出さない） */
+/* 枠の状況は「受付中・残りわずか・満枠」の3段階だけ。残りの数・申し込んだ数・チーム名は出さない（2026-12-26 の決定）。
+   残りわずか：定員（先行受付中は先行の上限）の8割が埋まったら。定員が小さい枠でも、最後の1つは必ず「残りわずか」 */
+function fewLeft(left, cap) { return left <= Math.max(1, Math.floor(cap * 0.2)); }
 function renderLeft() {
   const pre = preNow();
   const lt = (d) => {
     const p = d + '_' + kindNow(), x = E.pools[p]; if (!x) return '読み込み中';
-    const unit = p.endsWith('team') ? 'チーム' : '人';
-    if (pre) { const ll = localLeft(p); return ll === null ? '読み込み中' : ll > 0 ? `先行 あと${ll}${unit}` : '先行の枠は<wbr>埋まりました'; }
-    const left = x.cap - x.conf; return left > 0 && !x.wait ? `あと${left}${unit}` : waitFull(x, p) ? '枠も<wbr>キャンセル待ちも<wbr>いっぱいです' : 'キャンセル待ちになります';
+    if (pre) {
+      const ll = localLeft(p), cap = Math.min(localCapOf(x, p), x.cap);
+      return ll <= 0 ? '先行の枠は<wbr>埋まりました' : fewLeft(ll, cap) ? '<b class="few">先行枠 残りわずか</b>' : '先行受付中';
+    }
+    const left = x.cap - x.conf;
+    if (left > 0 && !x.wait) return fewLeft(left, x.cap) ? '<b class="few">残りわずか</b>' : '受付中';
+    return waitFull(x, p) ? '満枠<wbr>（キャンセル待ちも<wbr>いっぱいです）' : '満枠<wbr>（キャンセル待ちで<wbr>受け付けます）';
   };
-  if ($('leftEx')) { $('leftEx').innerHTML = lt('ex'); $('leftBg').innerHTML = lt('bg'); } // lt は決まった文言と数だけ
+  ['ex', 'bg'].forEach((d) => { const el = $(d === 'ex' ? 'leftEx' : 'leftBg'), h = lt(d); if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }); // lt は決まった文言だけ
 }
-function renderList() {
-  document.querySelectorAll('[data-ldiv]').forEach((b) => b.setAttribute('aria-selected', b.dataset.ldiv === E.ldiv ? 'true' : 'false'));
-  const ps = E.pubs.filter((x) => x.div === E.ldiv);
-  const ok = ps.filter((x) => x.kind === 'team' && x.status === 'ok').sort((a, b) => (a.at || 0) - (b.at || 0));
-  const wt = ps.filter((x) => x.kind === 'team' && x.status === 'wait').sort((a, b) => a.wno - b.wno);
-  const so = ps.filter((x) => x.kind === 'solo'), soOk = so.filter((x) => x.status === 'ok').length, soW = so.filter((x) => x.status === 'wait').length;
-  const cap = E.pools[E.ldiv + '_solo'];
-  $('list').innerHTML = `<h3>参加が決まったチーム（${ok.length}）</h3>${ok.length ? `<ol class="tl">${ok.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : '<p class="muted">まだありません</p>'}
-    ${wt.length ? `<h3>キャンセル待ち（${wt.length}）</h3><ol class="tl wait">${wt.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ol>` : ''}
-    <p class="solo">個人エントリー<wbr>（運営が<wbr>3人チームに<wbr>組みます）：<wbr>${soOk}${cap ? '／' + cap.cap : ''}人${soW ? `（キャンセル待ち${soW}人）` : ''}</p>`;
+/* 同じ部門に同じチーム名があれば、入力した時点で知らせる（一覧は見せない）。1回につき1件だけ読む。
+   ここでは止めない（取り消しで空くことがある。最後の判定は送信のとき） */
+let dupSeq = 0;
+async function checkDup() {
+  const el = $('dupName'), v = readForm(), seq = ++dupSeq;
+  el.hidden = true;
+  const nk = nameKey(v.name);
+  if (v.kind !== 'team' || !v.div || !nk || v.name.includes('/') || E.pend || E.sending) return;
+  try {
+    const b = await ready(), n = await b.get(ROOT + '/name/' + v.div + '_' + nk);
+    if (seq !== dupSeq || !n) return;
+    el.hidden = false;
+  } catch (e) {} // 確かめられなくても、送信のときに確かめる
 }
 /* 徳島県民の条件のチェック：チームと1人・2人で文言を変える。先行受付中は、チェックがないと申し込めないことを出す */
 function syncLocal() {
@@ -160,7 +169,7 @@ function restoreDraft() {
   if (d.kind === 'team' || d.kind === 'solo') f.kind.value = d.kind;
   if (d.div === 'ex' || d.div === 'bg') f.div.value = d.div;
   f.sns.checked = d.sns === true; f.local.checked = d.local === true;
-  E.restored = true; syncKind();
+  E.restored = true; syncKind(); checkDup();
 }
 function draftNote() {
   const b = $('draftBox'), key = E.draftNg ? 'ng' : E.restored ? 'back' : 'on';
@@ -172,7 +181,7 @@ function draftNote() {
     b.innerHTML = `<p><b>前回の<wbr>続きです。</b><wbr>${rest}もう一度<wbr>入れてください。</p>${clr}`;
   } else b.innerHTML = `<p><b>途中で<wbr>やめても<wbr>大丈夫です。</b><wbr>入力した<wbr>内容は、<wbr>この端末に<wbr>7日間<wbr>残ります。</p><p>${rest}残りません。</p>`;
   if ($('draftClear')) {
-    $('draftClear').onclick = () => { if (E.sending || E.pend) return; dropDraft(); E.restored = false; E.lack = false; $('ef').reset(); paintBad({}); setSend(''); syncKind(); syncMail(); draftNote(); };
+    $('draftClear').onclick = () => { if (E.sending || E.pend) return; dropDraft(); E.restored = false; E.lack = false; $('ef').reset(); checkDup(); paintBad({}); setSend(''); syncKind(); syncMail(); draftNote(); };
   }
 }
 function openForm() { $('formBox').hidden = false; $('doneBox').hidden = true; restoreDraft(); draftNote(); renderState(); showForm(); }
@@ -399,7 +408,7 @@ function showDone(fresh, fullMail) {
     <div class="mailwarn" id="mailNote">${E.mailMsg || (fresh ? '<p>確認のメールを送っています…</p>' : MAILHELP(d.mail, false, d.kind === 'solo', st === 'wait'))}</div>
     ${st === 'wait' ? '<p class="note">繰り上がったときは、運営から連絡します。「申し込みの確認」にも「参加確定」と出ます。</p>' : ''}${st === 'wait' ? `<p class="note ctc" data-ctc="wait">${contactText(true)}</p>` : ''}
     <button type="button" class="btn sub" id="again">別の申し込みをする</button>`;
-  $('again').onclick = () => { E.done = null; E.again = E.last ? E.last.mail : ''; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); E.lack = false; paintBad({}); setSend(''); syncKind(); if (E.last) { const f = $('ef').elements; f.phone.value = E.last.phone; f.mail.value = f.mail2.value = E.last.mail; } syncMail(); $('doneBox').hidden = true; openForm(); };
+  $('again').onclick = () => { E.done = null; E.again = E.last ? E.last.mail : ''; try { localStorage.removeItem(LD); } catch (e) {} $('ef').reset(); checkDup(); E.lack = false; paintBad({}); setSend(''); syncKind(); if (E.last) { const f = $('ef').elements; f.phone.value = E.last.phone; f.mail.value = f.mail2.value = E.last.mail; } syncMail(); $('doneBox').hidden = true; openForm(); };
   if (fresh && fullMail) sendLink(fullMail, true);
   renderState();
   if (fresh) $('doneBox').scrollIntoView({ block: 'start' }); // 長いフォームが閉じたあと、受付番号が画面の外に出ないように
@@ -519,10 +528,10 @@ function saveCache() {
   clearTimeout(cacheT);
   cacheT = setTimeout(() => {
     /* 枠・一覧・受付設定の最新がそろってから保存する（一部だけ届いたときに、古いものを新しい時刻で残さない） */
-    /* 一覧を見ていない（購読を止めている）間は覚え直さない（前に覚えた内容と時刻をそのまま残す） */
-    if (!(E.fresh.conf && E.fresh.pub && POOLS.every((p) => E.fresh.pools[p]))) return;
+    /* 申込の状態は、自分の申し込みを見ている人だけが受け取る。受け取っていない間は、前に覚えた内容と印をそのまま残す。チーム名は覚えない */
+    if (!(E.fresh.conf && POOLS.every((p) => E.fresh.pools[p]))) return;
     const pools = {}; POOLS.forEach((p) => { if (E.pools[p]) pools[p] = pick(E.pools[p], ['cap', 'conf', 'wait', 'localCap']); });
-    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt', 'contact', 'purgedAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['id', 'no', 'div', 'kind', 'status', 'wno', 'name', 'at'])), upto: E.pubUpto };
+    const c = { at: Date.now(), conf: E.conf ? pick(E.conf, ['openAt', 'closeAt', 'stopped', 'generalAt', 'contact', 'purgedAt']) : null, pools, pubs: E.pubs.map((x) => pick(x, ['id', 'no', 'div', 'kind', 'status', 'wno', 'at'])), upto: E.fresh.pub ? E.pubUpto : E.cacheUpto };
     try { localStorage.setItem(CK, JSON.stringify(c)); } catch (e) {}
   }, 500);
 }
@@ -558,7 +567,7 @@ function pubMerge() {
   PS.at.concat(PS.u).forEach((x) => { const o = m.get(x.id); if (!o || !PS.got.has(x.id) || t(x) >= t(o)) { m.set(x.id, x); PS.got.add(x.id); } });
   E.pubUpto = PS.since; pubShow([...m.values()]);
 }
-function pubShow(rows) { E.pubs = rows.filter(Boolean); E.fresh.pub = true; renderList(); renderFresh(); saveCache(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); }
+function pubShow(rows) { E.pubs = rows.filter(Boolean); E.fresh.pub = true; renderFresh(); saveCache(); if (!$('doneBox').hidden) showDone(false); if (E.me) renderCheck(); }
 function pubSub(since) {
   pubStop(); PS.since = since; PS.at = PS.u = null;
   if (since === null) { E.pubUpto = undefined; PS.stops.push(B.subCol(ROOT + '/pub', (rows) => { if (PS.since === null) pubShow(rows); })); return; }
@@ -590,25 +599,22 @@ function unwatchPubs() {
   E.cacheUpto = E.pubUpto; // 次に見始めるときは、いま持っている一覧と印から
 }
 /* ===== 見ている間だけ受け取る（受付開始の瞬間に、申込1件ごとの通知を全員に配らない） =====
-   申込の一覧：一覧が画面に入っている・申し込み完了の画面・申し込みの確認を見ている間だけ。画面から外れて30秒で止める。
+   申込の状態（自分の状態と、待ちの順番を出すため）：申し込み完了の画面・申し込みの確認を見ている間だけ。閉じて30秒で止める。画面には一覧を出さない。
    残りの枠：申し込みフォームを開いている間だけ、選んでいる種類（チーム／1人・2人）の2つ。ほかは開いたときに1回だけ読む */
-const SEE = { list: false, timer: 0, pools: '', poolStops: [] };
-function needList() { return SEE.list || !$('doneBox').hidden || !!E.me; }
+const SEE = { timer: 0, pools: '', poolStops: [] };
+function needList() { return !$('doneBox').hidden || !!E.me; }
 function syncWatch() {
   if (needList()) { clearTimeout(SEE.timer); SEE.timer = 0; watchPubs(); }
   else if (PS.watching && !SEE.timer) SEE.timer = setTimeout(() => { SEE.timer = 0; if (!needList()) unwatchPubs(); }, window.__UNWATCH_MS || 30000);
   const want = $('formBox').hidden || document.hidden ? '' : kindNow();
   if (want !== SEE.pools) {
     SEE.poolStops.forEach((f) => { try { f(); } catch (e) {} }); SEE.poolStops = []; SEE.pools = want;
-    if (want) ['ex', 'bg'].forEach((d) => { const p = d + '_' + want; SEE.poolStops.push(B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderList(); renderFresh(); saveCache(); })); });
+    if (want) ['ex', 'bg'].forEach((d) => { const p = d + '_' + want; SEE.poolStops.push(B.subDoc(ROOT + '/pools/' + p, (x) => { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderFresh(); saveCache(); })); });
   }
 }
 function startWatch() {
-  /* 枠は開いたときに1回だけ読む（一覧の「／定員」と、フォームの残りの初めの表示に使う） */
-  POOLS.forEach((p) => B.get(ROOT + '/pools/' + p).then((x) => { if (x && !(SEE.pools && p.endsWith(SEE.pools))) { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderList(); renderFresh(); saveCache(); } }, () => {}));
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver((es) => { SEE.list = es.some((e) => e.isIntersecting); syncWatch(); }, { rootMargin: '300px 0px' }).observe($('listBox'));
-  } else SEE.list = true;
+  /* 枠は開いたときに1回だけ読む（フォームの枠の状況の初めの表示に使う） */
+  POOLS.forEach((p) => B.get(ROOT + '/pools/' + p).then((x) => { if (x && !(SEE.pools && p.endsWith(SEE.pools))) { E.pools[p] = x; E.fresh.pools[p] = true; renderLeft(); renderFresh(); saveCache(); } }, () => {}));
   ['formBox', 'doneBox'].forEach((id) => new MutationObserver(syncWatch).observe($(id), { attributes: true, attributeFilter: ['hidden'] }));
   document.addEventListener('change', (ev) => { if (ev.target && ev.target.name === 'kind') syncWatch(); });
   document.addEventListener('visibilitychange', syncWatch);
@@ -630,10 +636,12 @@ async function start() {
   ['input', 'change'].forEach((n) => $('ef').addEventListener(n, () => { saveDraft(); relack(); }));
   document.querySelectorAll('input[name="kind"]').forEach((r) => { r.onchange = syncKind; });
   $('cancelForm').onclick = () => { if (E.sending) return; E.lack = false; paintBad({}); if (!E.pend) setSend(''); $('formBox').hidden = true; renderState(); };
-  document.querySelectorAll('[data-ldiv]').forEach((b) => { b.onclick = () => { E.ldiv = b.dataset.ldiv; renderList(); }; });
+  $('ef').elements.name.addEventListener('input', () => { dupSeq++; $('dupName').hidden = true; }); // 直し始めたら消す
+  $('ef').elements.name.addEventListener('change', checkDup);
+  document.querySelectorAll('input[name="div"]').forEach((r) => r.addEventListener('change', checkDup));
   /* 「申し込みの確認」を触ったら、メールのリンクを送るための auth を先に読み込み始める */
   $('check').addEventListener('focusin', () => { ready().then((b) => b.loadAuth()).catch(() => {}); });
-  syncKind(); renderState(); renderList(); renderCheck(); renderFresh();
+  syncKind(); renderState(); renderCheck(); renderFresh();
   try { E.pend = JSON.parse(localStorage.getItem(LK)); } catch (e) {}
   if (E.pend) { openForm(); trySend(); }
   else if (localStorage.getItem(LD)) showDone(false);

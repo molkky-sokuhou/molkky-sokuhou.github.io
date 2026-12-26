@@ -51,7 +51,7 @@ async def main():
         s1 = await adm.evaluate("window.__t3.B.get('t3/test/conf/pubsum')")
         check(s1 and len(s1['rows']) == 8, 'まとめができる（8件）')
 
-        # 1. 一覧が画面の外なら受け取らない。フォームを開いていなければ残りの枠も受け取らない
+        # 1. 開いただけなら受け取らない。フォームを開いていなければ残りの枠も受け取らない
         p2 = await ctx.new_page(); p2.on('pageerror', lambda e: errs.append(str(e)))
         await p2.add_init_script("window.addEventListener('DOMContentLoaded', () => { const s = document.createElement('div'); s.style.height = '4000px'; s.id = 'spacer'; const st = document.getElementById('state'); st.parentNode.insertBefore(s, st.nextSibling); });")
         await p2.goto(BASE + '?fake=1&box=test')
@@ -59,12 +59,12 @@ async def main():
         await p2.reload()
         await p2.wait_for_function("window.__t3 && window.__t3.B"); await p2.evaluate(SPY); await p2.wait_for_timeout(1200)
         w = await p2.evaluate("({watching: !!window.__t3.PS.watching, pools: window.__t3.SEE.pools, have: Object.keys(window.__t3.E.pools).length})")
-        check(not w['watching'] and w['pools'] == '' and w['have'] == 4, '一覧が画面の外・フォームを閉じている：一覧も枠も購読しない（枠は1回だけ読む）')
-        await p2.evaluate("document.getElementById('listBox').scrollIntoView()"); await p2.wait_for_timeout(800)
+        check(not w['watching'] and w['pools'] == '' and w['have'] == 4, '開いただけ：申込の一覧も枠も購読しない（枠は1回だけ読む）')
+        await p2.evaluate("document.getElementById('doneBox').hidden = false"); await p2.wait_for_timeout(800)
         w = await p2.evaluate("({watching: !!window.__t3.PS.watching, n: window.__t3.E.pubs.length})")
-        check(w['watching'] and w['n'] == 8, '一覧が画面に入ったら受け取る（8件）')
-        await p2.evaluate("window.scrollTo(0, 0)"); await p2.wait_for_timeout(900)
-        check(not await p2.evaluate("!!window.__t3.PS.watching") and not await p2.evaluate("!!window.__t3.E.fresh.pub"), '一覧が画面から外れたら、少し待って止める（止めた一覧は最新扱いしない）')
+        check(w['watching'] and w['n'] == 8, '完了の画面を見ている間は、自分の状態のために受け取る（8件）')
+        await p2.evaluate("document.getElementById('doneBox').hidden = true"); await p2.wait_for_timeout(900)
+        check(not await p2.evaluate("!!window.__t3.PS.watching") and not await p2.evaluate("!!window.__t3.E.fresh.pub"), '完了の画面を閉じたら、少し待って止める（止めた一覧は最新扱いしない）')
         await p2.evaluate("document.getElementById('openForm').click()"); await p2.wait_for_timeout(500)
         lv = await p2.evaluate(LIVE, 'subDoc:t3/test/pools/')
         check(lv == 2 and await p2.evaluate("window.__t3.SEE.pools") == 'team', 'フォームを開いたら、選んだ種類の枠2つだけを受け取る')
@@ -73,7 +73,7 @@ async def main():
         check(lv == 2 and await p2.evaluate("window.__t3.SEE.pools") == 'solo', '種類を変えたら、受け取る枠も切り替わる')
 
         # 2. まとめの印が先へ進んでも、見ている人は購読し直さない
-        await p2.evaluate("document.getElementById('listBox').scrollIntoView()"); await p2.wait_for_timeout(800)
+        await p2.evaluate("document.getElementById('doneBox').hidden = false"); await p2.wait_for_timeout(800)
         before = await p2.evaluate("window.__t3.B.__spy.since")
         for i in range(9, 11):
             await pl.evaluate("([f,i]) => window.__t3.ready().then(B => window.__t3.submitEntry(B, f, 'k'+String(i).padStart(2,'0')+'xxxxxxxxxxxxxxxx', false))", [FORM(i), i])
@@ -104,4 +104,4 @@ async def main():
         check(len(s5['rows']) > 10, '申込が続いている間でも、まとめが書かれる（%d件）' % len(s5['rows']))
         check(not errs, '画面のエラーなし ' + str(errs[:3]))
         print('ALL OK', n)
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())
