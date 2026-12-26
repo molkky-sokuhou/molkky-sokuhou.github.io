@@ -92,9 +92,11 @@ async def main():
             check(r == want, '同時に2件 ' + str(st) + ' → ' + str(r))
         # ルールがまだ版8のままでも、参加者の申し込みは通る。先行受付（一般受付の前）も通る
         await adm.evaluate("window.__t3.B.batch([{op:'update',path:'t3/test/pools/bg_team',data:{conf:0,wait:0,q:[],waitCap:10}},{op:'update',path:'t3/test/conf/entry',data:{generalAt:Date.now()+864e5}}])")
-        await pl.evaluate("localStorage.setItem('t3_fake_rules_no','8')"); await pl.reload(); await pl.wait_for_timeout(700)
+        back = adm.url; await adm.goto('about:blank') # 開いている運営画面は、版を書き直すので閉じておく
+        await pl.evaluate("localStorage.setItem('t3_fake_rules_no','8')"); await pl.evaluate("() => { const k = Object.keys(localStorage).find(k => (localStorage.getItem(k)||'').includes('/conf/entry')); const d = JSON.parse(localStorage.getItem(k)); Object.keys(d.docs).filter(x => x.endsWith('/conf/entry')).forEach(x => { d.docs[x].rules = 8; }); localStorage.setItem(k, JSON.stringify(d)); }"); # 版8が公開されている間は、受付設定の rules も8まで await pl.reload(); await pl.wait_for_timeout(700)
         r = [await pl.evaluate(SEND, [FORM(300 + i, 'bg'), 'v8%d' % i]) for i in range(3)]; check(r == ['ok', 'ok', 'ERR local-full'], '先行受付（版8のまま）：上限の2件まで通り、3件目は先行の案内 ' + str(r))
         await pl.evaluate("localStorage.removeItem('t3_fake_rules_no')")
+        await adm.goto(back); await adm.wait_for_timeout(1000)
         # 設定の上限
         await adm.click('[data-tab="conf"]') if await adm.query_selector('[data-tab="conf"]') else await adm.evaluate("[...document.querySelectorAll('[data-tab]')].find(b=>b.textContent.includes('設定')).click()")
         check(await adm.input_value('[name="ex_team_w"]') == '4' and await adm.input_value('[name="bg_team_w"]') == '10', '設定に上限が出る')

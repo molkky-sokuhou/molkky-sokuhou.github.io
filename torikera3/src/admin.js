@@ -82,7 +82,7 @@ let qFixed = false;
 /* ===== 公開一覧のまとめ（conf/pubsum） =====
    参加者は、このまとめ1件と、まとめたあとに届いた申込・運営の変更（pub の at・u がまとめの upto 以降）だけを読む。
    何人が開いても、1人あたりの読み取りが申込の数に比例しないようにする。運営画面を開いている間に自動で書く。
-   まとめは申込（ent）の一覧から作る（pub は ent と同じトランザクションで書くので中身が同じ）。
+   まとめは申込（ent）の一覧から作る（pub は ent と同じトランザクションで書くので中身が同じ）。だれでも読めるので、チーム名は入れない。
    upto は一覧に入っている時刻の最大。一覧のあとに変わった pub は、時刻がそれ以降になる */
 let sumT = 0, sumSrc = null;
 function schedulePubSum(meta) {
@@ -96,20 +96,40 @@ function schedulePubSum(meta) {
   clearTimeout(sumT);
   sumT = setTimeout(writePubSum, Math.max(0, Math.min(wait, sumFirst + most - Date.now())));
 }
-let sumFirst = 0;
+let sumFirst = 0, sumRe = 0;
 async function writePubSum() {
-  sumFirst = 0;
+  sumFirst = 0; clearTimeout(sumRe); cleanPubNames();
   if (!sumSrc || !A.staff || (A.conf && A.conf.purging)) return; // 個人情報を消している間・消したあとは、減った一覧で公開の一覧を書き直さない
   /* 印は、公開一覧が変わった時刻だけで決める（非公開の項目だけの変更では進めない）。
-     pubAt は取り消し・繰り上げ・チーム名の変更で付ける。それより前の版で付けた変更は一覧に入っているので、印が小さめになるだけ */
+     pubAt は取り消し・繰り上げで付ける。それより前の版で付けた変更は一覧に入っているので、印が小さめになるだけ */
   let upto = 0;
   const rows = sumSrc.map((e) => {
     ['at', 'upAt', 'cancelAt', 'pubAt'].forEach((k) => { if (typeof e[k] === 'number' && e[k] > upto) upto = e[k]; });
-    return { id: e.id, no: e.no, div: e.div, kind: e.kind, status: e.status, wno: e.wno, name: e.kind === 'team' ? e.name : '', at: e.at };
+    return { id: e.id, no: e.no, div: e.div, kind: e.kind, status: e.status, wno: e.wno, at: e.at };
   }).sort((a, b) => (a.at - b.at) || (a.id < b.id ? -1 : 1));
   const cur = A.pubsum;
-  if (cur && cur.upto === upto && JSON.stringify(cur.rows) === JSON.stringify(rows)) return;
-  try { await B.batch([{ op: 'set', path: ROOT + '/conf/pubsum', data: { rows, upto: atMs(upto), at: TS } }]); } catch (e) {}
+  if (cur && cur.nn && cur.upto === upto && JSON.stringify(cur.rows) === JSON.stringify(rows)) return;
+  try { await B.batch([{ op: 'set', path: ROOT + '/conf/pubsum', data: { rows, upto: atMs(upto), at: TS, nn: true } }]); } catch (e) { clearTimeout(sumRe); sumRe = setTimeout(writePubSum, window.__RETRY_MS || 60000); } // だめなら1分後にもう一度
+}
+/* 公開の一覧（pub）に残っているチーム名を消す。前の版で書いた分と、開いたままの古い画面から届いた分。
+   最初の1回だけ全部を読み、そのあとは新しく届いた申込の分だけを読む */
+let pubSeen = null, pubBusy = false, pubAgain = false, pubT = 0;
+async function wipePubNames(rows) {
+  const bad = rows.filter((x) => x && x.name);
+  for (let i = 0; i < bad.length; i += 200) await B.batch(bad.slice(i, i + 200).map((x) => ({ op: 'update', path: ROOT + '/pub/' + x.id, data: { name: '' } })));
+}
+async function cleanPubNames() {
+  if (pubBusy) { pubAgain = true; return; } // 消している間に届いた分は、終わってからもう一度見る
+  if (!A.staff || !A.conf || A.conf.purging || !sumSrc) return;
+  const ids = sumSrc.map((e) => e.id), fresh = pubSeen ? ids.filter((k) => !pubSeen.has(k)) : ids;
+  if (pubSeen && !fresh.length) return; // 最初の1回は、申し込みが0件でも残りがないか全部見る
+  pubBusy = true; pubAgain = false; clearTimeout(pubT);
+  try {
+    await wipePubNames(pubSeen ? await Promise.all(fresh.map((k) => B.get(ROOT + '/pub/' + k).then((x) => x && Object.assign({}, x, { id: k })))) : await B.list(ROOT + '/pub'));
+    pubSeen = new Set([...(pubSeen || []), ...fresh]);
+  } catch (e) { pubT = setTimeout(cleanPubNames, window.__RETRY_MS || 60000); } // 電波などでだめなら、1分後にもう一度
+  finally { pubBusy = false; }
+  if (pubAgain) cleanPubNames();
 }
 async function fixQueues() {
   if (qFixed || !A.staff || !A.entsLoaded || !POOLS.every((p) => A.pools[p])) return;
@@ -377,8 +397,7 @@ async function saveEdit(x) {
         t.set(ROOT + '/name/' + e.div + '_' + nk, { key: x.key, at: TS });
         up.nameKey = nk;
       }
-      t.update(ROOT + '/pub/' + x.key, { name: up.name, u: TS });
-      up.pubAt = TS; // 公開一覧が変わった時刻（まとめの印に使う）
+      t.update(ROOT + '/pub/' + x.key, { name: '' }); // 公開の一覧には、チーム名を出さない
     }
     if (nm) {
       mailDrop(t, e.mail, mOld, [x.key]);
@@ -606,6 +625,9 @@ async function purge(seen) {
     if ((await unpaid()).some((r) => !seen.includes(unSig(r)))) throw new Error('未払いの請求が変わりました。窓を閉じて、もう一度確かめてください');
     /* 先に受付を止める。途中で切れても、もう一度押せば続きから消える（申し込み1件分は必ず同じまとめで消す） */
     await B.batch([{ op: 'merge', path: ROOT + '/conf/entry', data: { stopped: true, purging: true } }]);
+    /* だれでも読める一覧に、前の版のチーム名が残っていたら消す（申し込みを消したあとは cleanPubNames が動かない） */
+    await wipePubNames(await B.list(ROOT + '/pub'));
+    const ps = await B.get(ROOT + '/conf/pubsum'); if (ps && (ps.rows || []).some((r) => r.name)) await B.batch([{ op: 'delete', path: ROOT + '/conf/pubsum' }]);
     const del = (p) => ({ op: 'delete', path: ROOT + '/' + p }), L = await B.list(ROOT + '/ent');
     for (let i = 0; i < L.length; i += 100) {
       const w = [];

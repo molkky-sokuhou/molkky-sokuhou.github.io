@@ -1,5 +1,5 @@
 rules_version = '2';
-// トリケラスリー2歩目 エントリー  ルールの版 11
+// トリケラスリー2歩目 エントリー  ルールの版 12
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null && request.auth.token.email_verified == true; }
@@ -76,7 +76,7 @@ service cloud.firestore {
       let e = getAfter(P(box, 'ent', key)).data;
       return newEnt(box, key) && d.keys().hasOnly(['no','div','kind','status','wno','name','at'])
         && d.no == e.no && d.div == e.div && d.kind == e.kind && d.status == e.status && d.wno == e.wno
-        && d.name == (e.kind == 'team' ? e.name : '') && d.at == request.time;
+        && (d.get('name', '') == '' || (e.kind == 'team' && d.name == e.name)) && d.at == request.time; // 版12：チーム名は書かない（開いたままの古い画面からは、まだ届くので断らない。運営画面が消す）
     }
     function confirmedApplicant(box) {
       let k = mailKeys(get(P(box, 'mail', request.auth.token.email)).data);
@@ -91,8 +91,13 @@ service cloud.firestore {
         && n == k.concat([n[k.size()]]) && newEnt(box, n[k.size()]) && getAfter(P(box, 'ent', n[k.size()])).data.mail == m;
     }
     match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
-    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 11; }
-    match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
+    match /rulesVer/{v} { allow get: if isStaff() && int(v) <= 12; }
+    // 公開の一覧のまとめ（pubsum）は、チーム名を入れない形（nn）だけ。開いたままの古い運営画面が、名前入りで書き直すのを止める（版12）
+    match /t3/{box}/conf/{d} {
+      allow read: if true;
+      allow delete: if isStaff();
+      allow create, update: if isStaff() && (d != 'pubsum' || request.resource.data.get('nn', false) == true);
+    }
     match /t3/{box}/pools/{p} {
       allow read: if true;
       allow create, delete: if isStaff();
@@ -110,7 +115,9 @@ service cloud.firestore {
     match /t3/{box}/pub/{key} {
       allow read: if true;
       allow create: if isStaff() || pubOk(box, key, request.resource.data);
-      allow update, delete: if isStaff();
+      // 運営も、公開の一覧にチーム名を新しく書けない（消すのと、ほかの項目を変えるのはよい。版12）
+      allow update: if isStaff() && (request.resource.data.get('name', '') == '' || request.resource.data.name == resource.data.get('name', ''));
+      allow delete: if isStaff();
     }
     match /t3/{box}/mail/{m} {
       allow get: if true;

@@ -20,7 +20,7 @@ async def main():
         await adm.evaluate("localStorage.removeItem('t3_fake_rules_no')"); await adm.reload(); await adm.wait_for_timeout(1000)
         await adm.evaluate("""() => window.__t3.B.batch(['ex_team','ex_solo','bg_team','bg_solo'].map(p => ({op:'set', path:'t3/test/pools/'+p, data:{cap:p==='bg_team'?1:60, localCap:27, seq:0, conf:0, wait:0, wseq:0, last:'', q:[]}})).concat([{op:'set', path:'t3/test/conf/entry', data:{openAt:0, generalAt:1, closeAt:0, stopped:false}}]))""")
         await adm.wait_for_timeout(500)
-        c = await adm.evaluate("window.__t3.B.get('t3/test/conf/entry')"); check(c.get('rules') == 11, '運営画面が、公開済みの版を受付設定に書く')
+        c = await adm.evaluate("window.__t3.B.get('t3/test/conf/entry')"); check(c.get('rules') == 12, '運営画面が、公開済みの版を受付設定に書く')
         await p.goto(BASE + '?fake=1&box=test'); await p.wait_for_timeout(700)
         async def sub(f, k): return await p.evaluate("([f,k]) => window.__t3.ready().then(B => window.__t3.submitEntry(B, f, k, false)).then(x => x.no + x.status)", [f, k.ljust(20, 'x')])
         F1 = dict(FORM(1), pin='123456', m4='補欠さん'); check(await sub(F1, 'k1') == 'E1ok', '申し込み済みにする')

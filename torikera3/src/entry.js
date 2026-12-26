@@ -382,8 +382,8 @@ async function send() {
 }
 /* メールアドレスを伏せた形（例：m●●●@gmail.com） */
 function maskMail(m) { const s = String(m || ''), i = s.indexOf('@'); return i < 1 ? (s ? '●●●' : '') : (s[0] === '●' ? s : s[0] + '●●●' + s.slice(i)); }
-/* 端末に覚える完了の記録の形（これ以外の項目は入れない） */
-function doneRecord(x) { return { no: x.no, div: x.div, kind: x.kind, status: x.status, mail: maskMail(x.mail) }; }
+/* 端末に覚える完了の記録の形（これ以外の項目は入れない）。名前はチーム名だけ（公開の一覧には無いので、開き直したときのために覚える）。個人の名前は入れない */
+function doneRecord(x) { return { no: x.no, div: x.div, kind: x.kind, status: x.status, mail: maskMail(x.mail), name: x.kind === 'team' ? String(x.name || '') : '' }; }
 function showDone(fresh, fullMail) {
   let d = E.done;
   if (!d) {
@@ -398,7 +398,7 @@ function showDone(fresh, fullMail) {
   }
   if (!d) return;
   const pub = E.pubs.find((x) => x.no === d.no && x.div === d.div && x.kind === d.kind);
-  const nm = d.name || (pub && pub.name) || ''; // 開き直したあとは、チーム名だけ公開の一覧から出す
+  const nm = d.name || '';
   const st = pub ? pub.status : d.status, rank = pub && pub.status === 'wait' ? waitRank(E.pubs, pub) : 0;
   $('formBox').hidden = true; $('doneBox').hidden = false;
   $('doneBox').innerHTML = `<h2 class="bar">${st === 'ok' ? '受け付けました' : st === 'wait' ? 'キャンセル待ちで受け付けました' : '取り消し済みの申し込み'}</h2>

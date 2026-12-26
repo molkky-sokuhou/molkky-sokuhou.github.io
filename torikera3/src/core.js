@@ -14,7 +14,7 @@ const firebaseConfig = {
    はじく（強制）かどうかは Firebase のコンソールで切り替える。同じプロジェクトを使う帳簿（choubo-src/build.py の APPCHECK）にも同じキーを入れてから強制にする */
 const APPCHECK_KEY = '';
 /* ルールの中身を変えたときだけ上げる（アプリの版とは別） */
-const RULES_NO = 11; // 版11：チームが自分でメンバーを変えられる（ent の m1〜m4）。版10：同じメールアドレスで8件まで（mail の keys）
+const RULES_NO = 12; // 版12：公開の一覧（pub）にチーム名を書かない。版11：チームが自分でメンバーを変えられる（ent の m1〜m4）。版10：同じメールアドレスで8件まで（mail の keys）
 // 版9：キャンセル待ちの上限（waitCap）を足した（版8：大会当日のデータ）
 const POOLS = ['ex_team', 'ex_solo', 'bg_team', 'bg_solo'];
 const PREFIX = { ex_team: 'E', ex_solo: 'ES', bg_team: 'B', bg_solo: 'BS' };
@@ -200,7 +200,7 @@ service cloud.firestore {
       let e = getAfter(P(box, 'ent', key)).data;
       return newEnt(box, key) && d.keys().hasOnly(['no','div','kind','status','wno','name','at'])
         && d.no == e.no && d.div == e.div && d.kind == e.kind && d.status == e.status && d.wno == e.wno
-        && d.name == (e.kind == 'team' ? e.name : '') && d.at == request.time;
+        && (d.get('name', '') == '' || (e.kind == 'team' && d.name == e.name)) && d.at == request.time; // 版12：チーム名は書かない（開いたままの古い画面からは、まだ届くので断らない。運営画面が消す）
     }
     function confirmedApplicant(box) {
       let k = mailKeys(get(P(box, 'mail', request.auth.token.email)).data);
@@ -216,7 +216,12 @@ service cloud.firestore {
     }
     match /t3staff/list { allow read: if isStaff(); allow write: if owner(); }
     match /rulesVer/{v} { allow get: if isStaff() && int(v) <= ${RULES_NO}; }
-    match /t3/{box}/conf/{d} { allow read: if true; allow write: if isStaff(); }
+    // 公開の一覧のまとめ（pubsum）は、チーム名を入れない形（nn）だけ。開いたままの古い運営画面が、名前入りで書き直すのを止める（版12）
+    match /t3/{box}/conf/{d} {
+      allow read: if true;
+      allow delete: if isStaff();
+      allow create, update: if isStaff() && (d != 'pubsum' || request.resource.data.get('nn', false) == true);
+    }
     match /t3/{box}/pools/{p} {
       allow read: if true;
       allow create, delete: if isStaff();
@@ -234,7 +239,9 @@ service cloud.firestore {
     match /t3/{box}/pub/{key} {
       allow read: if true;
       allow create: if isStaff() || pubOk(box, key, request.resource.data);
-      allow update, delete: if isStaff();
+      // 運営も、公開の一覧にチーム名を新しく書けない（消すのと、ほかの項目を変えるのはよい。版12）
+      allow update: if isStaff() && (request.resource.data.get('name', '') == '' || request.resource.data.name == resource.data.get('name', ''));
+      allow delete: if isStaff();
     }
     match /t3/{box}/mail/{m} {
       allow get: if true;
@@ -270,7 +277,13 @@ function fakeRules(before, after, writes, auth, now, staffList) {
   for (const w of writes) {
     const seg = w.path.split('/'), isNew = !G(w.path), d = A(w.path);
     if (w.path === 't3staff/list') { if (!who.owner) return 'permission-denied'; continue; }
-    if (who.staff) continue;
+    if (who.staff) {
+      if (seg[0] === 't3' && w.op !== 'delete' && (Number(localStorage.getItem('t3_fake_rules_no')) || RULES_NO) >= 12) {
+        if (seg[2] === 'conf' && seg[3] === 'pubsum' && d.nn !== true) return 'permission-denied';
+        if (seg[2] === 'pub' && !isNew && get(d, 'name', '') !== '' && d.name !== get(G(w.path), 'name', '')) return 'permission-denied';
+      }
+      continue;
+    }
     if (seg[0] !== 't3') return 'permission-denied';
     const box = seg[1], col = seg[2], id = seg[3];
     if (col && col[0] === 'd') { const why = fakeDayRules(before, after, w, now); if (why) return why; continue; }
@@ -321,7 +334,7 @@ function fakeRules(before, after, writes, auth, now, staffList) {
     } else if (col === 'pub') {
       const e = A(P('ent/' + id)) || {};
       if (!isNew || !newEnt(id) || !Object.keys(d).every((k) => ['no', 'div', 'kind', 'status', 'wno', 'name', 'at'].includes(k))
-        || d.no !== e.no || d.div !== e.div || d.kind !== e.kind || d.status !== e.status || d.wno !== e.wno || d.name !== (e.kind === 'team' ? e.name : '') || d.at !== now) return 'permission-denied';
+        || d.no !== e.no || d.div !== e.div || d.kind !== e.kind || d.status !== e.status || d.wno !== e.wno || !(((Number(localStorage.getItem('t3_fake_rules_no')) || RULES_NO) >= 12 && get(d, 'name', '') === '') || d.name === (e.kind === 'team' ? e.name : '')) || d.at !== now) return 'permission-denied';
     } else if (col === 'mail' || col === 'name') {
       const e = A(P('ent/' + (d && d.key))) || {};
       if (col === 'mail' && !isNew) { /* 2件目から（ルールの mailAdd） */
@@ -691,9 +704,11 @@ async function submitOnce(B, form, key, byStaff, seen) {
     const p = await t.get(ROOT + '/pools/' + pool);
     if (!p) { const e = new Error('nopool'); e.code = 'nopool'; throw e; }
     if (seen) seen.sig = poolSig(p);
+    let oldRules = false;
     /* 先行受付中（一般受付の前）は、確定が先行の上限に届いていたら申し込まない（キャンセル待ちにも入れない）。運営の代理登録は対象外 */
     if (!byStaff) {
       const conf = await t.get(ROOT + '/conf/entry');
+      oldRules = !(conf && conf.rules >= 12);
       const gen = generalOf(conf);
       if (serverNow() < gen && localFull(p, pool)) { const e = new Error('local-full'); e.code = 'local-full'; e.gen = gen; throw e; }
     }
@@ -714,7 +729,8 @@ async function submitOnce(B, form, key, byStaff, seen) {
     const q = Array.isArray(p.q) ? p.q : [];
     t.update(ROOT + '/pools/' + pool, room ? { seq, conf: p.conf + 1, last: key, q } : { seq, wait: p.wait + 1, wseq: wno, last: key, q: q.concat([key]) });
     t.set(ROOT + '/ent/' + key, d);
-    t.set(ROOT + '/pub/' + key, { no, div: form.div, kind: form.kind, status, wno, name: form.kind === 'team' ? form.name : '', at: TS });
+    /* pub はだれでも読める。チーム名は書かない（ルールの版12が公開される前だけは、前のルールが求めるので書く。運営画面が消す） */
+    t.set(ROOT + '/pub/' + key, { no, div: form.div, kind: form.kind, status, wno, name: oldRules && form.kind === 'team' ? form.name : '', at: TS });
     if (mk.length) t.update(ROOT + '/mail/' + mail, { keys: mk.concat([key]) }); else t.set(ROOT + '/mail/' + mail, { key, at: TS });
     if (nk) t.set(ROOT + '/name/' + form.div + '_' + nk, { key, at: TS });
     return { no, status, wno, div: form.div, kind: form.kind };
