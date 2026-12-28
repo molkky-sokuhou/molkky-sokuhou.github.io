@@ -73,6 +73,7 @@ var BK = (function () {
         setTimeout(function () { if (online) cb(deep(DB[path]) || null, false); }, 30);
         return function () { subs = subs.filter(function (x) { return x !== s; }); };
       },
+      fresh: function (path) { return wait(function () { return deep(DB[path]) || null; }); },
       get: function (path) { return wait(function () { return deep(DB[path]) || null; }); },
       /* 運営の書き込み：fn(今のサーバーの中身) が新しい中身を返す。null を返したら書かない。例外で止める */
       staffTx: function (path, fn) {
@@ -160,6 +161,9 @@ var BK = (function () {
           }, function (e) { if (onErr) onErr(e); });
         }, function (e) { if (onErr) onErr(e); });
         return function () { dead = true; if (off) off(); };
+      },
+      fresh: function (path) {
+        return timeout(init().then(function (X) { return X.F.getDocFromServer(X.F.doc(X.db, path)); }), 12000).then(function (d) { return d.exists() ? plain(d.data()) : null; });
       },
       get: function (path) {
         return init().then(function (X) { return X.F.getDoc(X.F.doc(X.db, path)); }).then(function (d) { return d.exists() ? plain(d.data({ serverTimestamps: 'estimate' })) : null; });

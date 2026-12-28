@@ -27,12 +27,17 @@ function subscribe() {
 function liveDay() { var d = S.doc; return !!d && (d.status === 'run' || d.date === todayStr()); }
 function refreshNow(manual) {
   if (!manual) { if (S.idle || !UNSUB) { S.idle = false; subscribe(); } return; }
-  /* 押したとき：データを受け取り直し、届いたら知らせる。新しい版があれば入れ替える */
-  if (S.demo ? !B.isOnline() : navigator.onLine === false) { toast('電波がないので、最新にできませんでした', true); return; }
-  var t0 = Date.now(), n = 0; toast('最新にしています…');
-  S.idle = false; if (S.mode === 'admin') { if (A.authed) startAdminData(); } else subscribe();
-  var wait = setInterval(function () { n++; if (S.gotAt >= t0 && !S.fromCache) { clearInterval(wait); toast('最新です（' + hm(S.gotAt) + '）'); } else if (n > 60 || S.err) { clearInterval(wait); toast('最新にできませんでした。電波を確かめてください', true); } }, 200);
+  /* 押したとき：サーバーから1回読んで確かめる。自動更新の返事は、中身が同じだと届かないので待たない */
   checkVersion(true);
+  if (S.demo ? !B.isOnline() : navigator.onLine === false) { toast('電波がないので、最新にできませんでした', true); return; }
+  toast('最新にしています…');
+  var b = B, wasIdle = S.idle || !UNSUB || !!S.err;
+  b.fresh('pub/t').then(function (doc) {
+    if (b !== B) return;
+    S.doc = doc; S.D = derive(doc); S.loaded = true; S.fromCache = false; S.gotAt = Date.now(); S.err = '';
+    toast('最新です（' + hm(S.gotAt) + '）'); afterData();
+    if (wasIdle) { if (S.mode === 'admin') { if (A.authed) startAdminData(); } else if (liveDay()) { S.idle = false; subscribe(); } }
+  }, function (e) { toast(e && e.code === 'permission-denied' ? 'まだ準備中です' : '最新にできませんでした。電波を確かめてください', true); });
 }
 function afterData() {
   if (S.mode === 'admin') { adminAfterData(); return; }
