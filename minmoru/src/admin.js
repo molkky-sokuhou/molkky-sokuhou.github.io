@@ -98,7 +98,7 @@ function renderAdmin() {
   else body = S.atab === 'people' ? aPeople(D) : S.atab === 'games' ? aGames(D) : S.atab === 'day' ? dayHtml(D, null, true) : S.atab === 'setup' ? aSetup(D) : S.atab === 'sys' ? aSys() : aHome(D);
   var badge = {};
   if (D && D.status === 'run') { var w = D.all.filter(function (m) { return m.ready && !m.ev.done && m.n === currentSlot(D); }).length; if (w) badge.games = w; }
-  var tabs = d ? tabsHtml([['home', '進行'], ['people', '名簿'], ['games', '試合'], ['day', '記録'], ['setup', '設定']], S.atab === 'sys' ? 'setup' : S.atab, badge) : '';
+  var tabs = d ? tabsHtml([['setup', '設定'], ['people', '名簿'], ['home', '進行'], ['games', '試合'], ['day', '記録']], S.atab === 'sys' ? 'setup' : S.atab, badge) : '';
   app.innerHTML = head + body + footA() + '</div>' + tabs;
   A.shown = S.atab + A.step + (d && d.status);
   applyLook();
