@@ -411,7 +411,7 @@ function aGames(D) {
 /* ---------- 設定タブ（その日の会場とお知らせ） ---------- */
 function aSetup(D) {
   var I = A.Winfo;
-  return '<div class="box"><h2>きょうの会</h2><label class="f" for="cfName">名前</label><input id="cfName" type="text" value="' + esc(I.name) + '" data-w="name"><label class="f" for="cfDate">日付</label><input id="cfDate" type="date" value="' + esc(I.date) + '" data-w="date"><label class="f" for="cfNote">参加者へのお知らせ（なくてもよい）</label><textarea id="cfNote" data-w="note" style="min-height:70px">' + esc(I.note || '') + '</textarea></div>' +
+  return '<div class="box"><h2>きょうの会</h2><label class="f" for="cfName">名前</label><input id="cfName" type="text" value="' + esc(I.name) + '" data-w="name"><label class="f" for="cfDate">日付</label><div class="datebox"><input id="cfDate" type="date" value="' + esc(I.date) + '" data-w="date"></div><label class="f" for="cfNote">参加者へのお知らせ（なくてもよい）</label><textarea id="cfNote" data-w="note" style="min-height:70px">' + esc(I.note || '') + '</textarea></div>' +
     '<div class="box"><h2>会場のコート図</h2>' + mapEditor(D, true) + '</div>' +
     '<div class="box flat"><h3>新しい日を始める</h3><p class="small">' + wb('いまの日の|記録は|消えます。|画像は|先に|保存して|ください。') + '</p><button class="btn sm" data-act="newday">新しい日を始める</button></div>' +
     '<div class="box flat"><button class="btn sm" data-act="gosys">システムの画面へ</button></div>' +

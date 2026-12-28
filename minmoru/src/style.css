@@ -298,3 +298,10 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 800
 .top .org { white-space: nowrap; }
 :root .wznav .btn.primary:disabled { color: var(--muted); }
 .toast { pointer-events: none; }
+/* iPhone の日付欄は box-sizing が効かず、余白と枠の分だけはみ出す。枠と余白は外の箱に持たせ、中の欄には付けない */
+.datebox { width: 100%; padding: 0 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.datebox:focus-within { border-color: var(--cyan); }
+.datebox input[type=date] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 46px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; }
+.datebox input::-webkit-date-and-time-value { margin: 0; text-align: left; min-height: 1.5em; }
+/* iPhone の Safari で、タブの下に後ろの画面が見えないように下まで塗る */
+.tabs::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 160px; background: var(--panel); }

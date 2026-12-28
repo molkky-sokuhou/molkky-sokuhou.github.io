@@ -305,6 +305,13 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 800
 .top .org { white-space: nowrap; }
 :root .wznav .btn.primary:disabled { color: var(--muted); }
 .toast { pointer-events: none; }
+/* iPhone の日付欄は box-sizing が効かず、余白と枠の分だけはみ出す。枠と余白は外の箱に持たせ、中の欄には付けない */
+.datebox { width: 100%; padding: 0 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.datebox:focus-within { border-color: var(--cyan); }
+.datebox input[type=date] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 46px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; }
+.datebox input::-webkit-date-and-time-value { margin: 0; text-align: left; min-height: 1.5em; }
+/* iPhone の Safari で、タブの下に後ろの画面が見えないように下まで塗る */
+.tabs::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 160px; background: var(--panel); }
 </style>
 <script>try{var t=JSON.parse(localStorage.getItem('mm_theme'));if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;document.documentElement.dataset.fs=String(JSON.parse(localStorage.getItem('mm_fs'))||0);}catch(e){}</script>
 </head><body>
@@ -991,7 +998,7 @@ var BK = (function () {
 
 /* みんもる：共通（設定の既定値・大会の中身の読み解き・文言） */
 'use strict';
-var VER = "2026.12.28-5";
+var VER = "2026.12.28-6";
 var RULES_NO = 2;
 /* Firebase の設定（プロジェクトを作ったら入れる）。null のあいだは練習だけ */
 var FIREBASE_CONFIG = {"apiKey": "AIzaSyD1MRkqV8jkIpR7kvhNGoTFSPFkoTe7IZk", "authDomain": "minmoru-17d18.firebaseapp.com", "projectId": "minmoru-17d18", "storageBucket": "minmoru-17d18.firebasestorage.app", "messagingSenderId": "589805030560", "appId": "1:589805030560:web:fce85700d9a2ddc3188dc5", "cid": "589805030560-j9p5nems6ojhlbk3vv5aq4i38o0q2blg.apps.googleusercontent.com"};
@@ -1785,7 +1792,7 @@ function mapHtml(m, opts) {
 /* ---------- 版の自動切り替え ---------- */
 var verBusy = null; // 入れ替えを待つ理由を返す関数（送信中など）
 function checkVersion(manual) {
-  if (window.__PREVIEW || VER === "2026.12.28-5" || location.protocol === 'file:') return;
+  if (window.__PREVIEW || VER === "2026.12.28-6" || location.protocol === 'file:') return;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || !j.v || j.v === VER) return;
     var why = verBusy && verBusy();
@@ -2772,7 +2779,7 @@ function aGames(D) {
 /* ---------- 設定タブ（その日の会場とお知らせ） ---------- */
 function aSetup(D) {
   var I = A.Winfo;
-  return '<div class="box"><h2>きょうの会</h2><label class="f" for="cfName">名前</label><input id="cfName" type="text" value="' + esc(I.name) + '" data-w="name"><label class="f" for="cfDate">日付</label><input id="cfDate" type="date" value="' + esc(I.date) + '" data-w="date"><label class="f" for="cfNote">参加者へのお知らせ（なくてもよい）</label><textarea id="cfNote" data-w="note" style="min-height:70px">' + esc(I.note || '') + '</textarea></div>' +
+  return '<div class="box"><h2>きょうの会</h2><label class="f" for="cfName">名前</label><input id="cfName" type="text" value="' + esc(I.name) + '" data-w="name"><label class="f" for="cfDate">日付</label><div class="datebox"><input id="cfDate" type="date" value="' + esc(I.date) + '" data-w="date"></div><label class="f" for="cfNote">参加者へのお知らせ（なくてもよい）</label><textarea id="cfNote" data-w="note" style="min-height:70px">' + esc(I.note || '') + '</textarea></div>' +
     '<div class="box"><h2>会場のコート図</h2>' + mapEditor(D, true) + '</div>' +
     '<div class="box flat"><h3>新しい日を始める</h3><p class="small">' + wb('いまの日の|記録は|消えます。|画像は|先に|保存して|ください。') + '</p><button class="btn sm" data-act="newday">新しい日を始める</button></div>' +
     '<div class="box flat"><button class="btn sm" data-act="gosys">システムの画面へ</button></div>' +
