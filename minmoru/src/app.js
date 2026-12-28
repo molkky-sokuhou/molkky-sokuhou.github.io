@@ -48,7 +48,7 @@ function setTab(t) { S.tab = t; LS.set('mm_tab', t); renderView(); window.scroll
 
 function netHtml() {
   var on = S.demo ? B.isOnline() : S.net;
-  var st = !on ? '<span class="dot off"></span>電波がありません。届いた時点の内容です' : S.err ? '<span class="dot off"></span>読み込めませんでした（' + esc(S.err) + '）' : !S.loaded ? '<span class="dot wait"></span>読み込んでいます…' : '<span class="dot"></span>' + hm(S.gotAt) + ' 時点' + (UNSUB && !S.idle ? '・自動で更新中' : '');
+  var st = !on ? '<span class="dot off"></span>電波がありません。届いた時点の内容です' : S.err === 'permission-denied' ? '' : S.err ? '<span class="dot off"></span>読み込めませんでした（' + esc(S.err) + '）' : !S.loaded ? '<span class="dot wait"></span>読み込んでいます…' : '<span class="dot"></span>' + hm(S.gotAt) + ' 時点' + (UNSUB && !S.idle ? '・自動で更新中' : '');
   return '<div class="netline">' + st + '</div>';
 }
 
@@ -67,6 +67,7 @@ function renderView() {
     (d ? '<div class="sub">' + esc(dateJa(d.date)) + '　' + (d.status === 'prep' && !d.past.length ? '' : '第' + (d.gno || 1) + 'ゲーム' + (d.status === 'prep' ? 'の準備中' : '　' + unitName(D.cfg.unit))) + '</div>' : '') + netHtml() + '</div>';
   var body = '';
   if (!S.loaded) body = '<div class="box flat">読み込んでいます…</div>';
+  else if (!d && S.err) body = S.err === 'permission-denied' ? '<div class="box"><h2>準備中です</h2><p>' + wb('このページは、|まだ|使えません。') + '</p></div>' : '<div class="box"><h2>読み込めませんでした</h2><p>' + wb('電波を|確かめて、|「最新にする」を|押して|ください。') + '</p></div>';
   else if (!d) body = '<div class="box"><h2>いまは何もありません</h2><p>' + wb('運営が|始めると、|ここに|出ます。') + '</p></div>';
   else body = S.tab === 'stand' || S.tab === 'games' ? viewStand(D) : S.tab === 'day' ? dayHtml(D, myPid(), false) : S.tab === 'venue' ? viewVenue(D) : d.status === 'prep' ? viewPrep(D) : viewMe(D);
   var foot = '<div class="foot"><a class="btn sm" href="' + (window.__PREVIEW ? '#' : 'admin/') + '" data-act="toadmin">運営の画面</a><div>版 ' + esc(VER) + (S.demo ? '（練習）' : '') + '</div></div></div>';

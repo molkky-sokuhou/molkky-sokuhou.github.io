@@ -991,10 +991,10 @@ var BK = (function () {
 
 /* みんもる：共通（設定の既定値・大会の中身の読み解き・文言） */
 'use strict';
-var VER = "2026.12.28-3";
+var VER = "2026.12.28-4";
 var RULES_NO = 2;
 /* Firebase の設定（プロジェクトを作ったら入れる）。null のあいだは練習だけ */
-var FIREBASE_CONFIG = null;
+var FIREBASE_CONFIG = {"apiKey":"AIzaSyD1MRkqV8jkIpR7kvhNGoTFSPFkoTe7IZk","authDomain":"minmoru-17d18.firebaseapp.com","projectId":"minmoru-17d18","storageBucket":"minmoru-17d18.firebasestorage.app","messagingSenderId":"589805030560","appId":"1:589805030560:web:fce85700d9a2ddc3188dc5"};
 
 /* 参加者に送るリンク（いつも同じ。大会ごとに変わらない） */
 var PUBLIC_URL = 'https://molkky-sokuhou.github.io/minmoru/';
@@ -1785,7 +1785,7 @@ function mapHtml(m, opts) {
 /* ---------- 版の自動切り替え ---------- */
 var verBusy = null; // 入れ替えを待つ理由を返す関数（送信中など）
 function checkVersion(manual) {
-  if (window.__PREVIEW || VER === "2026.12.28-3" || location.protocol === 'file:') return;
+  if (window.__PREVIEW || VER === "2026.12.28-4" || location.protocol === 'file:') return;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || !j.v || j.v === VER) return;
     var why = verBusy && verBusy();
@@ -1853,7 +1853,7 @@ function setTab(t) { S.tab = t; LS.set('mm_tab', t); renderView(); window.scroll
 
 function netHtml() {
   var on = S.demo ? B.isOnline() : S.net;
-  var st = !on ? '<span class="dot off"></span>電波がありません。届いた時点の内容です' : S.err ? '<span class="dot off"></span>読み込めませんでした（' + esc(S.err) + '）' : !S.loaded ? '<span class="dot wait"></span>読み込んでいます…' : '<span class="dot"></span>' + hm(S.gotAt) + ' 時点' + (UNSUB && !S.idle ? '・自動で更新中' : '');
+  var st = !on ? '<span class="dot off"></span>電波がありません。届いた時点の内容です' : S.err === 'permission-denied' ? '' : S.err ? '<span class="dot off"></span>読み込めませんでした（' + esc(S.err) + '）' : !S.loaded ? '<span class="dot wait"></span>読み込んでいます…' : '<span class="dot"></span>' + hm(S.gotAt) + ' 時点' + (UNSUB && !S.idle ? '・自動で更新中' : '');
   return '<div class="netline">' + st + '</div>';
 }
 
@@ -1872,6 +1872,7 @@ function renderView() {
     (d ? '<div class="sub">' + esc(dateJa(d.date)) + '　' + (d.status === 'prep' && !d.past.length ? '' : '第' + (d.gno || 1) + 'ゲーム' + (d.status === 'prep' ? 'の準備中' : '　' + unitName(D.cfg.unit))) + '</div>' : '') + netHtml() + '</div>';
   var body = '';
   if (!S.loaded) body = '<div class="box flat">読み込んでいます…</div>';
+  else if (!d && S.err) body = S.err === 'permission-denied' ? '<div class="box"><h2>準備中です</h2><p>' + wb('このページは、|まだ|使えません。') + '</p></div>' : '<div class="box"><h2>読み込めませんでした</h2><p>' + wb('電波を|確かめて、|「最新にする」を|押して|ください。') + '</p></div>';
   else if (!d) body = '<div class="box"><h2>いまは何もありません</h2><p>' + wb('運営が|始めると、|ここに|出ます。') + '</p></div>';
   else body = S.tab === 'stand' || S.tab === 'games' ? viewStand(D) : S.tab === 'day' ? dayHtml(D, myPid(), false) : S.tab === 'venue' ? viewVenue(D) : d.status === 'prep' ? viewPrep(D) : viewMe(D);
   var foot = '<div class="foot"><a class="btn sm" href="' + (window.__PREVIEW ? '#' : 'admin/') + '" data-act="toadmin">運営の画面</a><div>版 ' + esc(VER) + (S.demo ? '（練習）' : '') + '</div></div></div>';
@@ -2371,7 +2372,7 @@ function adminEnter() {
   A.checking = true; renderAdmin();
   B.waitUser().then(function (u) { A.checking = false; A.authed = !!u; if (u) startAdminData(); else renderAdmin(); }, function () { A.checking = false; A.authed = false; A.logErr = 'Firebase を読み込めませんでした。電波を確かめてください'; renderAdmin(); });
 }
-function startAdminData() {
+function startAdminData(noCheck) {
   if (UNSUB) { UNSUB(); UNSUB = null; }
   S.idle = false;
   UNSUB = B.subDoc('pub/t', function (doc, fromCache) {
@@ -2379,7 +2380,7 @@ function startAdminData() {
     afterData();
   }, function (e) { S.err = (e && e.code) || 'error'; S.loaded = true; renderAdmin(); });
   loadSec();
-  if (!S.demo) checkRules();
+  if (!S.demo && !noCheck) checkRules();
 }
 function loadSec() {
   B.get('sec/pin').then(function (p) { A.sec = p || { pin: '', pinId: '' }; renderAdmin(); }, function () {});
@@ -2453,7 +2454,8 @@ function renderAdmin() {
   var d = S.doc, D = S.D;
   head += '<div class="ahead"><span class="tag">運営</span><b class="nm">' + esc(d ? d.name : 'まだ始めていません') + '</b>' + (d ? '<span>' + esc(gameJa(d)) + '</span>' : '') + '<span id="busyline" ' + (A.busy ? '' : 'hidden') + '>送っています…</span></div>' + (S.err || (S.demo && !B.isOnline()) || !S.net ? netHtml() : '');
   var body = '';
-  if (!S.loaded) body = '<div class="box flat">読み込んでいます…</div>';
+  if (!S.demo && !d && A.rules.st === 'old') body = '<div class="box"><h2>はじめの準備</h2><p>' + wb('保存先に|つながりました。|あとは|下の|「ルールを公開」を|押すと|使えるように|なります。') + '</p></div>' + rulesBoxA() + '<div class="box flat"><button class="btn" data-act="practice">練習モードで開く</button>　<button class="btn" data-act="logout">ログアウト</button></div>';
+  else if (!S.loaded || (!S.demo && !d && S.err === 'permission-denied' && A.rules.st !== 'ok')) body = '<div class="box flat">読み込んでいます…</div>';
   else if (!d) body = '<div class="box"><h2>きょうのモルックを始める</h2><p>' + wb('まず|名簿を|作ります。|人が|集まってきたら、|名前を|どんどん|登録して|ください。') + '</p><button class="btn primary wide" data-act="create">名簿を作り始める</button></div>';
   else body = S.atab === 'people' ? aPeople(D) : S.atab === 'games' ? aGames(D) : S.atab === 'day' ? dayHtml(D, null, true) : S.atab === 'setup' ? aSetup(D) : S.atab === 'sys' ? aSys() : aHome(D);
   var badge = {};
@@ -2792,15 +2794,18 @@ function mapEditor(D, prep) {
 
 
 /* ---------- システム ---------- */
+function rulesBoxA() {
+  var r = A.rules;
+  return '<div class="box"><h3>Firestore のルール</h3><div class="note ' + (r.st === 'ok' ? 'ok' : r.st === 'old' || r.st === 'newer' ? 'bad' : '') + '">' + (r.st === 'ok' ? '✓ 本番のルールは最新です' : r.st === 'old' ? wb('本番の|ルールが|古いか、|まだ|ありません。|「ルールを公開」を|押してください。') : r.st === 'newer' ? wb('この画面より|新しい|ルールが|公開されています。|ページを|再読み込みしてください。') : r.st === 'err' ? '確かめられませんでした' : '確かめています…') + '</div>' +
+    '<label class="f" for="cid">公開ボタンの設定（Google Cloud のクライアントID）</label><input id="cid" type="text" value="' + esc(LS.get('mm_cid', (FIREBASE_CONFIG && FIREBASE_CONFIG.cid) || '')) + '" placeholder="…apps.googleusercontent.com"><div class="row" style="margin-top:8px"><button class="btn sm" data-act="cidsave">クライアントIDを保存</button><button class="btn primary" data-act="rulespub" ' + (r.st === 'newer' ? 'disabled' : '') + '>ルールを公開</button></div><div class="small" style="margin-top:6px;' + (r.bad ? 'color:var(--danger)' : '') + '">' + esc(r.msg || '') + '</div><div class="small muted" style="margin-top:6px">運営アカウントのUID：' + esc(B.uid() || '') + '</div></div>';
+}
 function aSys() {
   var h = '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="gosetup">← 設定へ戻る</button></div><div class="box flat"><h2>システム</h2><dl class="kv"><dt>版</dt><dd>' + esc(VER) + '</dd><dt>保存先</dt><dd>' + (S.demo ? '練習（この端末の中だけ）' : 'Firebase（' + esc(FIREBASE_CONFIG.projectId) + '）') + '</dd><dt>ルールの版</dt><dd>' + RULES_NO + '</dd></dl></div>';
   if (S.demo) {
     h += '<div class="box flat"><h3>練習のデータ</h3><p class="small">' + wb('この|端末の|中だけに|あります。|ほかの人には|見えません。') + '</p><button class="btn warn" data-act="wipe">練習のデータを全部消す</button>' + (FIREBASE_CONFIG ? '<button class="btn" style="margin-top:8px" data-act="leavepractice">練習をやめて本番に入る</button>' : '') + '</div>';
     return h;
   }
-  var r = A.rules;
-  h += '<div class="box"><h3>Firestore のルール</h3><div class="note ' + (r.st === 'ok' ? 'ok' : r.st === 'old' || r.st === 'newer' ? 'bad' : '') + '">' + (r.st === 'ok' ? '✓ 本番のルールは最新です' : r.st === 'old' ? wb('本番の|ルールが|古いか、|まだ|ありません。|「ルールを公開」を|押してください。') : r.st === 'newer' ? wb('この画面より|新しい|ルールが|公開されています。|ページを|再読み込みしてください。') : r.st === 'err' ? '確かめられませんでした' : '確かめています…') + '</div>' +
-    '<label class="f" for="cid">公開ボタンの設定（Google Cloud のクライアントID）</label><input id="cid" type="text" value="' + esc(LS.get('mm_cid', '')) + '" placeholder="…apps.googleusercontent.com"><div class="row" style="margin-top:8px"><button class="btn sm" data-act="cidsave">クライアントIDを保存</button><button class="btn primary" data-act="rulespub" ' + (r.st === 'newer' ? 'disabled' : '') + '>ルールを公開</button></div><div class="small" style="margin-top:6px;' + (r.bad ? 'color:var(--danger)' : '') + '">' + esc(r.msg || '') + '</div><div class="small muted" style="margin-top:6px">運営アカウントのUID：' + esc(B.uid() || '') + '</div></div>';
+  h += rulesBoxA();
   h += '<div class="box flat"><h3>運営パスコードを変える</h3><input id="pw0" type="password" autocomplete="current-password" placeholder="今のパスコード"><input id="pw1" type="password" autocomplete="new-password" placeholder="新しいパスコード（6文字以上）" style="margin-top:8px"><button class="btn" style="margin-top:8px" data-act="pwchange">変える</button></div>';
   h += '<div class="box flat"><h3>送信の記録の片付け</h3><p class="small">' + wb('参加者の|送信の|記録（PINの|確かめ|など）を|消します。|次の|ゲームに|進むときにも|自動で|消します。') + '</p><button class="btn sm" data-act="clearlogs">記録を消す</button></div>';
   h += '<div class="box flat"><button class="btn" data-act="logout">ログアウト</button>　<button class="btn" data-act="practice">練習モードにする</button></div>';
@@ -2825,7 +2830,7 @@ function rulesText(uid) {
 function checkRules() {
   if (S.demo) return;
   A.rules.st = '';
-  B.rulesState(RULES_NO).then(function (st) { A.rules.st = st; if (S.atab === 'sys') renderAdmin(); }, function () { A.rules.st = 'err'; if (S.atab === 'sys') renderAdmin(); });
+  B.rulesState(RULES_NO).then(function (st) { A.rules.st = st; if (st === 'ok' && S.err && A.authed) { S.err = ''; startAdminData(true); return; } renderAdmin(); }, function () { A.rules.st = 'err'; renderAdmin(); });
 }
 var GT = null, gsiP = null;
 function loadGsi() {
@@ -2833,9 +2838,9 @@ function loadGsi() {
   if (!gsiP) gsiP = new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = res; sc.onerror = function () { gsiP = null; rej(new Error('gsi')); }; document.head.appendChild(sc); });
   return gsiP;
 }
-function rulesMsg(m, bad) { A.rules.msg = m; A.rules.bad = !!bad; if (S.atab === 'sys') renderAdmin(); }
+function rulesMsg(m, bad) { A.rules.msg = m; A.rules.bad = !!bad; if (S.atab === 'sys' || !S.doc) renderAdmin(); }
 function publishRules() {
-  var uid = B.uid(), cid = LS.get('mm_cid', '');
+  var uid = B.uid(), cid = LS.get('mm_cid', (FIREBASE_CONFIG && FIREBASE_CONFIG.cid) || '');
   if (!uid) return rulesMsg('運営としてログインしてから押してください', true);
   if (!cid) return rulesMsg('先にクライアントIDを保存してください', true);
   if (A.rules.st === 'newer') return rulesMsg('この画面より新しいルールが公開されています。再読み込みしてください', true);
