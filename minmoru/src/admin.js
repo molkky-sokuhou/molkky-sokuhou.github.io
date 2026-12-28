@@ -436,7 +436,7 @@ function mapEditor(D, prep) {
 function rulesBoxA() {
   var r = A.rules;
   return '<div class="box"><h3>Firestore のルール</h3><div class="note ' + (r.st === 'ok' ? 'ok' : r.st === 'old' || r.st === 'newer' ? 'bad' : '') + '">' + (r.st === 'ok' ? '✓ 本番のルールは最新です' : r.st === 'old' ? wb('本番の|ルールが|古いか、|まだ|ありません。|「ルールを公開」を|押してください。') : r.st === 'newer' ? wb('この画面より|新しい|ルールが|公開されています。|ページを|再読み込みしてください。') : r.st === 'err' ? '確かめられませんでした' : '確かめています…') + '</div>' +
-    '<label class="f" for="cid">公開ボタンの設定（Google Cloud のクライアントID）</label><input id="cid" type="text" value="' + esc(LS.get('mm_cid', (FIREBASE_CONFIG && FIREBASE_CONFIG.cid) || '')) + '" placeholder="…apps.googleusercontent.com"><div class="row" style="margin-top:8px"><button class="btn sm" data-act="cidsave">クライアントIDを保存</button><button class="btn primary" data-act="rulespub" ' + (r.st === 'newer' ? 'disabled' : '') + '>ルールを公開</button></div><div class="small" style="margin-top:6px;' + (r.bad ? 'color:var(--danger)' : '') + '">' + esc(r.msg || '') + '</div><div class="small muted" style="margin-top:6px">運営アカウントのUID：' + esc(B.uid() || '') + '</div></div>';
+    (FIREBASE_CONFIG && FIREBASE_CONFIG.cid ? '<div class="row" style="margin-top:8px">' : '<label class="f" for="cid">公開ボタンの設定（Google Cloud のクライアントID）</label><input id="cid" type="text" value="' + esc((LS.get('mm_cid', '') || (FIREBASE_CONFIG && FIREBASE_CONFIG.cid) || '')) + '" placeholder="…apps.googleusercontent.com"><div class="row" style="margin-top:8px"><button class="btn sm" data-act="cidsave">クライアントIDを保存</button>') + '<button class="btn primary" data-act="rulespub" ' + (r.st === 'newer' ? 'disabled' : '') + '>ルールを公開</button></div><div class="small" style="margin-top:6px;' + (r.bad ? 'color:var(--danger)' : '') + '">' + esc(r.msg || '') + '</div><div class="small muted" style="margin-top:6px">運営アカウントのUID：' + esc(B.uid() || '') + '</div></div>';
 }
 function aSys() {
   var h = '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="gosetup">← 設定へ戻る</button></div><div class="box flat"><h2>システム</h2><dl class="kv"><dt>版</dt><dd>' + esc(VER) + '</dd><dt>保存先</dt><dd>' + (S.demo ? '練習（この端末の中だけ）' : 'Firebase（' + esc(FIREBASE_CONFIG.projectId) + '）') + '</dd><dt>ルールの版</dt><dd>' + RULES_NO + '</dd></dl></div>';
@@ -479,7 +479,7 @@ function loadGsi() {
 }
 function rulesMsg(m, bad) { A.rules.msg = m; A.rules.bad = !!bad; if (S.atab === 'sys' || !S.doc) renderAdmin(); }
 function publishRules() {
-  var uid = B.uid(), cid = LS.get('mm_cid', (FIREBASE_CONFIG && FIREBASE_CONFIG.cid) || '');
+  var uid = B.uid(), cid = (LS.get('mm_cid', '') || (FIREBASE_CONFIG && FIREBASE_CONFIG.cid) || '');
   if (!uid) return rulesMsg('運営としてログインしてから押してください', true);
   if (!cid) return rulesMsg('先にクライアントIDを保存してください', true);
   if (A.rules.st === 'newer') return rulesMsg('この画面より新しいルールが公開されています。再読み込みしてください', true);
