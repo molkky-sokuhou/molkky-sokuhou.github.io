@@ -26,7 +26,7 @@ var toastT = 0;
 function toast(msg, bad) {
   var t = $('toast'); if (!t) return;
   t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false;
-  clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, bad ? 6000 : 3200);
+  clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, bad ? 6000 : 1800);
 }
 
 /* ---------- 下から出る窓 ---------- */
@@ -105,10 +105,9 @@ function mapHtml(m, opts) {
 /* ---------- 版の自動切り替え ---------- */
 var verBusy = null; // 入れ替えを待つ理由を返す関数（送信中など）
 function checkVersion(manual) {
-  if (window.__PREVIEW || VER === '__VER__' || location.protocol === 'file:') { if (manual) location.reload(); return; }
+  if (window.__PREVIEW || VER === '__VER__' || location.protocol === 'file:') return;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-    if (!j || !j.v) { if (manual) location.reload(); return; }
-    if (j.v === VER) { if (manual) location.reload(); return; }
+    if (!j || !j.v || j.v === VER) return;
     var why = verBusy && verBusy();
     if (why && !manual) return; // 送信中・入力中はあとで
     var tried = sessionStorage.getItem('mm_ver_try');
@@ -116,7 +115,7 @@ function checkVersion(manual) {
     try { sessionStorage.setItem('mm_ver_try', j.v); } catch (e) {}
     toast('新しい版（' + j.v + '）に切り替えます');
     setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(j.v) + location.hash); }, 900);
-  }).catch(function () { if (manual) location.reload(); });
+  }).catch(function () {});
 }
 function startVersionWatch() {
   checkVersion(false);

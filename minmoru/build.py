@@ -33,7 +33,7 @@ boot();</script>
 os.makedirs(os.path.join(out, 'admin'), exist_ok=True)
 open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(page('', 'みんもる'))
 open(os.path.join(out, 'admin', 'index.html'), 'w', encoding='utf-8').write(page('window.__ADMIN=true;', 'みんもる 運営'))
-open(os.path.join(out, 'preview.html'), 'w', encoding='utf-8').write(page('window.__PREVIEW=true;', 'みんもる（試し）', '<meta name="claude:search" content="週末に集まって遊ぶモルック大会の進行システムの試し版。運営が人数・形式（総当たり・組分け・ラウンド・トーナメント）・試合の形を選んで公開し、参加者は当日のPINで結果を入力して順位を見る。砂利コートの地に赤い極太見出しのスマホ画面。">\n'))
+open(os.path.join(out, 'preview.html'), 'w', encoding='utf-8').write(page('window.__PREVIEW=true;', 'みんもる（試し）', '<meta name="claude:search" content="週末に集まって遊ぶモルックの進行システムの試し版。名簿に人を登録し、個人戦・ペア戦・チーム戦、組み方、総当たりやトーナメント、試合の形を順に選んで1日に何ゲームでも回す。途中の変更もできる。">\n'))
 for p in ['', 'admin']:
     open(os.path.join(out, p, 'version.json'), 'w').write(json.dumps({'v': ver}))
 print('built', ver, '->', out)

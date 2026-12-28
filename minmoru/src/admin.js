@@ -1,6 +1,7 @@
-/* みんもる：運営の画面 */
+/* みんもる：運営の画面。人が集まる → 人数 → 組 → 形式 → 試合 → 本戦 の順に、1画面で1つずつ決める */
 'use strict';
-var A = { authed: false, checking: true, W: null, Winfo: null, Wmap: null, dirty: false, sec: null, presets: null, mapEdit: 'court', busy: false, gFilter: 'all', rules: { st: '', msg: '', bad: false }, logErr: '' };
+var A = { authed: false, checking: true, W: null, Winfo: null, Wmap: null, dirty: false, sec: null, presets: null, mapEdit: 'court', busy: false, gFilter: 'all', rules: { st: '', msg: '', bad: false }, logErr: '',
+  ev: '', step: 'people', back: '', fix: [], cur: [], T: 0, avoid: true, how: 'rand', edit: '', pend: [], sending: false, addErr: '' };
 function setATab(t) { S.atab = t; LS.set('mm_atab', t); renderAdmin(); window.scrollTo(0, 0); }
 
 /* ---------- 入る ---------- */
@@ -22,13 +23,24 @@ function startAdminData() {
 }
 function loadSec() {
   B.get('sec/pin').then(function (p) { A.sec = p || { pin: '', pinId: '' }; renderAdmin(); }, function () {});
-  B.get('sec/presets').then(function (p) { A.presets = (p && p.list) || []; if (S.atab === 'setup') renderAdmin(); }, function () { A.presets = []; });
+  B.get('sec/presets').then(function (p) { A.presets = (p && p.list) || []; renderAdmin(); }, function () { A.presets = []; });
 }
+
+/* ゲームごとの下書き：選んでいる途中の内容はこの端末に覚える（ページを閉じても続きから） */
 function adminAfterData() {
-  /* 設定の下書き：保存していない変更がなければ、サーバーの中身に合わせる */
-  if (!A.dirty && S.doc) { A.W = fixCfg(clone(S.doc.cfg)); A.Winfo = { name: S.doc.name, date: S.doc.date, note: S.doc.note || '' }; A.Wmap = clone(S.doc.map) || null; }
+  var d = S.doc;
+  if (d && A.ev !== d.ev) {
+    A.ev = d.ev; A.edit = ''; var k = LS.get('mm_draft', null);
+    if (k && k.ev === d.ev && d.status === 'prep') { A.W = fixCfg(k.W); A.fix = k.fix || []; A.cur = k.cur || []; A.T = k.T || 0; A.avoid = k.avoid !== false; A.how = k.how || 'rand'; A.step = k.step || 'people'; }
+    else { A.W = fixCfg(clone(d.cfg)); A.fix = []; A.cur = []; A.T = 0; A.avoid = true; A.how = 'rand'; A.step = 'people'; }
+  }
+  if (d && d.status !== 'prep' && !A.edit) A.W = fixCfg(clone(d.cfg));
+  if (!A.dirty && d) { A.Winfo = { name: d.name, date: d.date, note: d.note || '' }; A.Wmap = clone(d.map) || null; }
   renderAdmin();
 }
+function keepDraft() { if (S.doc && S.doc.status === 'prep') LS.set('mm_draft', { ev: S.doc.ev, W: A.W, fix: A.fix, cur: A.cur, T: A.T, avoid: A.avoid, how: A.how, step: A.step }); }
+function redraw() { keepDraft(); var y = window.scrollY; renderAdmin(); window.scrollTo(0, y); }
+function wzGo(s) { A.step = s; keepDraft(); renderAdmin(); window.scrollTo(0, 0); }
 
 /* ---------- 運営の書き込み ---------- */
 function runOp(fn, okMsg) {
@@ -49,160 +61,59 @@ function makePin(on) {
   return B.setStaff('sec/pin', { pin: pin, pinId: pinId }).then(function () { A.sec = { pin: pin, pinId: pinId }; return pinId; });
 }
 
+
+/* 名前の登録：押したらすぐ名簿に出し、裏でまとめて送る。届かなければ残して送り直せる */
+function queueNames(list) {
+  var have = {}; (S.doc.people || []).forEach(function (p) { have[p.n] = 1; }); A.pend.forEach(function (n) { have[n] = 1; });
+  var dup = []; list.map(cleanName).filter(Boolean).forEach(function (n) { if (have[n]) dup.push(n); else { have[n] = 1; A.pend.push(n); } });
+  if (dup.length) toast('同じ名前の人がもういます（' + dup.join('、') + '）', true);
+  A.addErr = ''; paintPeople(); pumpNames();
+}
+function pumpNames() {
+  if (A.sending || !A.pend.length) return;
+  var send = A.pend.slice(); A.sending = true;
+  B.staffTx('pub/t', function (cur) { return OPS.addPeople(cur, send); }).then(function (r) {
+    A.sending = false; A.pend = A.pend.filter(function (n) { return send.indexOf(n) < 0; }); if (r && r._cleared) toast('人が増えたので、組は組み直しです');
+    paintPeople(); pumpNames();
+  }, function (e) {
+    A.sending = false;
+    if (e && e.code === 'stop') { A.pend = A.pend.filter(function (n) { return send.indexOf(n) < 0; }); toast(e.message, true); } else A.addErr = 'まだ届いていません';
+    paintPeople();
+  });
+}
+function paintPeople() { var b = $('plbox'); if (b) { b.innerHTML = peopleList(); var n = $('pnav'); if (n) n.innerHTML = navInner(); } else renderAdmin(); }
+
 /* ---------- 画面 ---------- */
 function renderAdmin() {
   var app = $('app'); if (!app) return;
-  var head = '<div class="wrap"><div class="top"><div class="org">みんもる　運営</div><button class="ib" data-act="fs"></button><button class="ib" data-act="theme"></button></div>' +
-    '<div class="row" style="margin-bottom:6px"><a class="btn sm" href="' + (window.__PREVIEW ? '#' : '../') + '" data-act="toview">← 参加者の画面へ</a>' + (S.demo ? '<span class="tag wait">練習モード</span>' : '') + '</div>';
+  /* 名前を打っている間は、入力欄を作り直さない（キーボードが閉じないように） */
+  if (A.authed && document.activeElement && document.activeElement.id === 'pplOne' && $('plbox') && A.shown === S.atab + A.step + (S.doc && S.doc.status)) { paintPeopleOnly(); return; }
+  var head = '<div class="wrap"><div class="top"><a class="ib lk" href="' + (window.__PREVIEW ? '#' : '../') + '" data-act="toview">参加者へ</a><button class="ib" data-act="refresh">最新にする</button><button class="ib" data-act="fs"></button><button class="ib" data-act="theme"></button></div>';
   if (!A.authed) { app.innerHTML = head + loginHtml() + footA() + '</div>'; applyLook(); return; }
   var d = S.doc, D = S.D;
-  if (S.atab === 'setup' && d && d.status === 'prep') head += '<div id="busyline" class="small" ' + (A.busy ? '' : 'hidden') + '>送っています…</div>';
-  else head += '<div class="hero"><h1 class="title" style="font-size:clamp(1.7rem,8vw,2.4rem)">' + esc(d ? d.name : '大会がありません') + '</h1>' + (d ? '<div class="sub">' + esc(dateJa(d.date)) + '　' + statusJa(d) + '</div>' : '') + netHtml() + '<div id="busyline" class="small" ' + (A.busy ? '' : 'hidden') + '>送っています…</div></div>';
+  head += '<div class="ahead"><span class="tag">運営</span><b class="nm">' + esc(d ? d.name : 'まだ始めていません') + '</b>' + (d ? '<span>' + esc(gameJa(d)) + '</span>' : '') + '<span id="busyline" ' + (A.busy ? '' : 'hidden') + '>送っています…</span></div>' + (S.err || (S.demo && !B.isOnline()) || !S.net ? netHtml() : '');
   var body = '';
   if (!S.loaded) body = '<div class="box flat">読み込んでいます…</div>';
-  else if (!d) body = '<div class="box"><h2>大会を作る</h2><p>' + wb('まだ|大会が|ありません。|作ると、|参加者の|画面に|「準備中」と|出ます。') + '</p><button class="btn primary wide" data-act="create">大会を作る</button></div>';
-  else body = S.atab === 'people' ? aPeople(D) : S.atab === 'games' ? aGames(D) : S.atab === 'setup' ? aSetup(D) : S.atab === 'sys' ? aSys() : aHome(D);
+  else if (!d) body = '<div class="box"><h2>きょうのモルックを始める</h2><p>' + wb('まず|名簿を|作ります。|人が|集まってきたら、|名前を|どんどん|登録して|ください。') + '</p><button class="btn primary wide" data-act="create">名簿を作り始める</button></div>';
+  else body = S.atab === 'people' ? aPeople(D) : S.atab === 'games' ? aGames(D) : S.atab === 'day' ? dayHtml(D, null, true) : S.atab === 'setup' ? aSetup(D) : S.atab === 'sys' ? aSys() : aHome(D);
   var badge = {};
   if (D && D.status === 'run') { var w = D.all.filter(function (m) { return m.ready && !m.ev.done && m.n === currentSlot(D); }).length; if (w) badge.games = w; }
-  var tabs = d ? tabsHtml([['home', '進行'], ['people', '参加'], ['games', '試合'], ['setup', '設定'], ['sys', 'システム']], S.atab, badge) : '';
+  var tabs = d ? tabsHtml([['home', '進行'], ['people', '名簿'], ['games', '試合'], ['day', '記録'], ['setup', '設定']], S.atab === 'sys' ? 'setup' : S.atab, badge) : '';
   app.innerHTML = head + body + footA() + '</div>' + tabs;
+  A.shown = S.atab + A.step + (d && d.status);
   applyLook();
 }
+function paintPeopleOnly() { $('plbox').innerHTML = peopleList(); var n = $('pnav'); if (n) n.innerHTML = navInner(); }
+function gameJa(d) { return '第' + (d.gno || 1) + 'ゲーム　' + (d.status === 'prep' ? '準備中' : d.status === 'run' ? unitName(fixCfg(d.cfg).unit) + '・進行中' : '終わりました'); }
 function footA() { return '<div class="foot"><a class="btn sm" href="' + (window.__PREVIEW ? '#' : '../') + '" data-act="toview">参加者の画面へ戻る</a><div>版 ' + esc(VER) + (S.demo ? '（練習）' : '') + '</div></div>'; }
-function statusJa(d) { return d.status === 'prep' ? '準備中' : d.status === 'run' ? '進行中' : '終わりました'; }
 function loginHtml() {
   if (A.checking) return '<div class="box flat">確かめています…</div>';
   return '<div class="box"><h2>運営としてログイン</h2><p>' + wb('運営パスコードを|入れてください。') + '</p><input type="text" name="username" autocomplete="username" value="' + BK.STAFF_EMAIL + '" hidden><input id="pass" type="password" autocomplete="current-password" placeholder="運営パスコード"><button class="btn primary wide" style="margin-top:10px" data-act="login">ログイン</button><div id="loginMsg" class="small" style="margin-top:6px;color:var(--danger)">' + esc(A.logErr) + '</div></div>' +
     '<div class="box flat"><h3>練習してみる</h3><p>' + wb('本番の|データとは|つながらず、|この端末の|中だけで|すべての|操作を|試せます。') + '</p><button class="btn wide" data-act="practice">練習モードで開く</button></div>';
 }
 
-/* ---------- 進行 ---------- */
-function stepsOf(D) {
-  var c = D.cfg, d = D.doc, list = [['設定', !!c.ok]];
-  var pb = c.unit === 1 || c.make === 'draw';
-  list.push(['参加者', pb ? (d.people || []).length >= 2 : D.tord.length >= 2]);
-  if (pb && c.unit > 1) list.push(['チーム', D.tord.length >= 2]);
-  list.push(['公開', d.status !== 'prep']);
-  if (hasLeague(c)) list.push([hasKo(c) ? '予選' : '試合', D.lgDone]);
-  if (hasKo(c)) list.push([hasLeague(c) ? '本戦' : 'トーナメント', D.koDone]);
-  list.push(['終了', d.status === 'done']);
-  return list;
-}
-function aHome(D) {
-  var d = D.doc, c = D.cfg, h = '';
-  var steps = stepsOf(D), nowI = steps.findIndex(function (s) { return !s[1]; });
-  h += '<div class="box"><div class="steps">' + steps.map(function (s, i) { return '<span class="' + (s[1] ? 'done' : i === nowI ? 'now' : '') + '">' + (s[1] ? '✓ ' : '') + s[0] + '</span>'; }).join('') + '</div>' + todoHtml(D) + '</div>';
-  if (d.status !== 'done') h += linkCardHtml();
-  if (d.status === 'run') {
-    h += pinCardHtml(D);
-    var cur = currentSlot(D);
-    var waits = D.all.filter(function (m) { return m.ready && !m.ev.done && m.n === cur; });
-    var doneN = D.all.filter(function (m) { return m.ev.done; }).length;
-    h += '<div class="box flat"><h3>結果　' + doneN + ' / ' + D.all.length + ' 試合</h3>' + (cur ? '<div class="muted">いまは第' + cur + '試合</div>' : '') +
-      (waits.length ? '<ul class="waitlist">' + waits.map(function (m) { return '<li><button class="mrow" data-m="' + m.id + '" style="margin:0"><span class="c"><b>' + m.c + '</b>コート</span><span class="ts">' + m.t.map(function (id) { return '<span class="nm">' + esc(teamName(D, id)) + '</span>'; }).join('') + '</span><span class="sc"><span class="tag wait">結果待ち</span></span></button></li>'; }).join('') + '</ul>' : '') + '</div>';
-    var ties = openTies(D);
-    if (ties.length && hasLeague(c)) h += '<div class="box" style="border-color:var(--yellow)"><h3>順位が並んでいるところ</h3><p class="small">' + wb('決め方で|差が|つかなかった|チームです。|' + tieJa(c) + 'を|したら、|順番を|入れてください。|入れなくても|大会は|進められます|（表の順で|仮に|並べます）。') + '</p>' + ties.map(function (t, i) { return '<div class="teamcard"><b>' + (D.stand.length > 1 ? letter(t.g) + '組 ' : '') + t.rank + '位で並び</b><div class="nm">' + t.ids.map(function (id) { return esc(teamName(D, id)); }).join('・') + '</div><button class="btn sm" style="margin-top:6px" data-act="tie" data-g="' + t.g + '" data-ids="' + t.ids.join(',') + '">順番を入れる</button></div>'; }).join('') + '</div>';
-  }
-  if (d.status === 'done') h += '<div class="box"><h3>結果の画像</h3><p class="small">' + wb('LINEなどに|貼る|画像です。|作ったら|「保存・共有」で|写真に|入れられます。') + '</p><div class="row"><button class="btn" data-act="img" data-k="rank">成績表</button><button class="btn" data-act="img" data-k="games">全試合の結果</button>' + (hasLeague(c) && matchSize(c) === 2 && lgKind(c) !== 'rnd' ? '<button class="btn" data-act="img" data-k="league">リーグ表</button>' : '') + '</div><div id="imgout" class="imgout"></div></div>';
-  if (d.status !== 'prep') h += '<div class="box flat"><h3>今日の決まり</h3><dl class="kv"><dt>参加</dt><dd>' + esc(unitJa(c)) + '</dd><dt>形式</dt><dd>' + esc(fmtJa(c)) + '</dd><dt>試合</dt><dd>' + esc(matchJa(c)) + '</dd>' + (limJa(c) ? '<dt>制限</dt><dd>' + esc(limJa(c)) + '</dd>' : '') + (hasLeague(c) ? '<dt>順位</dt><dd>' + esc(howRank(c)) + '</dd>' : '') + '</dl></div>';
-  return h;
-}
-function todoHtml(D) {
-  var d = D.doc, c = D.cfg, pb = c.unit === 1 || c.make === 'draw';
-  var t = function (msg, btn, act, extra) { return '<div class="todo">' + wb(msg) + '</div>' + (btn ? '<button class="btn primary wide" data-act="' + act + '"' + (extra || '') + '>' + esc(btn) + '</button>' : ''); };
-  if (d.status === 'prep') {
-    if (A.dirty) return t('設定が|途中です。|最後の|「確認」まで|進んで|決めてください', '設定の続きをする', 'go-setup');
-    if (!c.ok) return t('まず|大会の|設定を|決めて|保存してください', '設定を開く', 'go-setup');
-    if (pb && (d.people || []).length < 2) return t('参加者の|名前を|入れてください', '参加者を入れる', 'go-people');
-    if (!pb && D.tord.length < 2) return t('参加する|チームを|入れてください', 'チームを入れる', 'go-people');
-    if (pb && c.unit > 1 && !D.tord.length) return t((d.people || []).length + '人を|くじで|チームに|分けます', 'チームを抽選する', 'draw');
-    var why = OPS.checkStart(d);
-    if (why) return t(why, '設定を開く', 'go-setup');
-    return t('準備が|できました。|組み合わせを|作って|参加者に|公開します', '組み合わせを作って公開', 'start');
-  }
-  if (d.status === 'run') {
-    if (hasLeague(c) && !D.lgDone) { var left = D.lg.filter(function (m) { return !m.ev.done; }).length; return t((hasKo(c) ? '予選' : '試合') + 'の|結果を|待っています（のこり ' + left + ' 試合）'); }
-    if (hasKo(c) && hasLeague(c) && !d.bracket) return t('予選が|終わりました。|本戦の|組み合わせを|出します', '本戦の組み合わせを出す', 'advance');
-    if (hasKo(c) && !D.koDone) { var l2 = D.ko.filter(function (m) { return !m.ev.done; }).length; return t('本戦の|結果を|待っています（のこり ' + l2 + ' 試合）'); }
-    return t('全部の|試合が|終わりました。|大会を|終えてください', '大会を終える', 'finish');
-  }
-  return t('大会は|終わりました。|参加者の|画面に|最終順位が|出ています', '次の大会を準備する', 'newev');
-}
-function linkCardHtml() {
-  return '<div class="box flat"><div class="row"><div class="grow"><h3 style="margin:0">参加者に送るリンク</h3></div><button class="btn sm" data-act="copylink">リンクをコピー</button></div><input id="pubUrl" type="text" readonly value="' + PUBLIC_URL + '" aria-label="参加者に送るリンク" style="margin-top:8px;font-size:1rem">' +
-    (S.demo ? '<p class="small muted" style="margin:6px 0 0">' + wb('いまは|練習なので、|このリンクに|この大会は|出ません。') + '</p>' : '') + '</div>';
-}
-/* コピーできたら知らせる。できない端末では、リンクを選んだ状態にして長押しを案内する */
-function copyLink() {
-  var ok = function () { toast('リンクをコピーしました'); };
-  var ng = function () { var i = $('pubUrl'), done = false; if (i) { i.focus(); i.setSelectionRange(0, i.value.length); try { done = document.execCommand('copy'); } catch (e) {} } if (done) ok(); else toast('コピーできませんでした。リンクを長押ししてコピーしてください', true); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(PUBLIC_URL).then(ok, ng); else ng();
-}
-function pinCardHtml(D) {
-  var d = D.doc, pin = A.sec && A.sec.pin;
-  var h = '<div class="box" style="border-color:var(--cyan)"><h3>今日のPIN</h3>';
-  if (!d.pinOn) h += '<p>' + wb('PINなしで|結果を|送れます。') + '</p><button class="btn" data-act="pinon">PINを使う</button>';
-  else if (A.sec && A.sec.pinId && A.sec.pinId === d.pinId) h += '<div class="pinbig">' + esc(pin) + '</div><p class="small">' + wb('ホワイトボードに|書いて|ください。|参加者は|自分の|端末で|1回|入れます。') + '</p><div class="row"><button class="btn sm" data-act="pinnew">PINを作り直す</button><button class="btn sm" data-act="pinoff">PINなしにする</button></div>';
-  else h += '<p>' + wb('PINを|読み込めていません。') + '</p><button class="btn" data-act="pinnew">PINを作る</button>';
-  h += '<div class="row" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px"><div class="grow"><b>参加者の入力：</b>' + (d.input ? '<span class="tag ok">受け付け中</span>' : '<span class="tag red">止めています</span>') + '</div><button class="btn sm" data-act="input" data-on="' + (d.input ? 0 : 1) + '">' + (d.input ? '止める' : '受け付ける') + '</button></div>';
-  return h + '</div>';
-}
 
-/* ---------- 参加 ---------- */
-function aPeople(D) {
-  var d = D.doc, c = D.cfg, pb = c.unit === 1 || c.make === 'draw', h = '';
-  var prep = d.status === 'prep';
-  if (pb) {
-    if (prep) h += '<div class="box"><h2>参加者を入れる</h2><label class="f" for="pplIn">名前（1行に1人。まとめて貼り付けもできます）</label><textarea id="pplIn" placeholder="やまだ&#10;さとう&#10;すずき"></textarea><button class="btn primary wide" style="margin-top:8px" data-act="addppl">入れる</button></div>';
-    var P = d.people || [];
-    h += '<div class="box flat"><h3>参加者　' + P.length + '人</h3>' + (P.length ? '<ul class="plist">' + P.map(function (p) { return '<li><span class="grow nm">' + esc(p.n) + '</span><button class="btn sm" data-act="renp" data-id="' + p.id + '">名前</button>' + (prep ? '<button class="btn sm warn" data-act="delp" data-id="' + p.id + '">外す</button>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted">まだいません。</p>') + '</div>';
-    if (c.unit > 1 && prep && P.length >= 2) {
-      var T = D.tord.length || Math.max(2, Math.round(P.length / c.unit));
-      var sizes = sizeText(P.length, T);
-      h += '<div class="box"><h2>チームの抽選</h2><p>' + esc(P.length + '人 → ' + T + 'チーム（' + sizes + '）') + '</p><div class="row"><button class="btn sm" data-act="tcount" data-d="-1" ' + (T <= 2 ? 'disabled' : '') + '>チームを減らす</button><button class="btn sm" data-act="tcount" data-d="1" ' + (T >= P.length ? 'disabled' : '') + '>チームを増やす</button></div><button class="btn primary wide" style="margin-top:8px" data-act="draw" data-n="' + T + '">' + (D.tord.length ? '抽選し直す' : '抽選する') + '</button></div>';
-    }
-  } else if (prep) {
-    h += '<div class="box"><h2>チームを入れる</h2><label class="f" for="tnIn">チーム名</label><input id="tnIn" type="text" autocomplete="off"><label class="f" for="tmIn">メンバー（1行に1人・なくてもよい）</label><textarea id="tmIn" style="min-height:90px"></textarea><button class="btn primary wide" style="margin-top:8px" data-act="addteam">チームを入れる</button></div>';
-  }
-  if (D.tord.length) {
-    h += '<div class="box flat"><h3>' + (c.unit === 1 ? '参加者（試合の名前）' : 'チーム') + '　' + D.tord.length + '</h3>' + D.tord.map(function (id) {
-      var t = D.teams[id];
-      return '<div class="teamcard"><div class="row"><div class="grow"><b class="nm">' + esc(t.n) + '</b>' + (t.mem && t.mem.length ? '<div class="muted nm">' + esc(t.mem.join('・')) + '</div>' : '') + '</div><button class="btn sm" data-act="editteam" data-id="' + id + '">直す</button>' + (prep && !pb ? '<button class="btn sm warn" data-act="delteam" data-id="' + id + '">外す</button>' : '') + '</div></div>';
-    }).join('') + '</div>';
-  }
-  if (!prep) h += '<p class="small muted">' + wb('公開したあとも、|名前と|メンバーは|直せます。|チームの|増減は|「試合」タブの|「組み合わせを作り直す」から|（結果が|入る前だけ）。') + '</p>';
-  return h;
-}
-function sizeText(P, T) { var a = Math.floor(P / T), r = P % T; return r ? (a + 1) + '人×' + r + '・' + a + '人×' + (T - r) : a + '人×' + T; }
-
-/* ---------- 試合 ---------- */
-function aGames(D) {
-  var d = D.doc, h = '';
-  if (d.status === 'prep') return '<div class="box flat">' + wb('組み合わせは|まだ|ありません。|「進行」から|公開すると|ここに|出ます。') + '</div>';
-  h += '<div class="row" style="margin-top:10px"><button class="chip" data-act="gf" data-v="all" aria-pressed="' + (A.gFilter === 'all') + '">全部</button><button class="chip" data-act="gf" data-v="wait" aria-pressed="' + (A.gFilter === 'wait') + '">結果待ちだけ</button></div>';
-  h += '<p class="small muted">' + wb('試合を|押すと、|結果を|入れたり|直したり|できます。') + '</p>';
-  var last = null, cur = currentSlot(D);
-  D.all.forEach(function (m) {
-    if (A.gFilter === 'wait' && (m.ev.done || !m.ready)) return;
-    if (m.n !== last) { h += '<div class="slot-h">第' + m.n + '試合' + (m.n === cur ? '<span class="tag wait">いま</span>' : '') + '</div>'; last = m.n; }
-    h += matchRow(D, m, null, true);
-  });
-  if (hasLeague(D.cfg)) { h += '<h2 class="h-sec">' + (hasKo(D.cfg) ? '予選の順位' : '順位') + '</h2><div class="how">順位の決め方：' + esc(howRank(D.cfg)) + '</div>'; D.stand.forEach(function (rows, gi) { h += standTable(D, rows, gi, null, true); }); }
-  if (D.doc.status === 'done' && D.doc.final) h += finalHtml(D, null);
-  if (d.status === 'run') {
-    h += '<div class="box flat"><h3>組み合わせを作り直す</h3><p class="small">' + wb('欠席や|飛び入りで|チームが|変わったとき。|結果が|1つも|入っていない|ときだけ|できます。|チームは|「参加」タブで|直してから。') + '</p><div class="row"><button class="btn sm" data-act="rebuild">組み合わせを作り直す</button><button class="btn sm" data-act="unpublish">準備に戻す</button></div>' +
-      (D.doc.bracket && hasLeague(D.cfg) ? '<button class="btn sm" style="margin-top:8px" data-act="advance">本戦を出し直す（本戦の結果が入る前だけ）</button>' : '') + '</div>';
-    h += '<div class="box flat"><h3>大会を終える</h3><p class="small">' + wb('終えると、|参加者の|画面に|最終順位が|出て、|結果の|入力が|止まります。') + '</p><button class="btn" data-act="finish">大会を終える</button></div>';
-  }
-  if (d.status === 'done') h += '<div class="box flat"><button class="btn sm" data-act="reopen">終えた大会を、進行中に戻す</button></div>';
-  return h;
-}
-
-/* ---------- 設定（1画面に1テーマ。戻る／次へで進む） ---------- */
-var WZ = { info: ['大会', '大会の情報'], join: ['参加', '参加のしかた'], fmt: ['形式', '大会の形式'], match: ['試合', '試合の形'], lim: ['制限', '制限ルール'], rank: ['順位', '順位の決め方'], place: ['会場', '会場とPIN'], ok: ['確認', 'この設定でよいですか'] };
-function wzSteps(W) { return ['info', 'join', 'fmt', 'match', 'lim'].concat(hasLeague(W) ? ['rank'] : [], ['place', 'ok']); }
-function wzGo(s) { A.step = s; renderAdmin(); window.scrollTo(0, 0); }
-/* 横並びの選択ボタン。list = [[値, 表示, 小さい説明]] */
+/* 部品 */
 function seg(key, list, cur, n) {
   return '<div class="seg" style="--n:' + (n || list.length) + '">' + list.map(function (x) {
     return '<button data-act="w" data-k="' + key + '" data-v="' + esc(JSON.stringify(x[0])) + '" aria-pressed="' + (JSON.stringify(cur) === JSON.stringify(x[0])) + '">' + wb(x[1]) + (x[2] ? '<small>' + wb(x[2]) + '</small>' : '') + '</button>';
@@ -213,111 +124,300 @@ function stepper(key, v, unit, min, max, by) {
   return '<div class="stepper">' + b(-by, '−', '減らす') + '<b>' + v + '<small>' + unit + '</small></b>' + b(by, '＋', '増やす') + '</div>';
 }
 function q(label, body, note) { return '<div class="q"><h3>' + label + '</h3>' + body + (note ? '<p class="small muted">' + wb(note) + '</p>' : '') + '</div>'; }
-var F4 = [[{ k: 'one' }, '1セット'], [{ k: 'two' }, '2セット', '表裏'], [{ k: 'bo', n: 2 }, '2先'], [{ k: 'bo', n: 3 }, '3先']];
+var FORMS = [[{ k: 'one' }, '1セット'], [{ k: 'two' }, '2セット'], [{ k: 'sum' }, '裏表|100点'], [{ k: 'n100' }, '新|100点'], [{ k: 'bo', n: 2 }, '2先'], [{ k: 'bo', n: 3 }, '3先']];
+function formSeg(key, f, W) { return seg(key, FORMS, f.k === 'bo' ? { k: 'bo', n: f.n || 2 } : { k: f.k }, 3) + '<p class="small muted">' + wb(formNote(f, W.r100)) + '</p>'; }
 
-function aSetup(D) {
-  var d = D.doc, prep = d.status === 'prep';
-  var W = A.W || fixCfg(d.cfg), I = A.Winfo || { name: d.name, date: d.date, note: d.note };
-  if (!prep) {
-    return '<div class="box"><h2>大会の情報</h2>' + infoFields(I) + '</div>' +
-      '<div class="note info">' + wb('組み合わせを|公開したので、|形式や|順位の決め方は|変えられません。|変えるときは|「試合」タブの|「準備に戻す」から|（結果が|入る前だけ）。') + '</div>' +
-      '<div class="box flat"><h3>いまの設定</h3>' + cfgList(D.cfg) + '</div>' +
-      '<div class="box"><h2>会場のコート図</h2>' + mapEditor(D, prep) + '</div>' +
-      '<div id="saveBar" class="wznav" ' + (A.dirty ? '' : 'hidden') + '><button class="btn" data-act="cfgundo">元に戻す</button><button class="btn primary" data-act="cfgsave">保存する</button></div>';
+/* ---------- 進行 ---------- */
+function wzSteps(W) { return [['people', '名簿'], ['unit', '人数']].concat(W.unit > 1 ? [['team', '組']] : [], [['fmt', '形式'], ['match', '試合']], hasLeague(W) ? [['post', '本戦']] : [], [['ok', '確認']]); }
+var WZ_T = { people: '集まった人を登録する', unit: '何人で組む？', team: 'どう組む？', fmt: 'どうやって戦う？', match: '1試合はどうする？', post: '予選のあとは？', ok: 'この内容で始めますか', lim: '制限と順位の決め方' };
+function nT() { var d = S.doc, W = A.W; return d.status !== 'prep' ? S.D.tord.filter(function (t) { return !S.D.isOut(t); }).length : W.unit === 1 ? active(d).length : teamsOk() ? d.tord.length : (A.T || guessTeams(active(d).length, W.unit)); }
+function teamsOk() { var d = S.doc; return A.W.unit === 1 || (d.tord.length > 1 && fixCfg(d.cfg).unit === A.W.unit); }
+
+function aHome(D) {
+  if (D.doc.status === 'prep') return aPrep(D);
+  return D.doc.status === 'run' ? aRun(D) : aDone(D);
+}
+function aPrep(D) {
+  var W = A.W, st = wzSteps(W), s = A.step, i = st.findIndex(function (x) { return x[0] === s; });
+  if (i < 0 && s !== 'lim') { s = A.step = 'people'; i = 0; }
+  var old = D.doc.date !== todayStr() ? '<div class="note">' + wb(dateJa(D.doc.date) + 'の|名簿です。|きょう|始めるなら、|新しい日にして|ください。') + '<div class="row" style="margin-top:6px"><button class="btn sm" data-act="newday">新しい日を始める</button></div></div>' : '';
+  var body = s === 'people' ? addBox() + '<div id="plbox">' + peopleList() + '</div>' : s === 'unit' ? wzUnit(W) : s === 'team' ? wzTeam(D, W) : s === 'fmt' ? wzFmt(W) : s === 'match' ? wzMatch(W) : s === 'post' ? wzPost(W) : s === 'lim' ? wzLim(W) : wzOk(W);
+  return old + '<nav class="wzbar" aria-label="決める順番">' + st.map(function (x, j) { return '<button data-act="wz" data-s="' + x[0] + '" ' + (j === i || (s === 'lim' && x[0] === 'ok') ? 'aria-current="step"' : '') + '>' + x[1] + '</button>'; }).join('') + '</nav>' +
+    '<div class="box wz"><h2>' + wb(WZ_T[s]) + '</h2>' + body + '</div><div class="wznav" id="pnav">' + navInner() + '</div>';
+}
+function navInner() {
+  var W = A.W, st = wzSteps(W), s = A.step, i = st.findIndex(function (x) { return x[0] === s; }), P = active(S.doc).length, off = '', go = '';
+  if (s === 'lim') return '<button class="btn primary" data-act="wz" data-s="ok">確認へ戻る</button>';
+  if (s === 'people') return '<button class="btn primary" data-act="wz" data-s="unit" ' + (P < 2 || A.pend.length ? 'disabled' : '') + '>' + (A.pend.length ? '登録しています…' : P < 2 ? '2人から始められます' : 'ミニゲームを決める（' + P + '人）') + '</button>';
+  if (s === 'team' && !teamsOk()) off = 'まず組んでください';
+  if (s === 'ok') { var why = P < 2 ? '出る人が足りません' : OPS.checkStart(S.doc, W); go = '<button class="btn primary" data-act="start" ' + (why || A.pend.length ? 'disabled' : '') + '>ゲームを始める</button>'; }
+  else go = '<button class="btn primary" data-act="wz" data-s="' + st[i + 1][0] + '" ' + (off ? 'disabled' : '') + '>' + (off || st[i + 1][1] + 'へ') + '</button>';
+  return '<button class="btn" data-act="wz" data-s="' + st[i - 1][0] + '">戻る</button>' + go;
+}
+/* 名簿 */
+function addBox() {
+  return '<form class="addrow" data-form="add"><input id="pplOne" type="text" autocomplete="off" enterkeyhint="done" placeholder="名前" aria-label="登録する名前"><button class="btn primary">登録</button></form><div class="row addsub"><button class="lkb" data-act="bulk">まとめて貼り付ける</button>' + (S.demo ? '<button class="lkb" data-act="sample">見本の名前を入れる</button>' : '') + '</div>';
+}
+function peopleList() {
+  var d = S.doc, D = S.D, P = d.people || [], run = d.status === 'run', on = P.filter(function (p) { return !p.off; }), offp = P.filter(function (p) { return p.off; });
+  var chip = function (p, c) { return '<button class="pchip nm ' + (c || '') + '" data-act="person" data-id="' + p.id + '">' + esc(p.n) + '</button>'; }, h = '';
+  if (A.addErr) h += '<div class="note bad">' + esc(A.addErr) + '：' + esc(A.pend.join('、')) + '<div class="row" style="margin-top:6px"><button class="btn sm" data-act="resend">もう一度送る</button></div></div>';
+  if (run) {
+    var inn = on.filter(function (p) { return OPS.teamOf(d, p.id); }), wait = on.filter(function (p) { return !OPS.teamOf(d, p.id); });
+    if (wait.length || A.pend.length) h += '<h3 class="ph">まだ入っていない人　' + wait.length + '人</h3><p class="small muted">' + wb('押すと、|このゲームに|途中から|入れられます。') + '</p><div class="pchips">' + wait.map(function (p) { return chip(p, 'wait'); }).join('') + A.pend.map(pendChip).join('') + '</div>';
+    h += '<h3 class="ph">いまのゲームに出ている人　' + inn.length + '人</h3><div class="pchips">' + inn.map(function (p) { return chip(p); }).join('') + '</div>';
+  } else {
+    h += '<h3 class="ph"><span class="bign">' + (on.length + A.pend.length) + '</span>人　集まっています</h3>' + (on.length || A.pend.length ? '<div class="pchips">' + on.map(function (p) { return chip(p); }).join('') + A.pend.map(pendChip).join('') + '</div>' : '<p class="muted">' + wb('まだ|だれも|いません。|チームで|来たときは、|チーム名を|1つ|登録して|「個人戦」を|選べば|大丈夫です。') + '</p>');
   }
-  var steps = wzSteps(W);
-  if (steps.indexOf(A.step) < 0) A.step = d.cfg && d.cfg.ok && !A.dirty ? 'ok' : 'info';
-  var i = steps.indexOf(A.step), s = A.step, last = s === 'ok';
-  var body = s === 'info' ? wzInfo(I) : s === 'join' ? wzJoin(W) : s === 'fmt' ? wzFmt(W) : s === 'match' ? wzMatch(W) : s === 'lim' ? wzLim(W) : s === 'rank' ? wzRank(W) : s === 'place' ? wzPlace(D, W) : wzOk(W, I);
-  return '<nav class="wzbar" aria-label="設定の順番">' + steps.map(function (x, j) { return '<button data-act="wz" data-s="' + x + '" ' + (j === i ? 'aria-current="step"' : '') + '>' + WZ[x][0] + '</button>'; }).join('') + '</nav>' +
-    '<div class="box wz"><h2>' + WZ[s][1] + '</h2>' + body + '</div>' +
-    '<div class="wznav">' + (i ? '<button class="btn" data-act="wz" data-s="' + steps[i - 1] + '">戻る</button>' : '') +
-    (last ? '<button class="btn primary" data-act="cfgsave" ' + (A.dirty || !(d.cfg && d.cfg.ok) ? '' : 'disabled') + '>' + (A.dirty || !(d.cfg && d.cfg.ok) ? 'この設定で決める' : '保存してあります') + '</button>'
-      : '<button class="btn primary" data-act="wz" data-s="' + steps[i + 1] + '">' + WZ[steps[i + 1]][0] + 'へ</button>') + '</div>';
+  if (offp.length) h += '<h3 class="ph">休み・帰った人　' + offp.length + '人</h3><div class="pchips">' + offp.map(function (p) { return chip(p, 'off'); }).join('') + '</div>';
+  if (P.length) h += '<p class="small muted">' + wb('名前を|押すと、|直す・|休みにする|などが|できます。') + '</p>';
+  return h;
 }
-function infoFields(I) {
-  return '<label class="f" for="cfName">大会の名前</label><input id="cfName" type="text" value="' + esc(I.name) + '" data-w="name"><label class="f" for="cfDate">開催日</label><input id="cfDate" type="date" value="' + esc(I.date) + '" data-w="date"><label class="f" for="cfNote">参加者へのお知らせ（なくてもよい）</label><textarea id="cfNote" data-w="note" style="min-height:70px">' + esc(I.note || '') + '</textarea>';
+function pendChip(n) { return '<span class="pchip pend nm">' + esc(n) + '</span>'; }
+/* 人数 */
+function wzUnit(W) {
+  var P = active(S.doc).length, L = A.presets || [], T = guessTeams(P, W.unit);
+  return seg('unit', [[1, '個人戦', '1人ずつ'], [2, 'ペア戦', '2人組'], [3, 'チーム戦', '3人'], [4, 'チーム戦', '4人'], [5, 'チーム戦', '5人'], [6, 'チーム戦', '6人']], W.unit, 3) +
+    '<div class="how"><b>' + P + '人 → ' + (W.unit === 1 ? P + '人の個人戦' : T + '組（' + sizeText(P, T) + '）') + '</b></div>' +
+    (L.length ? q('とっておいた型を使う', '<ul class="plist">' + L.map(function (p, i) { return '<li><span class="grow nm"><b>' + esc(p.name) + '</b><span class="small muted" style="display:block">' + esc(unitName(p.cfg.unit) + '・' + fmtJa(fixCfg(p.cfg))) + '</span></span><button class="btn sm" data-act="pload" data-i="' + i + '">使う</button><button class="btn sm warn" data-act="pdel" data-i="' + i + '">消す</button></li>'; }).join('') + '</ul>') : '');
 }
-function wzInfo(I) {
-  var L = A.presets || [];
-  return infoFields(I) + (L.length ? '<div class="q"><h3>前にとっておいた型を使う</h3><ul class="plist">' + L.map(function (p, i) {
-    return '<li><span class="grow nm"><b>' + esc(p.name) + '</b><span class="small muted" style="display:block">' + esc(fmtJa(fixCfg(p.cfg))) + '</span></span><button class="btn sm" data-act="pload" data-i="' + i + '">使う</button><button class="btn sm warn" data-act="pdel" data-i="' + i + '">消す</button></li>';
-  }).join('') + '</ul></div>' : '');
+function sizeText(P, T) { var a = Math.floor(P / T), r = P % T; return r ? (a + 1) + '人×' + r + '・' + a + '人×' + (T - r) : a + '人×' + T; }
+/* 組 */
+function pName(id) { var p = (S.doc.people || []).filter(function (x) { return x.id === id; })[0]; return p ? p.n : '？'; }
+function wzTeam(D, W) {
+  var d = D.doc, ppl = active(d), P = ppl.length, T = A.T || guessTeams(P, W.unit), ok = teamsOk(), last = lastTeams(d, W.unit), u = W.unit;
+  var h = seg('v.how', [['rand', 'ランダム'], ['fix', '決めて組む']], A.how);
+  if (A.how === 'fix') {
+    var used = {}; A.fix.forEach(function (g) { g.forEach(function (x) { used[x] = 1; }); }); A.cur.forEach(function (x) { used[x] = 1; });
+    var left = ppl.filter(function (p) { return !used[p.id]; });
+    h += '<p class="small muted">' + wb('一緒に|組む人を|順に|押して|ください。|決めなかった|人は、|残りの|ところに|ランダムで|入ります。') + '</p>';
+    if (last.length) h += '<button class="btn sm" data-act="fixlast">前のゲームと同じ組を入れる</button>';
+    h += '<div class="pairs">' + A.fix.map(function (g, i) { return '<div class="pr1"><span class="grow nm">' + g.map(function (x) { return esc(pName(x)); }).join('・') + (g.length < u ? '<span class="muted">＋あと' + (u - g.length) + '人</span>' : '') + '</span><button class="btn sm" data-act="fixdel" data-i="' + i + '" aria-label="この組をほどく">ほどく</button></div>'; }).join('') +
+      (A.cur.length ? '<div class="pr1 now"><span class="grow nm">' + A.cur.map(function (x) { return esc(pName(x)); }).join('・') + '・…</span>' + (u > 2 && A.cur.length > 1 ? '<button class="btn sm" data-act="fixcut">ここまで</button>' : '') + '<button class="btn sm" data-act="fixundo">消す</button></div>' : '') + '</div>';
+    if (left.length) h += '<div class="pchips">' + left.map(function (p) { return '<button class="pchip nm" data-act="fixadd" data-id="' + p.id + '">' + esc(p.n) + '</button>'; }).join('') + '</div>';
+  }
+  h += '<div class="q row"><h3 class="grow" style="margin:0">組の数</h3>' + stepper('v.T', T, '組', 2, Math.max(2, P), 1) + '</div><p class="small muted">' + P + '人 → ' + esc(sizeText(P, T)) + '</p>';
+  if ((d.past || []).some(function (g) { return g.tm && g.tm.length; })) h += q('前のゲームと同じ組', seg('v.avoid', [[true, 'なるべく|避ける'], [false, '気にしない']], A.avoid));
+  h += '<button class="btn ' + (ok ? '' : 'primary') + ' wide" style="margin-top:12px" data-act="draw">' + (A.how === 'fix' ? (ok ? 'この内容で組み直す' : 'この内容で組む') : ok ? '抽選し直す' : '抽選する') + '</button>';
+  if (ok) h += '<h3 class="ph">できた組　' + d.tord.length + '</h3>' + teamList(D);
+  return h;
 }
-function wzJoin(W) {
-  return q('1チームの人数', seg('unit', [[1, '1人', '個人戦'], [2, '2人'], [3, '3人'], [4, '4人'], [5, '5人'], [6, '6人']], W.unit, 3)) +
-    (W.unit > 1 ? q('チームの作り方', seg('make', [['draw', '当日くじ', '個人の名前を|入れて分ける'], ['team', 'チームで参加', 'チーム名を|入れる']], W.make)) : '');
+function teamList(D) {
+  return '<div class="pairs">' + D.tord.map(function (id, i) { var t = D.teams[id]; return '<button class="pr1" data-act="editteam" data-id="' + id + '"><span class="no">' + (i + 1) + '</span><span class="grow nm' + (t.out ? ' gone' : '') + '"><b>' + escn(t.n) + '</b>' + (memOf(D, id) ? '　' + escn(memOf(D, id)) : '') + (t.out ? '（帰りました）' : '') + '</span></button>'; }).join('') + '</div>';
 }
+/* 形式 */
 function wzFmt(W) {
-  var k = lgKind(W), h = q('組み合わせ', seg('v.lg', [['rr', '総当たり'], ['grp', '組分け|総当たり'], ['rnd', '回数を|決める'], ['ko', 'トーナメント|だけ']], k, 2),
-    k === 'rr' ? '全チームと|当たります。' : k === 'grp' ? '組の中で|総当たりを|します。' : k === 'rnd' ? '決めた回数だけ、|なるべく|別の相手と|当たります。' : '負けたら|終わりです。|組み合わせは|くじで決めます。');
-  if (k === 'rr' || k === 'grp') {
-    if (k === 'grp') h += q('組の数', stepper('lg.groups', W.lg.groups, '組', 2, 8, 1));
-    h += q('同じ相手と', seg('lg.times', [[1, '1回ずつ'], [2, '2回ずつ']], W.lg.times));
-  }
-  if (k === 'rnd') h += q('1チームの試合数', stepper('lg.rounds', W.lg.rounds, '回', 1, 10, 1), W.lg.size === 2 ? 'チーム数が|奇数のときは、|毎回|1チームが|お休みです。' : '') +
-    q('1試合の対戦', seg('lg.size', [[2, '2チーム戦'], [3, '3チーム戦']], W.lg.size), W.lg.size === 3 ? '3で|割り切れないときは、|一部が|2チーム戦に|なります。' : '');
-  if (hasLeague(W)) {
-    h += q('そのあとのトーナメント', seg('v.ko', [[false, 'なし'], [true, 'あり']], hasKo(W)));
-    if (hasKo(W)) h += k === 'grp' ? q('各組から進む数', stepper('ko.per', W.ko.per, 'チーム', 1, 8, 1), '本戦は|' + W.ko.per * W.lg.groups + 'チームです。') : q('進む数', '<div class="row"><span>上位</span>' + stepper('ko.adv', W.ko.adv, 'チーム', 2, 32, 1) + '</div>', '4・8・16|以外の数では、|上位に|1回戦なしの|チームが|出ます。');
-  }
-  if (hasKo(W)) h += q('3位決定戦', seg('ko.third', [[false, 'なし'], [true, 'あり']], W.ko.third));
-  return h;
+  var k = W.fmt, N = nT(), h = seg('fmt', [['rr', '総当たり', '全員と|当たる'], ['grp', 'グループ|分け', 'グループの|中で|総当たり'], ['rnd', '試合数を|決める', '決めた|数だけ|当たる'], ['ko', 'トーナメント|だけ', '負けたら|終わり']], k, 2);
+  if (k === 'grp') h += q('グループの数', stepper('lg.groups', W.lg.groups, 'グループ', 2, 8, 1), W.lg.groups * 2 > N ? '' : '1グループ|' + sizeText(N, W.lg.groups).replace(/人/g, 'チーム') + 'です。');
+  if (k === 'rr' || k === 'grp') h += q('同じ相手と', seg('lg.times', [[1, '1回ずつ'], [2, '2回ずつ']], W.lg.times));
+  if (k === 'rnd') h += q('1チームの試合数', stepper('lg.rounds', W.lg.rounds, '試合', 1, 10, 1), 'なるべく|まだ|当たって|いない|相手と|組みます。') + q('1試合の対戦', seg('lg.size', [[2, '2チーム戦'], [3, '3チーム戦']], W.lg.size), W.lg.size === 3 ? '3で|割り切れないときは、|一部が|2チーム戦に|なります。' : '');
+  if (k === 'ko') h += q('3位決定戦', seg('ko.third', [[false, 'なし'], [true, 'あり']], W.ko.third));
+  return h + '<div class="q row"><h3 class="grow" style="margin:0">使うコート</h3>' + stepper('courts', W.courts, '面', 1, 40, 1) + '</div>' + volHtml(W, N);
 }
+/* 試合の数の目安 */
+function volume(W, N) {
+  var g, s, t, i;
+  if (W.fmt === 'ko') return { games: N - 1 + (W.ko.third && N > 3 ? 1 : 0), slots: 0 };
+  if (W.fmt === 'rnd') { var p = ENG.partsFor(N, W.lg.size === 3 ? 3 : 2).length; return { games: p * W.lg.rounds, slots: W.lg.rounds * Math.ceil(p / W.courts) }; }
+  g = W.fmt === 'grp' ? W.lg.groups : 1; var sz = []; for (i = 0; i < g; i++) sz.push(Math.floor(N / g) + (i < N % g ? 1 : 0));
+  t = W.lg.times; var games = 0, R = 0; sz.forEach(function (n) { games += n * (n - 1) / 2 * t; R = Math.max(R, (n % 2 ? n : n - 1) * t); });
+  s = 0; for (i = 0; i < R; i++) { var m = 0; sz.forEach(function (n) { if (i < (n % 2 ? n : n - 1) * t) m += Math.floor(n / 2); }); s += Math.ceil(m / W.courts); }
+  return { games: games, slots: s };
+}
+function volHtml(W, N) { if (N < 2) return ''; var v = volume(W, N); return '<div class="how"><b>' + N + (W.unit === 1 ? '人' : '組') + 'で 全' + v.games + '試合' + (v.slots ? '（' + W.courts + '面で' + v.slots + '回に分けて回します）' : '') + '</b></div>'; }
+/* 試合 */
 function wzMatch(W) {
-  var h = '';
-  if (hasLeague(W)) h += q(hasKo(W) ? '予選' : '全試合', seg('f1', F4, W.f1));
-  if (hasKo(W)) {
-    h += q(hasLeague(W) ? '本戦' : 'トーナメント', seg('f2', F4, W.f2));
-    h += q('決勝', seg('v.ff', [[false, '上と同じ'], [true, '決勝だけ|変える']], !!W.ff) + (W.ff ? seg('ff', F4, W.ff) : ''));
-  }
-  h += '<p class="small muted">' + wb('2先は|2セット先取、|3先は|3セット先取です。') + '</p>';
-  h += q('結果の入れ方', seg('input', [['pts', 'セットごとの|点数'], ['win', '勝ち負け|だけ']], W.input));
-  if (!hasLeague(W)) h += q('並んだときの決着', seg('tie', [['mo', 'モルック|アウト'], ['jk', 'ジャンケン']], W.tie));
-  return h;
+  var ko = !hasLeague(W), h = ko ? formSeg('f2.0', W.f2[0], W) : formSeg('f1', W.f1, W);
+  if (ko) h += finalQ(W);
+  if ((ko ? W.f2[0] : W.f1).k === 'n100' || (ko && W.ff && W.ff.k === 'n100')) h += r100Q(W);
+  return h + q('結果の入れ方', seg('input', [['pts', '点数を|入れる'], ['win', '勝ち負け|だけ']], W.input));
 }
+function r100Q(W) { return q('だれも100点に届かなかったら', seg('r100', [['pts', '持ち点の|多いほう'], ['s50', '先に|50点の|ほう'], ['draw', '引き分け']], W.r100), W.r100 === 's50' ? '1セット目に|だれも|50点を|取って|いなければ、|持ち点の|多いほうです。' : W.r100 === 'draw' ? '本戦では、|' + tieJa(W) + 'で|決めます。' : ''); }
+function finalQ(W) { return q(koParts(W) > 1 ? '上位の決勝' : '決勝', seg('v.ff', [[false, 'ほかと同じ'], [true, '決勝だけ|変える']], !!W.ff) + (W.ff ? formSeg('ff', W.ff, W) : '')); }
+/* 本戦 */
+function wzPost(W, run) {
+  var N = nT(), K = W.ko, grp = W.fmt === 'grp', h = '<div class="opts">' + [['none', 'なし', '予選の順位で決まり'], ['all', '全チームで1つに入る', '予選の順位でシードが決まる'], ['top', '上位だけでトーナメント', '下位のチームは予選で終わり'], ['two', '上位と下位、2つに分ける', '全員が最後まで戦える'], ['three', '上位・中位・下位、3つに分ける', '人数が多いとき'], ['later', 'あとで決める', '予選が終わってから選ぶ']].filter(function (x) { return !(run && x[0] === 'later'); }).map(function (x) {
+    return '<button class="opt" data-act="w" data-k="ko.k" data-v="&quot;' + x[0] + '&quot;" aria-pressed="' + (K.k === x[0]) + '"><span class="mk"></span><span class="grow"><b>' + x[1] + '</b><span class="d">' + x[2] + '</span></span></button>'; }).join('') + '</div>';
+  if (!hasKo(W)) return h;
+  var P = koParts(W), nm = koNames(W), cs = koCounts(W, N), un = grp ? 'チームずつ' : 'チーム';
+  if (K.k !== 'all') for (var i = 0; i < P; i++) {
+    var lastOne = P > 1 && i === P - 1;
+    h += q((P > 1 ? nm[i] : '進む数') + '　' + (cs[i] || 0) + 'チーム', (lastOne ? seg('v.rest', [[true, '残り全部'], [false, '数を決める']], !K.n[i]) : '') + (!lastOne || K.n[i] ? '<div class="row" style="margin-top:6px"><span>' + (grp ? '各グループから' : i ? '次の' : '上から') + '</span>' + stepper('ko.n.' + i, K.n[i], un, 1, 32, 1) + '</div>' : ''));
+  }
+  var why = koProblem(W, N); if (why) h += '<div class="note bad">' + esc(why) + '</div>';
+  for (var j = 0; j < P; j++) h += q((P > 1 ? nm[j] + 'の' : '本戦の') + '試合', formSeg('f2.' + j, W.f2[j], W));
+  h += finalQ(W); if (uses(W, 'n100')) h += r100Q(W);
+  return h + q('3位決定戦', seg('ko.third', [[false, 'なし'], [true, 'あり']], K.third));
+}
+/* 制限と順位 */
 function wzLim(W) {
-  var L = W.lim;
-  return q('ターン制限（1セット）', '<div class="lim">' + seg('v.turn', [[true, 'あり'], [false, 'なし']], L.turn > 0) + (L.turn ? stepper('lim.turn', L.turn, 'ターン', 1, 50, 1) : '') + '</div>') +
+  var L = W.lim, h = '';
+  if (hasLeague(W)) {
+    var ok = keyOptions(W), cur = effKeys(W); h += '<div class="q"><h3>順位の決め方</h3><div class="prio">';
+    for (var i = 0; i < 3; i++) {
+      h += '<div><h3>優先' + (i + 1) + '</h3>';
+      if (i <= cur.length) { ok.forEach(function (x) { if (cur.indexOf(x) >= 0 && cur.indexOf(x) < i) return; h += '<button data-act="key" data-i="' + i + '" data-kx="' + x + '" aria-pressed="' + (cur[i] === x) + '">' + KEY_JA[x].replace('取った', '') + '</button>'; }); if (i) h += '<button data-act="key" data-i="' + i + '" data-kx="" aria-pressed="' + !cur[i] + '">なし</button>'; }
+      h += '</div>';
+    }
+    h += '</div>' + (matchSize(W) === 3 ? '<p class="small muted">' + wb('順位点は、|1試合ごとに|1位2点・|2位1点です。') + '</p>' : '') + '</div>';
+  }
+  h += q('それでも並んだら', seg('tie', [['mo', 'モルック|アウト'], ['jk', 'ジャンケン']], W.tie));
+  return h + q('ターン制限（1セット）', '<div class="lim">' + seg('v.turn', [[true, 'あり'], [false, 'なし']], L.turn > 0) + (L.turn ? stepper('lim.turn', L.turn, 'ターン', 1, 50, 1) : '') + '</div>') +
     q('時間制限（1試合）', '<div class="lim">' + seg('v.time', [[true, 'あり'], [false, 'なし']], L.time > 0) + (L.time ? stepper('lim.time', L.time, '分', 5, 180, 5) : '') + '</div>') +
     (L.time ? q('時間になったら', seg('lim.end', [['this', 'このターンで|終わり'], ['next', '次のターンで|終わり']], L.end)) : '') +
-    q('37点ルール', seg('lim.r37', [[true, 'あり'], [false, 'なし']], L.r37), '37点以上で|フォルトすると|25点に|戻ります。') +
-    '<p class="small muted">' + wb('ここで決めた|ことは、|参加者の|「会場・決まり」に|出ます。|時間を計ったり|点を数えたりは|しません。') + '</p>';
+    q('37点ルール', seg('lim.r37', [[true, 'あり'], [false, 'なし']], L.r37), '37点以上で|フォルトすると|25点に|戻ります。');
 }
-var KEY_SEG = { w: '勝ち数', rp: '順位点', sw: 'セット数', sd: 'セット差', pt: '総得点', pd: '得失点差', h2h: '直接対決' };
-function wzRank(W) {
-  var ok = keyOptions(W), cur = effKeys(W), h = '<div class="prio">';
-  for (var i = 0; i < 3; i++) {
-    h += '<div><h3>優先' + (i + 1) + '</h3>';
-    if (i <= cur.length) {
-      ok.forEach(function (x) { if (cur.indexOf(x) >= 0 && cur.indexOf(x) < i) return; h += '<button data-act="key" data-i="' + i + '" data-kx="' + x + '" aria-pressed="' + (cur[i] === x) + '">' + KEY_SEG[x] + '</button>'; });
-      if (i) h += '<button data-act="key" data-i="' + i + '" data-kx="" aria-pressed="' + !cur[i] + '">なし</button>';
-    }
-    h += '</div>';
+/* 確認 */
+function wzOk(W) {
+  var rows = [['people', '名簿', active(S.doc).length + '人'], ['unit', '人数', unitName(W.unit)]];
+  if (W.unit > 1) rows.push(['team', '組', teamsOk() ? S.doc.tord.length + '組（決まっています）' : 'まだ組んでいません']);
+  rows.push(['fmt', '形式', leagueJa(W) + '・コート' + W.courts + '面'], ['match', '試合', ENG.fmtName(hasLeague(W) ? W.f1 : W.f2[0]) + '・' + (W.input === 'win' ? '勝ち負けだけ入れる' : '点数を入れる')]);
+  if (hasLeague(W)) rows.push(['post', '本戦', koJa(W) + (hasKo(W) ? '・' + matchJa(W).split('・').slice(1).join('・') : '')]);
+  rows.push(['lim', '制限', limJa(W) || 'なし']); if (hasLeague(W)) rows.push(['lim', '順位', howRank(W)]);
+  var why = OPS.checkStart(S.doc, W);
+  return (why ? '<div class="note bad">' + esc(why) + '</div>' : '') + '<div class="sumlist">' + rows.map(function (r) { return '<button data-act="wz" data-s="' + r[0] + '"><b>' + r[1] + '</b><span>' + brk(r[2]) + '</span><i>直す</i></button>'; }).join('') + '</div>' + volHtml(W, nT()) +
+    q('結果を送るときのPIN', seg('v.pin', [[true, '使う'], [false, '使わない']], S.doc.pinOn !== false), '使うときは|4けたの|PINが|出ます。|1日|同じ|PINです。') +
+    '<details class="q"><summary>この内容を型としてとっておく</summary><div class="row" style="margin-top:8px"><input id="pname" type="text" class="grow" style="width:auto" placeholder="型の名前" aria-label="型の名前"><button class="btn" data-act="psave">とっておく</button></div></details>';
+}
+function brk(t) { return esc(t).replace(/([・／→、]|チームを|ときは|なったら|並んだら)/g, '$1<wbr>'); }
+
+/* ---------- 進行中 ---------- */
+var EDITS = { match: ['試合の形を変える', wzMatchRun], post: ['本戦の決め方', function (W) { return wzPost(W, false); }], after: ['トーナメントを決める', function (W) { return wzPost(W, true); }], lim: ['制限と順位の決め方を変える', wzLim], courts: ['コートの数を変える', function (W) { return stepper('courts', W.courts, '面', 1, 40, 1) + '<p class="small muted">' + wb('いま|投げている|第' + (currentSlot(S.D) || '') + '試合は|そのままで、|その次から|コートを|割り振り直します。') + '</p>'; }] };
+function wzMatchRun(W) {
+  var D = S.D, lg = hasLeague(W) && !D.brs.length, h = '<div class="note info">' + wb('変わるのは|これからの|試合だけです。|もう|結果が|入っている|試合は、|前の形の|まま|残ります。') + '</div>', i, nm = koNames(W);
+  if (lg) h += q(hasKo(W) ? '予選' : 'これからの試合', formSeg('f1', W.f1, W));
+  if (D.brs.length) { for (i = 0; i < D.brs.length; i++) h += q((nm[i] || 'トーナメント') + (D.brs.length > 1 ? 'トーナメント' : ''), formSeg('f2.' + i, W.f2[i], W)); h += finalQ(W); }
+  if (uses(W, 'n100')) h += r100Q(W);
+  if (lg && effKeys(W).some(function (k) { return k === 'pt' || k === 'pd' || k === 'sw' || k === 'sd'; }) && formKey(full(W, W.f1)) !== formKey(full(D.cfg, D.cfg.f1)) && D.lg.some(function (m) { return m.ev.done; })) h += '<div class="note">' + wb('前の形と|新しい形が|混ざると、|総得点や|セット数の|比べ方が|そろわなく|なります。|勝ち数は|そのまま|比べられます。') + '</div>';
+  return h;
+}
+function aRun(D) {
+  var d = D.doc, c = D.cfg;
+  if (A.edit && EDITS[A.edit]) return '<div class="box wz"><h2>' + EDITS[A.edit][0] + '</h2>' + EDITS[A.edit][1](A.W) + '</div><div class="wznav"><button class="btn" data-act="editno">やめる</button><button class="btn primary" data-act="editok" ' + ((A.edit === 'after' && !hasKo(A.W)) || ((A.edit === 'post' || A.edit === 'after') && koProblem(A.W, nT())) ? 'disabled' : '') + '>' + (A.edit === 'after' ? '組み合わせを見る' : 'これに変える') + '</button></div>';
+  var h = '<div class="box">' + todoHtml(D) + '</div>', cur = currentSlot(D);
+  var waits = D.all.filter(function (m) { return m.ready && !m.ev.done && m.n === cur; }), doneN = D.all.filter(function (m) { return m.ev.done; }).length;
+  if (waits.length) h += '<h3 class="ph">第' + cur + '試合の結果待ち<span class="muted">　全体 ' + doneN + ' / ' + D.all.length + '</span></h3>' + waits.map(function (m) { return matchRow(D, m, null, true); }).join('');
+  var ties = openTies(D);
+  if (ties.length && !D.brs.length) h += '<div class="box" style="border-color:var(--yellow)"><h3>順位が並んでいます</h3><p class="small">' + wb(tieJa(c) + 'を|したら、|順番を|入れてください。|入れなくても|先へ|進めます。') + '</p>' + ties.map(function (t) { return '<div class="row" style="margin-top:8px"><span class="grow nm"><b>' + (D.stand.length > 1 ? letter(t.g) + 'グループ ' : '') + t.rank + '位</b>　' + t.ids.map(function (id) { return escn(teamName(D, id)); }).join('／') + '</span><button class="btn sm" data-act="tie" data-g="' + t.g + '" data-ids="' + t.ids.join(',') + '">順番を入れる</button></div>'; }).join('') + '</div>';
+  h += '<div class="box flat"><h3>途中で変える</h3><div class="chg">';
+  var bt = function (act, t, x) { return '<button class="btn sm" data-act="' + act + '" ' + (x || '') + '>' + t + '</button>'; };
+  h += bt('edit', '試合の形', 'data-e="match"');
+  if (hasLeague(c) && !D.brs.length) { if (d.st.cut !== undefined) h += bt('uncutlg', '切り上げをやめる'); else if (!D.lgDone) h += bt('cutlg', '予選をここまでにする') + bt('edit', '本戦の決め方', 'data-e="post"'); }
+  if (D.brs.length && hasLeague(c) && !D.ko.some(function (m) { return m.s && m.s.length; })) h += bt('dropko', '本戦を決め直す');
+  h += bt('go-people', '人の出入り') + bt('edit', 'コートの数', 'data-e="courts"') + bt('edit', '制限と順位', 'data-e="lim"') + bt('input', d.input ? '入力を止める' : '入力を受け付ける', 'data-on="' + (d.input ? 0 : 1) + '"') + '</div>' + (d.input ? '' : '<div class="note bad">参加者の入力を止めています。</div>') + '</div>';
+  h += pinCardHtml(D);
+  return h + '<div class="box flat"><h3>このゲームの決まり</h3>' + ruleList(D) + '</div>';
+}
+function ruleList(D) {
+  var c = D.cfg, r = [['参加', unitName(c.unit) + '（' + D.tord.length + (c.unit === 1 ? '人' : '組') + '）'], ['形式', leagueJa(c)], ['試合', matchJa(c)]];
+  if (hasLeague(c)) r.push(['本戦', koJa(c)]); if (limJa(c)) r.push(['制限', limJa(c)]); if (hasLeague(c)) r.push(['順位', howRank(c)]);
+  return '<dl class="kv">' + r.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + brk(x[1]) + '</dd>'; }).join('') + '</dl>';
+}
+function todoHtml(D) {
+  var d = D.doc, c = D.cfg, t = function (msg, btn, act, second) { return '<div class="todo">' + wb(msg) + '</div>' + (btn ? '<button class="btn primary wide" data-act="' + act + '">' + esc(btn) + '</button>' : '') + (second || ''); };
+  var two = function (l, act, x) { return '<button class="btn wide" style="margin-top:10px" data-act="' + act + '" ' + (x || '') + '>' + l + '</button>'; };
+  if (hasLeague(c) && !D.lgDone) return t((hasKo(c) || c.ko.k === 'later' ? '予選' : '試合') + 'を|しています。|のこり ' + D.lg.filter(function (m) { return !m.ev.done; }).length + ' 試合') + (S.demo ? '<button class="lkb" data-act="demofill">見本の結果で埋める（練習だけ）</button>' : '');
+  if (hasLeague(c) && !D.brs.length) {
+    if (c.ko.k === 'none') return t('全部の|試合が|終わりました', 'ゲームを終える', 'finish', two('続けてトーナメントもする', 'edit', 'data-e="after"'));
+    if (c.ko.k === 'later') return t('予選が|終わりました。|次は|どうしますか', 'トーナメントを決める', 'editafter', two('予選の順位で決まりにして終える', 'finish'));
+    return t('予選が|終わりました。|' + koJa(c).replace(/、/g, '、|'), '本戦の組み合わせを見る', 'advance', two('本戦の決め方を変える', 'edit', 'data-e="after"') + two('本戦はせずに終える', 'finish'));
   }
-  h += '</div>' + q('それでも並んだら', seg('tie', [['mo', 'モルック|アウト'], ['jk', 'ジャンケン']], W.tie));
-  if (matchSize(W) === 3) h += '<p class="small muted">' + wb('順位点は、|1試合ごとに|1位2点・|2位1点です。') + '</p>';
-  return h + '<div class="how"><b>順位：</b>' + esc(howRank(W)) + '</div>';
+  if (!D.koDone) return t((hasLeague(c) ? '本戦' : 'トーナメント') + 'を|しています。|のこり ' + D.ko.filter(function (m) { return !m.ev.done; }).length + ' 試合') + (S.demo ? '<button class="lkb" data-act="demofill">見本の結果で埋める（練習だけ）</button>' : '');
+  return t('全部の|試合が|終わりました', 'ゲームを終える', 'finish');
 }
-function wzPlace(D, W) {
-  return q('コート数', stepper('courts', W.courts, '面', 1, 40, 1)) +
-    q('結果を送るときのPIN', seg('pinOn', [[true, '使う'], [false, '使わない']], W.pinOn !== false), '使うと、|公開したときに|4けたの|PINが|できます。') +
-    '<div class="q"><h3>会場のコート図</h3>' + mapEditor(D, true) + '</div>';
+function aDone(D) {
+  return '<div class="box"><div class="todo">' + wb('第' + (D.doc.gno || 1) + 'ゲームが|終わりました') + '</div><button class="btn primary wide" data-act="next">次のゲームを決める</button><p class="small muted">' + wb('名簿は|そのまま|残ります。|きょうは|これで|終わりなら、|このままで|大丈夫です。') + '</p></div>' +
+    '<div class="box flat"><h3>結果の画像</h3><div class="chg">' + imgBtns(D) + '</div><div id="imgout" class="imgout"></div></div>' + finalHtml(D, null);
 }
-/* 設定の一覧。edit=true で各行を押すとその画面へ */
-function cfgList(c, I, edit) {
-  var rows = [];
-  if (I) rows.push(['info', '大会', I.name + '　' + dateJa(I.date)]);
-  rows.push(['join', '参加', unitJa(c)], ['fmt', '形式', fmtJa(c)], ['match', '試合', matchJa(c) + '／' + (c.input === 'win' ? '勝ち負けを入力' : '点数を入力')], ['lim', '制限', limJa(c) || 'なし']);
-  if (hasLeague(c)) rows.push(['rank', '順位', howRank(c)]);
-  rows.push(['place', '会場', 'コート' + c.courts + '面・PIN' + (c.pinOn !== false ? 'あり' : 'なし')]);
-  return '<div class="sumlist">' + rows.map(function (r) { var x = '<b>' + r[1] + '</b><span' + (r[0] === 'info' ? ' class="nm"' : '') + '>' + esc(r[2]).replace(/([・／→]|チームを|ときは|なったら|並んだら)/g, '$1<wbr>') + '</span>'; return edit ? '<button data-act="wz" data-s="' + r[0] + '">' + x + '<i>直す</i></button>' : '<div>' + x + '</div>'; }).join('') + '</div>';
+function imgBtns(D, no) {
+  var x = no ? ' data-no="' + no + '"' : '';
+  return '<button class="btn sm" data-act="img" data-k="rank"' + x + '>成績表</button><button class="btn sm" data-act="img" data-k="games"' + x + '>全試合</button>' + (hasLeague(D.cfg) && D.cfg.fmt !== 'rnd' && Math.max.apply(null, D.groups.map(function (g) { return g.length; })) <= 12 ? '<button class="btn sm" data-act="img" data-k="league"' + x + '>リーグ表</button>' : '');
 }
-function wzOk(W, I) {
-  return cfgList(W, I, true) + '<div class="q"><h3>型としてとっておく（なくてもよい）</h3><p class="small muted">' + wb('名前を付けると、|次から|「大会」の画面で|選べます。') + '</p><div class="row"><input id="pname" type="text" class="grow" style="width:auto" placeholder="型の名前" aria-label="型の名前"><button class="btn" data-act="psave">とっておく</button></div></div>';
+/* コピーできたら知らせる。できない端末では、リンクを選んだ状態にして長押しを案内する */
+function copyLink() {
+  var ok = function () { toast('リンクをコピーしました'); };
+  var ng = function () { var i = $('pubUrl'), done = false; if (i) { i.focus(); i.setSelectionRange(0, i.value.length); try { done = document.execCommand('copy'); } catch (e) {} } if (done) ok(); else toast('コピーできませんでした。リンクを長押ししてコピーしてください', true); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(PUBLIC_URL).then(ok, ng); else ng();
+}
+
+function pinCardHtml(D) {
+  var d = D.doc, pin = A.sec && A.sec.pin, h = '<div class="box" style="border-color:var(--cyan)">';
+  if (!d.pinOn) h += '<div class="row"><span class="grow"><b>PINなしで結果を送れます</b></span><button class="btn sm" data-act="pinnew">PINを使う</button></div>';
+  else if (A.sec && A.sec.pinId && A.sec.pinId === d.pinId) h += '<div class="row"><span class="grow"><b>きょうのPIN</b><span class="small muted" style="display:block">' + wb('ホワイトボードに|書いてください') + '</span></span><span class="pinbig">' + esc(pin) + '</span></div><div class="row" style="margin-top:6px"><button class="lkb" data-act="pinnew">作り直す</button><button class="lkb" data-act="pinoff">PINなしにする</button></div>';
+  else h += '<div class="row"><span class="grow">PINを読み込めていません</span><button class="btn sm" data-act="pinnew">PINを作る</button></div>';
+  return h + '<div class="row" style="margin-top:8px;border-top:1px dashed var(--line);padding-top:8px"><span class="grow"><b>参加者に送るリンク</b></span><button class="btn sm" data-act="copylink">コピー</button></div><input id="pubUrl" type="text" readonly value="' + PUBLIC_URL + '" aria-label="参加者に送るリンク" style="margin-top:6px;font-size:1rem">' + (S.demo ? '<p class="small muted" style="margin:6px 0 0">' + wb('練習なので、|このリンクに|このゲームは|出ません。') + '</p>' : '') + '</div>';
+}
+
+/* ---------- 名簿タブ ---------- */
+function aPeople(D) {
+  var h = '<div class="box"><h2>名簿</h2>' + addBox() + '<div id="plbox">' + peopleList() + '</div></div>';
+  if (D.tord.length && D.cfg.unit > 1) h += '<div class="box flat"><h3>組　' + D.tord.length + '</h3>' + teamList(D) + '</div>';
+  return h;
+}
+function personSheet(id) {
+  var d = S.doc, p = (d.people || []).filter(function (x) { return x.id === id; })[0]; if (!p) return;
+  var t = OPS.teamOf(d, id), run = d.status === 'run', b = function (act, l, x) { return '<button class="btn wide ' + (x || '') + '" style="margin-top:10px" data-p="' + act + '">' + l + '</button>'; }, h = '<button class="btn sm x" data-x>閉じる</button><h2 class="nm">' + esc(p.n) + '</h2>';
+  if (run && t) h += '<p>' + wb('いまの|ゲームに|出ています。') + '</p>' + b('leave', '途中で帰る', 'warn');
+  else if (run) h += b('join', '途中から入る', 'primary') + (p.off ? b('on', '休みをやめる') : b('off', '休みにする'));
+  else h += p.off ? b('on', '出る', 'primary') : b('off', '休みにする');
+  h += b('name', '名前を直す') + (d.status === 'prep' ? b('del', '名簿から外す', 'warn') : '');
+  var sh = openSheet(h);
+  sh.el.querySelectorAll('[data-p]').forEach(function (x) { x.onclick = function () {
+    var a = x.dataset.p, none = function () {};
+    if (a === 'name') { editText('名前を直す', p.n, function (v) { return runOp(function (cur) { return OPS.renamePerson(cur, id, v); }, '直しました'); }); return; }
+    if (a === 'join') { joinSheet(id); return; }
+    if (a === 'leave') { leaveAsk(id, t); return; }
+    closeSheet(true);
+    if (a === 'del') runOp(function (cur) { return OPS.removePerson(cur, id); }, '外しました').catch(none);
+    if (a === 'off' || a === 'on') runOp(function (cur) { return OPS.setOff(cur, id, a === 'off'); }, a === 'off' ? '休みにしました' : '出る人に戻しました').catch(none);
+  }; });
+}
+function leaveAsk(id, t) {
+  var D = S.D, T = D.teams[t], solo = T.pids.length === 1, ko = D.brs.length > 0;
+  ask(pName(id) + 'さんは途中で帰りますか', '<p>' + wb(!solo ? '組の|ほかの人は|そのまま|続けます。|それまでの|試合だけが|この人の|成績に|残ります。' : ko ? 'これからの|試合は|相手の|不戦勝に|なります。' : D.st.cut !== undefined ? '本戦には|進みません。' : 'これからの|試合が|なくなり、|残りの|組み合わせを|組み直します。|いま|投げている|試合と、|入っている|結果は|そのままです。') + '</p>', '帰る', { danger: true }).then(function (ok) { if (ok) runOp(function (cur) { return OPS.leave(cur, id); }, function (r) { return r && r._note === 'team' && !ko ? '抜けました。残りの試合を組み直しました' : '抜けました'; }).catch(function () {}); });
+}
+function joinSheet(id) {
+  var D = S.D, d = S.doc, c = D.cfg, canNew = hasLeague(c) && !D.brs.length && d.st.cut === undefined, sel = [id];
+  var free = active(d).filter(function (p) { return p.id !== id && !OPS.teamOf(d, p.id); });
+  var draw = function () {
+    var h = '<button class="btn sm x" data-x>閉じる</button><h2 class="nm">' + esc(pName(id)) + 'さんが入る</h2>';
+    if (canNew) {
+      if (c.unit > 1 && free.length) h += '<p class="small muted">一緒に組む人</p><div class="pchips">' + free.map(function (p) { return '<button class="pchip nm" data-s="' + p.id + '" aria-pressed="' + (sel.indexOf(p.id) >= 0) + '">' + esc(p.n) + '</button>'; }).join('') + '</div>';
+      h += '<button class="btn primary wide" style="margin-top:10px" data-new>' + (c.unit === 1 ? '途中から入る' : '新しい組で入る（' + sel.length + '人）') + '</button><p class="small muted">' + wb('いまの|回が|終わった|あとの|試合から|入ります。|残りの|組み合わせを|組み直します。') + '</p>';
+    } else h += '<div class="note">' + wb(c.unit === 1 ? 'トーナメントが|始まっているか、|予選を|切り上げています。|次の|ゲームから|入れて|ください。' : '新しい組は|もう|作れません。|今ある|組には|入れます。') + '</div>';
+    if (c.unit > 1) h += '<h3 class="ph">今ある組に入る</h3><div class="pairs">' + D.tord.filter(function (t) { return !D.isOut(t); }).sort(function (a, b) { return D.teams[a].pids.length - D.teams[b].pids.length; }).map(function (t) { return '<button class="pr1" data-to="' + t + '"><span class="grow nm"><b>' + escn(teamName(D, t)) + '</b>' + (memOf(D, t) ? '　' + escn(memOf(D, t)) : '') + '</span><span class="small muted">' + D.teams[t].pids.length + '人</span></button>'; }).join('') + '</div>';
+    var sh = SHEET && SHEET.id === 'join' ? SHEET : openSheet('', { id: 'join' }); sh.el.innerHTML = h;
+    var go = function (ids, to) { closeSheet(true); runOp(function (cur) { return OPS.join(cur, ids, to); }, '入りました').catch(function () {}); };
+    sh.el.querySelectorAll('[data-s]').forEach(function (b) { b.onclick = function () { var i = sel.indexOf(b.dataset.s); if (i >= 0) sel.splice(i, 1); else sel.push(b.dataset.s); draw(); }; });
+    sh.el.querySelectorAll('[data-to]').forEach(function (b) { b.onclick = function () { go([id], b.dataset.to); }; });
+    var nw = sh.el.querySelector('[data-new]'); if (nw) nw.onclick = function () { go(sel, null); };
+  };
+  draw();
+}
+
+/* ---------- 試合タブ ---------- */
+function aGames(D) {
+  var d = D.doc, h = '';
+  if (d.status === 'prep') return '<div class="box flat">' + wb('試合は|まだ|ありません。|「進行」で|ゲームを|始めると|出ます。') + '</div>';
+  h += '<div class="row" style="margin-top:10px"><button class="chip" data-act="gf" data-v="all" aria-pressed="' + (A.gFilter === 'all') + '">全部</button><button class="chip" data-act="gf" data-v="wait" aria-pressed="' + (A.gFilter === 'wait') + '">結果待ちだけ</button></div><p class="small muted">' + wb('押すと、|結果を|入れたり|直したり|できます。') + '</p>';
+  h += gamesList(D, null, { admin: true, wait: A.gFilter === 'wait' });
+  h += standBlock(D, null);
+  if (d.status === 'run') h += '<div class="box flat"><div class="chg">' + (!D.all.some(function (m) { return m.s && m.s.length; }) ? '<button class="btn sm" data-act="unpublish">準備に戻す</button>' : '') + '<button class="btn sm" data-act="finish">ここでゲームを終える</button></div></div>';
+  if (d.status === 'done') h += '<div class="box flat"><button class="btn sm" data-act="reopen">終えたゲームを進行中に戻す</button></div>';
+  return h;
+}
+
+/* ---------- 設定タブ（その日の会場とお知らせ） ---------- */
+function aSetup(D) {
+  var I = A.Winfo;
+  return '<div class="box"><h2>きょうの会</h2><label class="f" for="cfName">名前</label><input id="cfName" type="text" value="' + esc(I.name) + '" data-w="name"><label class="f" for="cfDate">日付</label><input id="cfDate" type="date" value="' + esc(I.date) + '" data-w="date"><label class="f" for="cfNote">参加者へのお知らせ（なくてもよい）</label><textarea id="cfNote" data-w="note" style="min-height:70px">' + esc(I.note || '') + '</textarea></div>' +
+    '<div class="box"><h2>会場のコート図</h2>' + mapEditor(D, true) + '</div>' +
+    '<div class="box flat"><h3>新しい日を始める</h3><p class="small">' + wb('いまの日の|記録は|消えます。|画像は|先に|保存して|ください。') + '</p><button class="btn sm" data-act="newday">新しい日を始める</button></div>' +
+    '<div class="box flat"><button class="btn sm" data-act="gosys">システムの画面へ</button></div>' +
+    '<div id="saveBar" class="wznav" ' + (A.dirty ? '' : 'hidden') + '><button class="btn" data-act="infoundo">元に戻す</button><button class="btn primary" data-act="infosave">保存する</button></div>';
 }
 function mapEditor(D, prep) {
-  var m = cleanMap(A.Wmap) || null, courts = (A.W || D.cfg).courts;
+  var m = cleanMap(A.Wmap) || null, courts = D.cfg.courts;
   var h = '';
   if (!m) return h + '<p class="small">' + wb('コートの|並びと|本部・トイレを|図にして、|参加者に|見せられます|（なくてもよい）。') + '</p><button class="btn" data-act="mapnew">コート図を作る</button>';
   h += '<div class="row"><span>横</span>' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<button class="chip" data-act="mapsz" data-k="cols" data-v="' + n + '" aria-pressed="' + (m.cols === n) + '">' + n + '</button>'; }).join('') + '</div>';
@@ -325,14 +425,15 @@ function mapEditor(D, prep) {
   h += '<div class="chips" style="margin-top:10px">' + [['court', 'コートを選ぶ'], ['hq', '本部を置く'], ['wc', 'トイレを置く']].map(function (x) { return '<button class="chip" data-act="mapmode" data-v="' + x[0] + '" aria-pressed="' + (A.mapEdit === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
   h += '<p class="small muted">' + (A.mapEdit === 'court' ? wb('使う|マスを|押した|順に|1コート、|2コート…に|なります。|もう一度|押すと|外れます。') : wb('図の|まわりの|枠を|押して|置きます。')) + '</p>';
   h += '<div id="mapbox">' + mapHtml(m, { edit: A.mapEdit }) + '</div>';
-  if (m.slots.length !== courts) h += '<div class="note">' + wb('図の|コートは|' + m.slots.length + '面、|設定は|' + courts + '面です。') + (prep && m.slots.length ? '<button class="btn sm" style="margin-top:6px" data-act="mapfit">設定を図に合わせる（' + m.slots.length + '面）</button>' : '') + '</div>';
+  if (m.slots.length && m.slots.length !== courts) h += '<div class="note">' + wb('図の|コートは|' + m.slots.length + '面、|いまの|ゲームは|' + courts + '面です。') + '</div>';
   h += '<label class="f" for="mapLabel">図の下の説明（会場名など）</label><input id="mapLabel" type="text" value="' + esc(m.label) + '" data-w="maplabel"><div class="row" style="margin-top:8px"><button class="btn sm warn" data-act="mapdel">コート図をやめる</button></div>';
   return h;
 }
 
+
 /* ---------- システム ---------- */
 function aSys() {
-  var h = '<div class="box flat"><h2>システム</h2><dl class="kv"><dt>版</dt><dd>' + esc(VER) + '</dd><dt>保存先</dt><dd>' + (S.demo ? '練習（この端末の中だけ）' : 'Firebase（' + esc(FIREBASE_CONFIG.projectId) + '）') + '</dd><dt>ルールの版</dt><dd>' + RULES_NO + '</dd></dl></div>';
+  var h = '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="gosetup">← 設定へ戻る</button></div><div class="box flat"><h2>システム</h2><dl class="kv"><dt>版</dt><dd>' + esc(VER) + '</dd><dt>保存先</dt><dd>' + (S.demo ? '練習（この端末の中だけ）' : 'Firebase（' + esc(FIREBASE_CONFIG.projectId) + '）') + '</dd><dt>ルールの版</dt><dd>' + RULES_NO + '</dd></dl></div>';
   if (S.demo) {
     h += '<div class="box flat"><h3>練習のデータ</h3><p class="small">' + wb('この|端末の|中だけに|あります。|ほかの人には|見えません。') + '</p><button class="btn warn" data-act="wipe">練習のデータを全部消す</button>' + (FIREBASE_CONFIG ? '<button class="btn" style="margin-top:8px" data-act="leavepractice">練習をやめて本番に入る</button>' : '') + '</div>';
     return h;
@@ -341,7 +442,7 @@ function aSys() {
   h += '<div class="box"><h3>Firestore のルール</h3><div class="note ' + (r.st === 'ok' ? 'ok' : r.st === 'old' || r.st === 'newer' ? 'bad' : '') + '">' + (r.st === 'ok' ? '✓ 本番のルールは最新です' : r.st === 'old' ? wb('本番の|ルールが|古いか、|まだ|ありません。|「ルールを公開」を|押してください。') : r.st === 'newer' ? wb('この画面より|新しい|ルールが|公開されています。|ページを|再読み込みしてください。') : r.st === 'err' ? '確かめられませんでした' : '確かめています…') + '</div>' +
     '<label class="f" for="cid">公開ボタンの設定（Google Cloud のクライアントID）</label><input id="cid" type="text" value="' + esc(LS.get('mm_cid', '')) + '" placeholder="…apps.googleusercontent.com"><div class="row" style="margin-top:8px"><button class="btn sm" data-act="cidsave">クライアントIDを保存</button><button class="btn primary" data-act="rulespub" ' + (r.st === 'newer' ? 'disabled' : '') + '>ルールを公開</button></div><div class="small" style="margin-top:6px;' + (r.bad ? 'color:var(--danger)' : '') + '">' + esc(r.msg || '') + '</div><div class="small muted" style="margin-top:6px">運営アカウントのUID：' + esc(B.uid() || '') + '</div></div>';
   h += '<div class="box flat"><h3>運営パスコードを変える</h3><input id="pw0" type="password" autocomplete="current-password" placeholder="今のパスコード"><input id="pw1" type="password" autocomplete="new-password" placeholder="新しいパスコード（6文字以上）" style="margin-top:8px"><button class="btn" style="margin-top:8px" data-act="pwchange">変える</button></div>';
-  h += '<div class="box flat"><h3>送信の記録の片付け</h3><p class="small">' + wb('参加者の|送信の|記録（PINの|確かめ|など）を|消します。|次の大会を|準備するときにも|自動で|消します。') + '</p><button class="btn sm" data-act="clearlogs">記録を消す</button></div>';
+  h += '<div class="box flat"><h3>送信の記録の片付け</h3><p class="small">' + wb('参加者の|送信の|記録（PINの|確かめ|など）を|消します。|次の|ゲームに|進むときにも|自動で|消します。') + '</p><button class="btn sm" data-act="clearlogs">記録を消す</button></div>';
   h += '<div class="box flat"><button class="btn" data-act="logout">ログアウト</button>　<button class="btn" data-act="practice">練習モードにする</button></div>';
   return h;
 }
@@ -354,10 +455,10 @@ function rulesText(uid) {
     "    function secPin() { return get(/databases/$(database)/documents/sec/pin).data; }\n" +
     "    match /rulesVer/{v} { allow get: if staff() && int(v) <= " + RULES_NO + "; }\n" +
     "    match /sec/{id} { allow read, write: if staff(); }\n" +
-    "    match /pub/{id} {\n      allow read: if id == 't';\n      allow create, delete: if staff();\n      allow update: if staff() || (id == 't' && partUpdate());\n    }\n" +
+    "    match /pub/{id} {\n      allow read: if id == 't' || id.matches('^g[0-9]+$');\n      allow create, delete: if staff();\n      allow update: if staff() || (id == 't' && partUpdate());\n    }\n" +
     "    // 参加者の結果：1試合だけ・記録（log）と一緒に・開いたときの版から\n" +
     "    function partUpdate() {\n      let p = resource.data;\n      let d = request.resource.data;\n      let op = d.rev;\n      let lp = /databases/$(database)/documents/log/$(op);\n      let lg = getAfter(lp).data;\n" +
-    "      return p.status == 'run' && p.input == true && op is string && op != p.rev\n        && d.diff(p).affectedKeys().hasOnly(['m', 'rev', 'at']) && d.at == request.time\n        && !exists(lp) && existsAfter(lp) && lg.ev == p.ev\n        && d.m.diff(p.m).affectedKeys().hasOnly([lg.id])\n        && lg.id in p.m && p.m[lg.id].get('v', '') == lg.base\n        && d.m[lg.id].diff(p.m[lg.id]).affectedKeys().hasOnly(['s', 'pk', 'x', 'v', 'by', 'at'])\n        && d.m[lg.id].v == op && d.m[lg.id].by == 'p' && d.m[lg.id].at == request.time\n        && d.m[lg.id].s is list && d.m[lg.id].s.size() <= 5;\n    }\n" +
+    "      return p.status == 'run' && p.input == true && op is string && op != p.rev\n        && d.diff(p).affectedKeys().hasOnly(['m', 'rev', 'at']) && d.at == request.time\n        && !exists(lp) && existsAfter(lp) && lg.ev == p.ev\n        && d.m.diff(p.m).affectedKeys().hasOnly([lg.id])\n        && lg.id in p.m && p.m[lg.id].get('off', 0) == 0 && p.m[lg.id].get('v', '') == lg.base\n        && d.m[lg.id].diff(p.m[lg.id]).affectedKeys().hasOnly(['s', 'pk', 'x', 'v', 'by', 'at'])\n        && d.m[lg.id].v == op && d.m[lg.id].by == 'p' && d.m[lg.id].at == request.time\n        && d.m[lg.id].s is list && d.m[lg.id].s.size() <= 5;\n    }\n" +
     "    match /log/{op} {\n      allow read, delete: if staff();\n      allow create: if op.matches('^p[0-9a-f]{24}$')\n        && request.resource.data.keys().hasOnly(['ev', 'id', 'base', 'pin', 'pinId', 'at', 's', 'pk', 'x'])\n        && request.resource.data.at == request.time\n        && (secPin().get('pin', '') == '' || (request.resource.data.pin == secPin().pin && request.resource.data.pinId == secPin().pinId))\n        && getAfter(pubPath()).data.rev == op && request.resource.data.ev == getAfter(pubPath()).data.ev;\n    }\n" +
     "    match /pk/{id} {\n      allow read, delete: if staff();\n      allow create: if request.resource.data.keys().hasOnly(['pin', 'pinId', 'at']) && request.resource.data.at == request.time\n        && secPin().get('pin', '') != '' && request.resource.data.pin == secPin().pin && request.resource.data.pinId == secPin().pinId;\n    }\n  }\n}\n";
 }
@@ -409,9 +510,50 @@ function doPublish(uid) {
   }).catch(function (e) { rulesMsg(e && e.message ? e.message : '公開できませんでした', true); });
 }
 
+
 /* ---------- 押したとき ---------- */
+var NOP = function () {};
+function finishAsk() {
+  var D = S.D, left = D.all.filter(function (m) { return !m.ev.done; }).length, sig = resSig(S.doc);
+  ask('ゲームを終えますか', '<p>' + wb('参加者の|画面に|最終順位が|出ます。') + '</p>' + (left ? '<div class="note bad">まだ結果のない試合が ' + left + ' 試合あります。</div>' : '') + (openTies(D).length && !D.brs.length ? '<div class="note">順位が並んでいるところは、同じ順位になります。</div>' : ''), 'ゲームを終える', { danger: !!left }).then(function (ok) { if (ok) { A.edit = ''; runOp(function (cur) { return OPS.finish(cur, sig); }, '終えました').then(function () { setATab('home'); }).catch(NOP); } });
+}
+/* 進むチームを見せてから出す */
+function advanceDialog(W) {
+  var D = S.D, c = W ? fixCfg(W) : D.cfg; if (!D.lgDone) { toast('予選の結果がまだそろっていません', true); return; }
+  var qd = qualifiers(D, c), nm = koNames(c), seen = JSON.stringify(qd.lists), h = '';
+  qd.lists.forEach(function (l, i) { h += '<h3 class="ph">' + esc(qd.lists.length > 1 ? nm[i] + 'トーナメント' : 'トーナメント') + '　' + l.length + 'チーム<span class="muted">　' + esc(ENG.fmtName(c.f2[i])) + '</span></h3><ol class="nm seeds">' + l.map(function (id) { return '<li>' + escn(teamName(D, id)) + '</li>'; }).join('') + '</ol>'; });
+  h += '<p class="small muted">上から順にシードになります。</p>';
+  if (qd.cutTie.length) h += '<div class="note bad">' + wb('分かれ目で|順位が|並んでいる|チームが|あります（|' + qd.cutTie.map(function (t) { return t.ids.map(function (id) { return teamName(D, id); }).join('・'); }).join('／') + '）。|先に|「順番を入れる」で|決めると|確かです。') + '</div>';
+  ask('この組み合わせで本戦を始めますか', h, '本戦を始める').then(function (ok) { if (ok) runOp(function (cur) { return OPS.advance(cur, W || null, seen); }, '本戦を出しました').then(function () { A.edit = ''; adminAfterData(); setATab('home'); }).catch(NOP); });
+}
+function cutDialog() {
+  var d = S.doc, D = S.D, R = OPS.evenRound(d), sig = resSig(d, 1), maxR = Math.max.apply(null, D.lg.map(function (m) { return m.r; })), extra = D.lg.filter(function (m) { return m.ev.done && m.r > R; }).length;
+  if (!D.lg.some(function (m) { return m.ev.done; })) { toast('まだ結果が1つも入っていません', true); return; }
+  var left = D.lg.filter(function (m) { return !m.ev.done; }).length;
+  var sh = openSheet('<button class="btn sm x" data-x>閉じる</button><h2>予選をここまでにする</h2><p>' + wb('まだの ' + left + ' 試合を|なくして、|ここまでの|結果で|順位を|決めます。') + '</p>' +
+    (R > 0 ? '<button class="opt" data-c="even"><span class="grow"><b>全部そろっている第' + R + '巡目までで決める</b><span class="d">試合数がそろって公平です。' + (extra ? 'その先の' + extra + '試合は順位に入れません。' : '') + '</span></span></button>' : '') +
+    '<button class="opt" data-c="all"><span class="grow"><b>入っている結果を全部使う</b><span class="d">チームによって試合数が違うことがあります。</span></span></button><p class="small muted">' + wb('あとで|「切り上げをやめる」で|戻せます。') + '</p>');
+  sh.el.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = function () { closeSheet(true); runOp(function (cur) { return OPS.cutLeague(cur, b.dataset.c, sig); }, '予選をここまでにしました').catch(NOP); }; });
+}
+function newDayAsk() {
+  var has = S.doc && (S.doc.past.length || S.doc.status !== 'prep');
+  var sh = openSheet('<button class="btn sm x" data-x>閉じる</button><h2>新しい日を始める</h2>' + (has ? '<div class="note bad">' + wb('いまの日の|ゲームの|記録は|消えます。|画像は|保存しましたか？') + '</div>' : '') + '<button class="btn primary wide" style="margin-top:10px" data-n="1">名簿を残して始める</button><button class="btn wide" style="margin-top:10px" data-n="0">名簿も空にして始める</button>');
+  sh.el.querySelectorAll('[data-n]').forEach(function (b) { b.onclick = function () { var ev = S.doc.ev; closeSheet(true); runOp(function (cur) { if (cur && cur.ev !== ev) stop('ほかの端末で変わりました。確かめてください'); return OPS.newDay(cur, b.dataset.n === '1'); }, '新しい日を始めました').then(function () { B.clearLogs().catch(NOP); A.step = 'people'; setATab('home'); }).catch(NOP); }; });
+}
+function startGame() {
+  var W = fixCfg(A.W), d = S.doc, rev = d.rev, on = d.pinOn !== false, why = OPS.checkStart(d, W); if (why) { toast(why, true); return; }
+  if (A.busy) return;
+  /* PINは1日同じ。その日はじめてのときだけ作る */
+  var have = A.sec && A.sec.pinId && A.sec.pinId === d.pinId && !!A.sec.pin === on;
+  var p = have ? Promise.resolve(d.pinId) : makePin(on);
+  p.then(function (pinId) { return runOp(function (cur) { var x = OPS.start(cur, W, rev); x.pinId = pinId; x.pinOn = on; return x; }, 'ゲームを始めました'); }).then(function () { setATab('home'); }).catch(function (e) { if (e && e.code !== 'stop' && !A.busy) toast('始められませんでした。電波を確かめて、もう一度押してください', true); });
+}
+function demoFill() { /* 練習だけ：いまの段の残りを見本の結果で埋める */
+  if (!S.demo) return; var st = S.D.brs.length ? 2 : 1;
+  runOp(function (d) { for (var it = 0; it < 12; it++) { var D = derive(d), any = false; D.all.forEach(function (m) { if (m.ev.done || !m.ready || m.st !== st) return; any = true; var w = Math.floor(Math.random() * m.k), mk = function (a, b) { return S.D.cfg.input === 'win' ? { w: w } : { p: m.t.map(function (_, i) { return i === w ? a : Math.floor(Math.random() * b); }) }; }; var s = m.f.k === 'n100' ? [mk(50, 49), mk(100, 95)] : m.f.k === 'sum' || m.f.k === 'two' ? [mk(50, 49), mk(50, 49)] : m.f.k === 'bo' ? Array.apply(null, Array(m.f.n)).map(function () { return mk(50, 49); }) : [mk(50, 49)]; if (ENG.byTotal(m.f) && S.D.cfg.input === 'win') s = [s[0]]; d = OPS.setResult(d, m.id, { ev: d.ev, op: newRev(), s: s, x: st === 2 ? m.t.slice() : null }, '', true); }); if (!any) break; } return d; }, '見本の結果を入れました').catch(NOP);
+}
 function adminClick(act, t, e) {
-  var d = S.doc, D = S.D;
+  var d = S.doc, D = S.D, run = function (fn, msg) { return runOp(fn, msg).catch(NOP); };
   if (act === 'toview') { if (window.__PREVIEW) { e.preventDefault(); switchMode('view'); if (window.__demoDraw) window.__demoDraw(); } return; }
   if (act === 'login') {
     var p = ($('pass') || {}).value || ''; if (!p) return;
@@ -419,102 +561,88 @@ function adminClick(act, t, e) {
     B.login(p).then(function () { A.authed = true; startAdminData(); }, function (er) { A.logErr = er && /wrong-password|invalid-credential|invalid-login/.test(er.code || '') ? 'パスコードが違います' : 'ログインできませんでした（' + ((er && er.code) || '') + '）'; renderAdmin(); });
     return;
   }
-  if (act === 'practice') { useBackend(true); A.authed = true; A.checking = false; A.dirty = false; startAdminData(); return; }
-  if (act === 'leavepractice') { useBackend(false); A.dirty = false; adminEnter(); return; }
+  if (act === 'practice') { useBackend(true); A.authed = true; A.checking = false; A.dirty = false; A.ev = ''; startAdminData(); return; }
+  if (act === 'leavepractice') { useBackend(false); A.dirty = false; A.ev = ''; adminEnter(); return; }
   if (act === 'logout') { B.logout().then(function () { A.authed = false; if (UNSUB) { UNSUB(); UNSUB = null; } renderAdmin(); }); return; }
-  if (act === 'create') { runOp(function (cur) { if (cur) OPS.needPrep(cur); return OPS.create(cur, false); }, '大会を作りました').then(function () { A.step = 'info'; setATab('setup'); }); return; }
-  if (act === 'go-setup') { var g0 = fixCfg(d.cfg); if (!A.dirty) A.step = g0.ok ? (OPS.checkStart(d) ? 'fmt' : 'ok') : 'info'; return setATab('setup'); }
+  if (act === 'create') { runOp(function (cur) { if (cur) stop('もう始まっています'); return OPS.newDay(null, false); }, '').then(function () { A.step = 'people'; setATab('home'); var x = $('pplOne'); if (x) x.focus(); }).catch(NOP); return; }
+  if (act === 'newday') { newDayAsk(); return; }
   if (act === 'wz') { wzGo(t.dataset.s); return; }
   if (act === 'go-people') return setATab('people');
+  if (act === 'gosys') return setATab('sys');
+  if (act === 'gosetup') return setATab('setup');
   if (act === 'copylink') { copyLink(); return; }
   if (act === 'gf') { A.gFilter = t.dataset.v; renderAdmin(); return; }
-  /* 参加者 */
-  if (act === 'addppl') {
-    var names = (($('pplIn') || {}).value || '').split(/[\n,、，]+/).map(function (x) { return x.trim(); }).filter(Boolean);
-    if (!names.length) { toast('名前を入れてください', true); return; }
-    runOp(function (cur) { return OPS.addPeople(cur, names); }, function (r) { return (r && r._dup && r._dup.length ? '入れました（同じ名前の ' + r._dup.join('、') + ' は入れていません）' : names.length + '人を入れました'); }).then(function () { var x = $('pplIn'); if (x) x.value = ''; }).catch(function () {});
-    return;
-  }
-  if (act === 'delp') { var pp = (d.people || []).filter(function (x) { return x.id === t.dataset.id; })[0]; ask('外しますか', '<p class="nm">' + esc(pp ? pp.n : '') + '</p>' + (D.tord.length && D.cfg.unit > 1 ? '<p>作ったチームは消えるので、抽選し直してください。</p>' : ''), '外す', { danger: true }).then(function (ok) { if (ok) runOp(function (cur) { return OPS.removePerson(cur, t.dataset.id); }, '外しました').catch(function () {}); }); return; }
-  if (act === 'renp') { var p0 = (d.people || []).filter(function (x) { return x.id === t.dataset.id; })[0]; if (!p0) return; editText('名前を直す', p0.n, function (v) { return runOp(function (cur) { return OPS.renamePerson(cur, p0.id, v); }, '直しました'); }); return; }
-  if (act === 'tcount') { var cnt = (D.tord.length || Math.max(2, Math.round((d.people || []).length / D.cfg.unit))) + Number(t.dataset.d); runOp(function (cur) { return OPS.peopleTeams(cur, cnt); }, cnt + 'チームで抽選しました').catch(function () {}); return; }
+  /* 名簿 */
+  if (act === 'person') { personSheet(t.dataset.id); return; }
+  if (act === 'resend') { A.addErr = ''; paintPeople(); pumpNames(); return; }
+  if (act === 'sample') { queueNames(['やまだ', 'さとう', 'すずき', 'たなか', 'いとう', 'わたなべ', 'なかむら', 'こばやし']); return; }
+  if (act === 'bulk') { var sh = openSheet('<button class="btn sm x" data-x>閉じる</button><h2>まとめて登録する</h2><label class="f" for="bulkIn">名前（1行に1人）</label><textarea id="bulkIn" style="min-height:180px"></textarea><button class="btn primary wide" style="margin-top:10px" id="bulkOk">登録</button>'); sh.el.querySelector('#bulkOk').onclick = function () { var L = $('bulkIn').value.split(/[\n,、，]+/); closeSheet(true); queueNames(L); }; return; }
+  /* 組 */
+  if (act === 'fixadd') { A.cur.push(t.dataset.id); if (A.cur.length >= A.W.unit) { A.fix.push(A.cur); A.cur = []; } redraw(); return; }
+  if (act === 'fixcut') { A.fix.push(A.cur); A.cur = []; redraw(); return; }
+  if (act === 'fixundo') { A.cur = []; redraw(); return; }
+  if (act === 'fixdel') { A.fix.splice(Number(t.dataset.i), 1); redraw(); return; }
+  if (act === 'fixlast') { A.fix = lastTeams(d, A.W.unit); A.cur = []; A.T = 0; redraw(); return; }
   if (act === 'draw') {
-    var go = function () { runOp(function (cur) { return OPS.peopleTeams(cur, Number(t.dataset.n) || 0); }, '抽選しました').then(function () { setATab('people'); }).catch(function () {}); };
-    if (D.tord.length) ask('抽選し直しますか', '<p>いまのチーム分けは消えます。</p>', '抽選し直す').then(function (ok) { if (ok) go(); }); else go();
-    return;
+    var on = {}; active(d).forEach(function (x) { on[x.id] = 1; });
+    var fx = A.how === 'fix' ? A.fix.concat(A.cur.length > 1 ? [A.cur] : []).map(function (g) { return g.filter(function (x) { return on[x]; }); }).filter(function (g) { return g.length; }) : [], u = A.W.unit, T = A.T || guessTeams(active(d).length, u), av = A.avoid;
+    run(function (cur) { return OPS.makeTeams(cur, u, fx, T, av); }, '組みました'); return;
   }
-  if (act === 'addteam') { var tn = ($('tnIn') || {}).value || '', tm = (($('tmIn') || {}).value || '').split(/[\n,、，]+/); runOp(function (cur) { return OPS.addTeam(cur, tn, tm); }, '入れました').then(function () { $('tnIn').value = ''; $('tmIn').value = ''; }).catch(function () {}); return; }
-  if (act === 'delteam') { var tt = D.teams[t.dataset.id]; ask('チームを外しますか', '<p class="nm">' + esc(tt ? tt.n : '') + '</p>', '外す', { danger: true }).then(function (ok) { if (ok) runOp(function (cur) { return OPS.removeTeam(cur, t.dataset.id); }, '外しました').catch(function () {}); }); return; }
-  if (act === 'editteam') { editTeam(t.dataset.id); return; }
+  if (act === 'editteam') { var tm = D.teams[t.dataset.id]; if (tm) editText(D.cfg.unit === 1 ? '名前を直す' : 'チーム名を直す', tm.n, function (v) { return runOp(function (cur) { return OPS.editTeam(cur, t.dataset.id, v, tm.n); }, '直しました'); }); return; }
   /* 進行 */
-  if (act === 'start') {
-    if (A.dirty) { toast('設定の変更がまだ決まっていません。設定の「確認」で決めてください', true); return; }
-    var why = OPS.checkStart(d); if (why) { toast(why, true); return; }
-    var c = D.cfg, n = D.tord.length || (c.unit === 1 ? (d.people || []).length : '');
-    ask('組み合わせを作って公開しますか', '<p>' + esc(fmtJa(c)) + '<br>' + esc(matchJa(c)) + '<br>コート ' + c.courts + '面' + (n ? '・' + n + (c.unit === 1 ? '人' : 'チーム') : '') + '</p><p>' + wb('参加者の|画面に|チームと|試合が|出て、|結果を|入れられるように|なります。') + (c.pinOn !== false ? wb('|PINも|できます。') : '') + '</p>', '公開する').then(function (ok) {
-      if (!ok) return;
-      var p = c.pinOn !== false ? makePin(true) : B.setStaff('sec/pin', { pin: '', pinId: '' }).then(function () { A.sec = { pin: '', pinId: '' }; return ''; });
-      p.then(function (pinId) { return runOp(function (cur) { var x = OPS.start(cur); x.pinId = pinId; x.pinOn = c.pinOn !== false; return x; }, '公開しました'); }).then(function () { setATab('home'); }).catch(function (er) { if (er && er.code !== 'stop') toast('PINを作れませんでした。電波を確かめてください', true); });
-    });
-    return;
+  if (act === 'start') { startGame(); return; }
+  if (act === 'demofill') { demoFill(); return; }
+  if (act === 'edit' || act === 'editafter') { A.W = fixCfg(clone(d.cfg)); A.edit = t.dataset.e || 'after'; if (A.edit === 'after' && !hasKo(A.W)) setKoK(A.W, 'all'); renderAdmin(); window.scrollTo(0, 0); return; }
+  if (act === 'editno') { A.edit = ''; adminAfterData(); return; }
+  if (act === 'editok') {
+    var W = fixCfg(A.W), ed = A.edit; if (ed === 'after') { advanceDialog(W); return; }
+    runOp(function (cur) { return ed === 'match' ? OPS.changeMatch(cur, W) : ed === 'lim' ? OPS.changeRules(cur, W) : ed === 'courts' ? OPS.changeCourts(cur, W.courts) : OPS.setKo(cur, W); }, '変えました').then(function () { A.edit = ''; adminAfterData(); window.scrollTo(0, 0); }).catch(NOP); return;
   }
-  if (act === 'advance') { advanceDialog(); return; }
-  if (act === 'rebuild') { ask('組み合わせを作り直しますか', '<p>' + wb('いまの|チームで|試合を|作り直します。|参加者の|画面も|変わります。') + '</p>', '作り直す').then(function (ok) { if (ok) runOp(function (cur) { return OPS.rebuildLeague(cur); }, '作り直しました').catch(function () {}); }); return; }
-  if (act === 'unpublish') { ask('準備に戻しますか', '<p>' + wb('試合が|消えて、|参加者の|画面は|「準備中」に|なります。|設定や|チームを|直してから、|また|公開してください。') + '</p>', '準備に戻す', { danger: true }).then(function (ok) { if (ok) runOp(function (cur) { return OPS.unpublish(cur); }, '準備に戻しました').then(function () { setATab('home'); }).catch(function () {}); }); return; }
-  if (act === 'finish') {
-    var left = D.all.filter(function (m) { return !m.ev.done; }).length;
-    ask('大会を終えますか', '<p>' + wb('参加者の|画面に|最終順位が|出て、|結果の|入力が|止まります。') + '</p>' + (left ? '<div class="note bad">まだ結果のない試合が ' + left + ' 試合あります。</div>' : '') + (openTies(D).length ? '<div class="note">順位が並んでいるところがあります（並んだまま終えると同順位になります）。</div>' : ''), '大会を終える', { danger: !!left }).then(function (ok) { if (ok) runOp(function (cur) { return OPS.finish(cur); }, '大会を終えました').then(function () { setATab('home'); }).catch(function () {}); });
-    return;
-  }
-  if (act === 'reopen') { ask('進行中に戻しますか', '<p>最終順位が消え、結果を直せるようになります。</p>', '戻す').then(function (ok) { if (ok) runOp(function (cur) { return OPS.reopen(cur); }, '戻しました').catch(function () {}); }); return; }
-  if (act === 'newev') {
-    ask('次の大会を準備しますか', '<p>' + wb('いまの|大会の|結果は|消えます。|画像は|保存しましたか？') + '</p><p>' + wb('設定・コート図・大会の名前は|引き継ぎます。') + '</p><label class="opt" style="cursor:pointer"><input type="checkbox" id="keepP" checked style="width:22px;height:22px;margin-top:3px"><span class="grow"><b>参加者の名前（チーム）も残す</b><span class="d">同じ顔ぶれのときに便利です</span></span></label>', '次の大会を準備する', { danger: true }).then(function () {});
-    var sh = SHEET; if (!sh) return;
-    var okB = sh.el.querySelector('[data-ok]');
-    okB.onclick = function () { var keep = !!(sh.el.querySelector('#keepP') || {}).checked; SHEET.onClose = null; closeSheet(true); runOp(function (cur) { return OPS.create(cur, keep); }, '次の大会を準備しました').then(function () { B.clearLogs().catch(function () {}); setATab('home'); }).catch(function () {}); };
-    return;
-  }
-  if (act === 'input') { var on = t.dataset.on === '1'; runOp(function (cur) { return OPS.setInput(cur, on); }, on ? '受け付けます' : '止めました').catch(function () {}); return; }
-  if (act === 'pinnew' || act === 'pinon') { var go2 = function () { makePin(true).then(function (pid) { return runOp(function (cur) { return OPS.setPin(cur, pid, true); }, 'PINを作りました'); }).catch(function () {}); }; if (act === 'pinnew' && A.sec && A.sec.pin) ask('PINを作り直しますか', '<p>' + wb('前の|PINを|入れた|参加者は、|新しい|PINを|入れ直しに|なります。') + '</p>', '作り直す').then(function (ok) { if (ok) go2(); }); else go2(); return; }
-  if (act === 'pinoff') { ask('PINなしにしますか', '<p>' + wb('だれでも|結果を|送れるように|なります。') + '</p>', 'PINなしにする', { danger: true }).then(function (ok) { if (ok) makePin(false).then(function (pid) { return runOp(function (cur) { return OPS.setPin(cur, pid, false); }, 'PINなしにしました'); }).catch(function () {}); }); return; }
+  if (act === 'advance') { advanceDialog(null); return; }
+  if (act === 'cutlg') { cutDialog(); return; }
+  if (act === 'uncutlg') { run(function (cur) { return OPS.uncut(cur); }, '予選の続きに戻しました'); return; }
+  if (act === 'dropko') { ask('本戦を決め直しますか', '<p>' + wb('いまの|本戦の|組み合わせを|取りやめて、|予選が|終わった|ところに|戻ります。') + '</p>', '決め直す').then(function (ok) { if (ok) run(function (cur) { return OPS.dropKo(cur); }, '予選が終わったところに戻りました'); }); return; }
+  if (act === 'unpublish') { ask('準備に戻しますか', '<p>' + wb('いまの|組み合わせが|消えます。|名簿と|組は|残ります。') + '</p>', '準備に戻す', { danger: true }).then(function (ok) { if (ok) runOp(function (cur) { return OPS.unpublish(cur); }, '準備に戻しました').then(function () { A.step = 'ok'; keepDraft(); setATab('home'); }).catch(NOP); }); return; }
+  if (act === 'finish') { finishAsk(); return; }
+  if (act === 'next') { runOp(function (cur) { return OPS.nextGame(cur); }, '次のゲームを決めましょう').then(function () { B.clearLogs().catch(NOP); wzGo('people'); }).catch(NOP); return; }
+  if (act === 'reopen') { ask('進行中に戻しますか', '<p>最終順位が消え、結果を直せるようになります。</p>', '戻す').then(function (ok) { if (ok) run(function (cur) { return OPS.reopen(cur); }, '戻しました'); }); return; }
+  if (act === 'input') { var o = t.dataset.on === '1'; run(function (cur) { return OPS.setInput(cur, o); }, o ? '受け付けます' : '止めました'); return; }
+  if (act === 'pinnew') { var mk = function () { makePin(true).then(function (pid) { return runOp(function (cur) { return OPS.setPin(cur, pid, true); }, 'PINを作りました'); }).catch(NOP); }; if (d.pinOn && A.sec && A.sec.pin) ask('PINを作り直しますか', '<p>' + wb('参加者は、|新しい|PINを|入れ直しに|なります。') + '</p>', '作り直す').then(function (ok) { if (ok) mk(); }); else mk(); return; }
+  if (act === 'pinoff') { ask('PINなしにしますか', '<p>' + wb('だれでも|結果を|送れるように|なります。') + '</p>', 'PINなしにする', { danger: true }).then(function (ok) { if (ok) makePin(false).then(function (pid) { return runOp(function (cur) { return OPS.setPin(cur, pid, false); }, 'PINなしにしました'); }).catch(NOP); }); return; }
   if (act === 'tie') { tieDialog(Number(t.dataset.g), t.dataset.ids.split(',')); return; }
   if (act === 'save') { saveResult(false); return; }
-  if (act === 'clearres') { ask('この試合の結果を消しますか', '', '消す', { danger: true }).then(function (ok) { if (!ok) return; var m = S.D.byId[DRAFT0.id]; var item = { op: 'u' + ENG.rid(20), ev: S.doc.ev, s: [], pk: null, x: null }; runOp(function (cur) { return OPS.setResult(cur, DRAFT0.id, item, DRAFT0.base, true); }, '消しました').catch(function () {}); }); return; }
-  if (act === 'img') { makeImage(t.dataset.k); return; }
+  if (act === 'clearres') { ask('この試合の結果を消しますか', '', '消す', { danger: true }).then(function (ok) { if (!ok) return; var item = { op: newRev(), ev: S.doc.ev, s: [], pk: null, x: null }; run(function (cur) { return OPS.setResult(cur, DRAFT0.id, item, DRAFT0.base, false); }, '消しました'); }); return; }
+  if (act === 'img') { makeImage(t.dataset.k, t.dataset.no ? ARCH[t.dataset.no] : null); return; }
   if (act === 'imgshare') { shareImage(); return; }
-  /* 設定 */
+  /* 決める画面 */
   if (act === 'w') { setW(t.dataset.k, JSON.parse(t.dataset.v)); return; }
   if (act === 'key') {
     var ks = effKeys(A.W), at = Number(t.dataset.i), x = t.dataset.kx, old = ks.indexOf(x);
-    if (!x) ks.splice(at, 1);
-    else { if (old >= 0) { if (at < ks.length) ks[old] = ks[at]; else ks.splice(old, 1); } ks[Math.min(at, ks.length)] = x; }
-    A.W.keys = ks; dirty(); return;
+    if (!x) ks.splice(at, 1); else { if (old >= 0) { if (at < ks.length) ks[old] = ks[at]; else ks.splice(old, 1); } ks[Math.min(at, ks.length)] = x; }
+    A.W.keys = ks; redraw(); return;
   }
-  if (act === 'cfgsave') { saveCfg(); return; }
-  if (act === 'cfgundo') { A.dirty = false; adminAfterData(); return; }
+  if (act === 'infosave') { var I = A.Winfo, map = A.Wmap ? cleanMap(A.Wmap) : null; runOp(function (cur) { return OPS.setInfo(cur, { name: I.name, date: I.date, note: I.note, map: map }); }, '保存しました').then(function () { A.dirty = false; adminAfterData(); }).catch(NOP); return; }
+  if (act === 'infoundo') { A.dirty = false; adminAfterData(); return; }
   if (act === 'mapnew') { A.Wmap = { rows: 2, cols: 3, slots: [], hq: '', wc: '', label: '' }; A.mapEdit = 'court'; dirty(); return; }
   if (act === 'mapdel') { A.Wmap = null; dirty(); return; }
   if (act === 'mapsz') { var mm = cleanMap(A.Wmap); mm[t.dataset.k] = Number(t.dataset.v); mm.slots = []; A.Wmap = mm; dirty(); return; }
   if (act === 'mapmode') { A.mapEdit = t.dataset.v; renderAdmin(); return; }
-  if (act === 'mapfit') { A.W.courts = cleanMap(A.Wmap).slots.length; dirty(); return; }
   if (act === 'psave') { savePreset(); return; }
-  if (act === 'pload') { var pr = A.presets[Number(t.dataset.i)]; if (!pr) return; A.W = fixCfg(clone(pr.cfg)); A.Wmap = clone(pr.map) || null; A.dirty = true; wzGo('ok'); toast('「' + pr.name + '」を入れました。よければ「この設定で決める」を押してください'); return; }
+  if (act === 'pload') { var pr = A.presets[Number(t.dataset.i)]; if (!pr) return; A.W = fixCfg(clone(pr.cfg)); A.T = 0; A.fix = []; A.cur = []; toast('「' + pr.name + '」を入れました'); wzGo(teamsOk() ? 'ok' : 'team'); return; }
   if (act === 'pdel') { var pi = Number(t.dataset.i), pn = A.presets[pi]; ask('型を消しますか', '<p class="nm">' + esc(pn && pn.name) + '</p>', '消す', { danger: true }).then(function (ok) { if (!ok) return; var L = A.presets.filter(function (_, j) { return j !== pi; }); B.setStaff('sec/presets', { list: L }).then(function () { A.presets = L; renderAdmin(); toast('消しました'); }, function () { toast('消せませんでした', true); }); }); return; }
   /* システム */
-  if (act === 'wipe') { ask('練習のデータを全部消しますか', '', '消す', { danger: true }).then(function (ok) { if (ok) { B.wipe(); LS.del('mm_q'); LS.del('mm_pin'); LS.del('mm_me'); A.sec = null; A.presets = []; A.dirty = false; loadSec(); toast('消しました'); } }); return; }
+  if (act === 'wipe') { ask('練習のデータを全部消しますか', '', '消す', { danger: true }).then(function (ok) { if (ok) { B.wipe(); ['mm_q', 'mm_pin', 'mm_me', 'mm_draft'].forEach(LS.del); A.sec = null; A.presets = []; A.dirty = false; A.ev = ''; A.pend = []; loadSec(); setATab('home'); toast('消しました'); } }); return; }
   if (act === 'cidsave') { var v = (($('cid') || {}).value || '').trim(); if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) { rulesMsg('形が違います（…apps.googleusercontent.com で終わる文字）', true); return; } LS.set('mm_cid', v); rulesMsg('保存しました'); return; }
   if (act === 'rulespub') { publishRules(); return; }
   if (act === 'pwchange') { var a0 = $('pw0').value, a1 = $('pw1').value; if (a1.length < 6) { toast('新しいパスコードは6文字以上にしてください', true); return; } B.changePass(a0, a1).then(function () { toast('変えました'); $('pw0').value = ''; $('pw1').value = ''; }, function (er) { toast('変えられませんでした（' + ((er && er.code) || '') + '）', true); }); return; }
   if (act === 'clearlogs') { B.clearLogs().then(function () { toast('片付けました'); }, function () { toast('片付けられませんでした', true); }); return; }
 }
 function adminInput(e) {
-  var t = e.target;
-  if (t.dataset && t.dataset.w) {
-    if (t.dataset.w === 'maplabel') { var m = cleanMap(A.Wmap); if (m) { m.label = t.value; A.Wmap = m; } }
-    else { A.Winfo = A.Winfo || {}; A.Winfo[t.dataset.w] = t.value; }
-    A.dirty = true; var sb = $('saveBar'); if (sb) sb.hidden = false;
-  }
+  var t = e.target; if (!t.dataset || !t.dataset.w) return;
+  if (t.dataset.w === 'maplabel') { var m = cleanMap(A.Wmap); if (m) { m.label = t.value; A.Wmap = m; } } else { A.Winfo = A.Winfo || {}; A.Winfo[t.dataset.w] = t.value; }
+  A.dirty = true; var sb = $('saveBar'); if (sb) sb.hidden = false;
 }
+document.addEventListener('submit', function (e) { if (!e.target.dataset.form) return; e.preventDefault(); var i = $('pplOne'), v = i.value; i.value = ''; i.focus(); if (v.trim()) queueNames(v.split(/[\n,、，]+/)); });
 document.addEventListener('click', function (e) {
   if (S.mode !== 'admin') return;
   var c = e.target.closest('[data-cell],[data-pt]'); if (!c || !A.Wmap) return;
@@ -524,56 +652,47 @@ document.addEventListener('click', function (e) {
   A.Wmap = m; dirty();
 });
 
-/* 設定の下書きを変える */
+
+/* 本戦の分け方を選んだとき、チーム数に合う数を先に入れておく */
+function setKoK(W, k) {
+  W.ko.k = k; var N = nT(), g = W.fmt === 'grp', M = g ? Math.floor(N / W.lg.groups) : N;
+  if (k === 'top') W.ko.n = [g ? Math.max(1, Math.min(2, M)) : Math.max(2, Math.min(4, N - 1)), 0, 0];
+  if (k === 'two') W.ko.n = [Math.max(1, Math.ceil(M / 2)), 0, 0];
+  if (k === 'three') W.ko.n = [Math.max(1, Math.ceil(M / 3)), Math.max(1, Math.round(M / 3)), 0];
+}
 function setW(key, val) {
   var W = A.W; if (!W) return;
-  var path = key.split('.');
-  if (key === 'v.lg') W.fmt = val === 'ko' ? 'ko' : val + (hasLeague(W) && hasKo(W) ? '_ko' : '');
-  else if (key === 'v.ko') W.fmt = lgKind(W) + (val ? '_ko' : '');
-  else if (key === 'v.ff') W.ff = val ? { k: 'bo', n: 3 } : null;
+  if (key === 'v.how') A.how = val; else if (key === 'v.T') A.T = val; else if (key === 'v.avoid') A.avoid = val;
+  else if (key === 'v.pin') { runOp(function (cur) { return OPS.setPin(cur, '', val); }, '').catch(NOP); return; }
+  else if (key === 'v.ff') W.ff = val ? { k: 'bo', n: 2 } : null;
+  else if (key === 'v.rest') { var i = koParts(W) - 1; W.ko.n[i] = val ? 0 : Math.max(1, (W.ko.n[i - 1] || 1)); }
   else if (key === 'v.turn') W.lim.turn = val ? W.lim.turn || 10 : 0;
   else if (key === 'v.time') W.lim.time = val ? W.lim.time || 45 : 0;
-  else if (path.length === 2) W[path[0]][path[1]] = val; else W[key] = val;
-  if (key === 'unit' && val === 1) W.make = 'draw';
-  if (/^(v\.lg|lg\.size|input)$/.test(key)) {
-    /* 使える決め方が変わったら合わせる。勝ち数と順位点は、2チーム戦と3チーム戦で入れ替える */
-    var three = matchSize(W) === 3;
-    W.keys = W.keys.map(function (k) { return three && k === 'w' ? 'rp' : !three && k === 'rp' ? 'w' : k; }).filter(function (k, i, a) { return a.indexOf(k) === i; });
-    W.keys = effKeys(W);
-  }
-  dirty();
+  else if (key === 'ko.k') setKoK(W, val);
+  else { var p = key.split('.'), o = W; while (p.length > 1) o = o[p.shift()]; o[p[0]] = val; }
+  if (key === 'unit') { A.T = 0; A.fix = []; A.cur = []; }
+  if (key === 'fmt') { if (val !== 'ko' && W.ko.k === 'all' && A.wasKo) W.ko.k = 'none'; A.wasKo = val === 'ko'; if (W.ko.k === 'top' || W.ko.k === 'two' || W.ko.k === 'three') setKoK(W, W.ko.k); A.W = fixCfg(W); }
+  redraw();
 }
 function dirty() { A.dirty = true; var y = window.scrollY; renderAdmin(); window.scrollTo(0, y); }
-function saveCfg() {
-  var W = fixCfg(A.W), I = A.Winfo || {}, map = A.Wmap ? cleanMap(A.Wmap) : null;
-  W.keys = effKeys(W);
-  runOp(function (cur) { return OPS.saveCfg(cur, W, { name: I.name, date: I.date, note: I.note, map: map }); }, '設定を決めました').then(function (r) { A.dirty = false; adminAfterData(); if (r && r.status === 'prep') { var cc = fixCfg(r.cfg); setATab(peopleBased(cc) ? ((r.people || []).length < 2 ? 'people' : 'home') : ((r.tord || []).length < 2 ? 'people' : 'home')); } }).catch(function () {});
-}
 function savePreset() {
   var name = (($('pname') || {}).value || '').trim().slice(0, 30);
   if (!name) { toast('型の名前を入れてください', true); return; }
   var L = (A.presets || []).filter(function (p) { return p.name !== name; });
-  L.push({ name: name, cfg: fixCfg(A.W), map: A.Wmap ? cleanMap(A.Wmap) : null, at: Date.now() });
+  L.push({ name: name, cfg: fixCfg(A.W), at: Date.now() });
   B.setStaff('sec/presets', { list: L }).then(function () { A.presets = L; renderAdmin(); toast('「' + name + '」をとっておきました'); }, function () { toast('とっておけませんでした', true); });
 }
+
 function editText(title, val, save) {
   var sh = openSheet('<button class="btn sm x" data-x>閉じる</button><h2>' + esc(title) + '</h2><input id="etx" type="text" value="' + esc(val) + '"><button class="btn primary wide" style="margin-top:10px" id="etok">保存</button>');
   sh.el.querySelector('#etok').onclick = function () { var v = sh.el.querySelector('#etx').value; save(v).then(function () { closeSheet(); }).catch(function () {}); };
 }
-function editTeam(id) {
-  var D = S.D, T = D.teams[id]; if (!T) return;
-  var before = { n: T.n, mem: (T.mem || []).slice() };
-  var sh = openSheet('<button class="btn sm x" data-x>閉じる</button><h2>チームを直す</h2><label class="f" for="etn">' + (D.cfg.unit === 1 ? '名前' : 'チーム名') + '</label><input id="etn" type="text" value="' + esc(T.n) + '">' + (D.cfg.unit > 1 ? '<label class="f" for="etm">メンバー（1行に1人）</label><textarea id="etm">' + esc((T.mem || []).join('\n')) + '</textarea><p class="small muted">' + wb('メンバーを|入れ替えるときは、|両方の|チームを|直してください。') + '</p>' : '') + '<button class="btn primary wide" style="margin-top:10px" id="etok">保存</button>');
-  sh.el.querySelector('#etok').onclick = function () {
-    var n = sh.el.querySelector('#etn').value, mm = sh.el.querySelector('#etm') ? sh.el.querySelector('#etm').value.split(/[\n,、，]+/) : T.mem;
-    runOp(function (cur) { return OPS.editTeam(cur, id, n, mm, before); }, '直しました').then(function () { closeSheet(); }).catch(function () {});
-  };
-}
+
 /* 並んだチームの順番 */
 function tieDialog(g, ids) {
   var D = S.D, order = ids.slice();
   var draw = function () {
-    var h = '<button class="btn sm x" data-x>閉じる</button><h2>' + esc(tieJa(D.cfg)) + 'の結果</h2><p>' + wb('上が|上位です。|↑↓で|並べて|「この順に決める」を|押してください。') + '</p><ul class="plist keys">' + order.map(function (id, i) { return '<li><span class="grow nm">' + (i + 1) + '. ' + esc(teamName(D, id)) + '</span><button class="btn sm" data-tu="' + i + '" ' + (i === 0 ? 'disabled' : '') + '>↑</button><button class="btn sm" data-td="' + i + '" ' + (i === order.length - 1 ? 'disabled' : '') + '>↓</button></li>'; }).join('') + '</ul>' +
+    var h = '<button class="btn sm x" data-x>閉じる</button><h2>' + esc(tieJa(D.cfg)) + 'の結果</h2><p>' + wb('上が|上位です。|↑↓で|並べて|「この順に決める」を|押してください。') + '</p><ul class="plist keys">' + order.map(function (id, i) { return '<li><span class="grow nm">' + (i + 1) + '. ' + escn(teamName(D, id)) + '</span><button class="btn sm" data-tu="' + i + '" ' + (i === 0 ? 'disabled' : '') + '>↑</button><button class="btn sm" data-td="' + i + '" ' + (i === order.length - 1 ? 'disabled' : '') + '>↓</button></li>'; }).join('') + '</ul>' +
       (D.doc.bracket ? '<div class="note">' + wb('本戦の|結果が|まだ|ないときは、|本戦の|組み合わせも|この順で|出し直します。') + '</div>' : '') + '<button class="btn primary wide" style="margin-top:10px" id="tieok">この順に決める</button>';
     var sh = SHEET && SHEET.id === 'tie' ? SHEET : openSheet('', { id: 'tie' });
     sh.el.innerHTML = h;
@@ -583,22 +702,13 @@ function tieDialog(g, ids) {
   };
   draw();
 }
-function advanceDialog() {
-  var D = S.D;
-  if (!D.lgDone) { toast('予選の結果がまだそろっていません', true); return; }
-  var q = qualifiers(D);
-  var h = '<p>本戦に進むチーム（この順でシード）：</p><ol class="nm">' + q.ids.map(function (id) { return '<li>' + esc(teamName(D, id)) + '</li>'; }).join('') + '</ol>';
-  if (q.cutTie.length) h += '<div class="note bad">' + wb('進むか|どうかの|境目で|並んでいる|チームがあります。|先に|「進行」の|「順番を入れる」で|決めると|確かです。|このまま|出すと|表の順で|進みます|（本戦の|結果が|入る前なら|直せます）。') + '</div>';
-  if (D.doc.bracket) h += '<div class="note">いまの本戦の組み合わせは作り直します。</div>';
-  ask('本戦の組み合わせを出しますか', h, '本戦を出す').then(function (ok) { if (ok) runOp(function (cur) { return OPS.advance(cur, q.ids); }, '本戦を出しました').then(function () { setATab('games'); }).catch(function () {}); });
-}
 /* 運営の結果保存：画面にはすぐ出し、失敗したら開き直す */
 var DRAFT0 = null;
 var _openInput = openInput;
 openInput = function (id, admin) { _openInput(id, admin); if (admin && DRAFT) DRAFT0 = { id: DRAFT.id, base: DRAFT.base }; };
 function saveResult(force) {
   var dr = DRAFT; if (!dr) return;
-  var m = S.D.byId[dr.id], item = { op: 'u' + ENG.rid(20), ev: S.doc.ev, s: cleanSets(dr.s, m.k), pk: typeof dr.pk === 'number' ? dr.pk : null, x: m.st === 2 ? m.t.slice() : null };
+  var m = S.D.byId[dr.id], item = { op: 'u' + ENG.rid(20), ev: S.doc.ev, s: cleanSets(dr.s, m.k), pk: typeof dr.pk === 'number' ? dr.pk : null, x: m.st === 2 ? m.t.slice() : null, fk: formKey(m.f) };
   var keep = clone(dr);
   closeSheet(true); DRAFT = null;
   /* 先に画面へ */

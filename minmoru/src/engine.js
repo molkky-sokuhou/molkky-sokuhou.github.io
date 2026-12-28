@@ -12,15 +12,20 @@ var ENG = (function () {
   function rid(n) { var s = ''; var c = '0123456789abcdef'; for (var i = 0; i < (n || 20); i++) s += c[Math.floor(rnd() * 16)]; return s; }
 
   /* ---------- 試合の形 ---------- */
-  /* f = { k:'one' | 'two' | 'bo', n:2|3 }  one=1セット勝負 two=2セット制（表裏・必ず2セット） bo=nセット先取 */
-  function maxSets(f) { return f.k === 'one' ? 1 : f.k === 'two' ? 2 : 2 * (f.n || 2) - 1; }
+  /* f = { k, n }  one=1セット勝負  two=2セット（取ったセット数）  bo=nセット先取
+     sum=裏表100点（2セットの合計点で勝負）  n100=新100点（1セット目の点を持ち越し、2セット目でちょうど100点をめざす。r=届かなかったときの決め方） */
+  function maxSets(f) { return f.k === 'one' ? 1 : f.k === 'bo' ? 2 * (f.n || 2) - 1 : 2; }
+  function byTotal(f) { return f.k === 'sum' || f.k === 'n100'; }
+  function maxPt(f, j) { return f.k === 'n100' && j === 1 ? 100 : 50; }
   function fmtName(f) {
     if (!f) return '';
     if (f.k === 'one') return '1セットマッチ';
-    if (f.k === 'two') return '2セットマッチ（表裏）';
+    if (f.k === 'two') return '2セットマッチ';
+    if (f.k === 'sum') return '裏表100点';
+    if (f.k === 'n100') return '新100点';
     return (f.n || 2) + 'セット先取';
   }
-  function fmtShort(f) { return !f ? '' : f.k === 'one' ? '1セット' : f.k === 'two' ? '2セット' : (f.n || 2) + '先'; }
+  function fmtShort(f) { return !f ? '' : f.k === 'one' ? '1セット' : f.k === 'two' ? '2セット' : f.k === 'sum' ? '裏表100' : f.k === 'n100' ? '新100' : (f.n || 2) + '先'; }
 
   /* セットの勝者（添字）。得点入力 {p:[..]}：最高点が1チームだけならそのチーム。同点なら w で決める。勝敗だけの入力 {w:i} */
   function setWinner(s, k) {
@@ -41,10 +46,58 @@ var ENG = (function () {
     return c > 1;
   }
 
+  /* 点数で決める形（裏表100点・新100点）。勝ち負けだけの入力なら {w:i} 1つで決まり */
+  function evalTotal(m, f, ko, k) {
+    var r = { done: false, sets: [], pts: [], place: null, win: -1, draw: false, needPick: false, played: 0, hasPts: false }, i, j;
+    for (i = 0; i < k; i++) { r.sets.push(0); r.pts.push(0); }
+    var S = (m && m.s) || [], P = [];
+    if (S[0] && !S[0].p && typeof S[0].w === 'number') {
+      r.played = 1; r.done = true; r.win = S[0].w; r.sets[r.win] = 1; r.place = r.sets.map(function (v) { return v ? 1 : 2; }); return r;
+    }
+    for (j = 0; j < S.length && j < 2; j++) {
+      var s = S[j], ok = s && s.p; for (i = 0; ok && i < k; i++) if (typeof s.p[i] !== 'number') ok = false;
+      if (!ok) break;
+      P.push(s.p); r.played++; r.hasPts = true;
+      if (s.z) { r.cut = true; break; }
+    }
+    if (!P.length) return r;
+    var last = P[P.length - 1];
+    for (i = 0; i < k; i++) {
+      r.pts[i] = f.k === 'n100' ? last[i] : P.reduce(function (a, p) { return a + p[i]; }, 0);
+      r.sets[i] = P.reduce(function (a, p, x) { return a + (p[i] === maxPt(f, x) ? 1 : 0); }, 0);
+    }
+    if (r.played < 2 && !r.cut) return r;
+    var val = r.pts.map(function (v) { return [v]; });
+    if (f.k === 'n100' && r.played === 2 && last.indexOf(100) < 0) {
+      if (f.r === 'draw') val = val.map(function () { return [0]; });
+      else if (f.r === 's50') val = val.map(function (v, x) { return [P[0][x] === 50 ? 1 : 0, v[0]]; });
+    }
+    var cmp = function (a, b) { for (var q = 0; q < val[a].length; q++) if (val[a][q] !== val[b][q]) return val[b][q] - val[a][q]; return 0; };
+    return settle(r, cmp, m, ko, k);
+  }
+  /* 並び順から順位と勝ちを決める。1位が並んだら pk（モルックアウトなどの勝者） */
+  function settle(r, cmp, m, ko, k) {
+    var idx = [], place = [], i;
+    for (i = 0; i < k; i++) { idx.push(i); place.push(0); }
+    idx.sort(function (a, b) { return cmp(a, b) || a - b; });
+    for (i = 0; i < k; i++) { var a = idx[i]; place[a] = (i > 0 && cmp(idx[i - 1], a) === 0) ? place[idx[i - 1]] : i + 1; }
+    var firsts = idx.filter(function (x) { return place[x] === 1; });
+    if (firsts.length > 1 && typeof m.pk === 'number' && firsts.indexOf(m.pk) >= 0) {
+      firsts.forEach(function (x) { if (x !== m.pk) place[x] = 2; });
+      firsts = [m.pk];
+    }
+    r.place = place;
+    if (firsts.length === 1) { r.win = firsts[0]; r.done = true; }
+    else if (ko) { r.needPick = true; r.done = false; }
+    else { r.draw = true; r.done = true; }
+    return r;
+  }
+
   /* 試合の評価。k=チーム数。ko=トーナメント（必ず1チームが勝ち上がる）
      戻り値 {done, sets:[取ったセット数], pts:[合計点], place:[1..k], win:勝者の添字(-1=なし), draw, needPick, played:セット数} */
   function evalMatch(m, f, ko, k) {
     k = k || (m && m.t ? m.t.length : 2);
+    if (byTotal(f)) return evalTotal(m, f, ko, k);
     var r = { done: false, sets: [], pts: [], place: null, win: -1, draw: false, needPick: false, played: 0, hasPts: false };
     for (var i = 0; i < k; i++) { r.sets.push(0); r.pts.push(0); }
     var S = (m && m.s) || [], max = maxSets(f), need = f.k === 'bo' ? (f.n || 2) : 0;
@@ -62,24 +115,8 @@ var ENG = (function () {
     if (f.k === 'two') decided = decided || r.played >= 2;
     if (!decided) return r;
     /* 順位：取ったセット数 → （トーナメントか3チーム戦なら）合計点 → 運営・参加者が選んだ勝者（pk） */
-    var idx = []; for (i = 0; i < k; i++) idx.push(i);
     var usePts = ko || k > 2 || r.cut;
-    var cmp = function (a, b) { if (r.sets[b] !== r.sets[a]) return r.sets[b] - r.sets[a]; if (usePts && r.hasPts && r.pts[b] !== r.pts[a]) return r.pts[b] - r.pts[a]; return 0; };
-    idx.sort(function (a, b) { return cmp(a, b) || a - b; });
-    var place = []; for (i = 0; i < k; i++) place.push(0);
-    for (i = 0; i < k; i++) { var a = idx[i]; place[a] = (i > 0 && cmp(idx[i - 1], a) === 0) ? place[idx[i - 1]] : i + 1; }
-    /* 1位が並んだとき：pk（モルックアウトなどの勝者）があればそのチーム */
-    var firsts = idx.filter(function (x) { return place[x] === 1; });
-    if (firsts.length > 1 && typeof m.pk === 'number' && firsts.indexOf(m.pk) >= 0) {
-      for (i = 0; i < firsts.length; i++) if (firsts[i] !== m.pk) place[firsts[i]] = 2;
-      if (k > 2) { /* 3チーム戦で2位以下をずらす */ for (i = 0; i < k; i++) if (firsts.indexOf(i) < 0 && place[i] <= firsts.length) place[i] = Math.max(place[i], firsts.length + 1); }
-      firsts = [m.pk];
-    }
-    r.place = place;
-    if (firsts.length === 1) { r.win = firsts[0]; r.done = true; }
-    else if (ko) { r.needPick = true; r.done = false; }
-    else { r.draw = true; r.done = true; }
-    return r;
+    return settle(r, function (a, b) { if (r.sets[b] !== r.sets[a]) return r.sets[b] - r.sets[a]; if (usePts && r.hasPts && r.pts[b] !== r.pts[a]) return r.pts[b] - r.pts[a]; return 0; }, m, ko, k);
   }
 
   /* ---------- 総当たり（サークル方式） ---------- */
@@ -121,10 +158,12 @@ var ENG = (function () {
     else { for (i = 0; i < t; i++) out.push(3); out.push(2); }
     return out;
   }
-  function roundsMatch(ids, R, size) {
-    var met = {}, byes = {}, rounds = [];
+  function pairKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+  /* init：途中から組み直すとき、これまでに当たった回数（met）と休んだ回数（byes） */
+  function roundsMatch(ids, R, size, init) {
+    var met = Object.assign({}, init && init.met), byes = {}, rounds = [];
     var key = function (a, b) { return a < b ? a + '|' + b : b + '|' + a; };
-    ids.forEach(function (x) { byes[x] = 0; });
+    ids.forEach(function (x) { byes[x] = (init && init.byes && init.byes[x]) || 0; });
     var parts = partsFor(ids.length, size);
     var used = parts.reduce(function (s, v) { return s + v; }, 0);
     for (var r = 0; r < R; r++) {
@@ -146,14 +185,56 @@ var ENG = (function () {
     return rounds;
   }
 
+  /* 残っている対戦（[a,b] の並び）を、同じ回に同じチームが出ないように回へ分ける。残りの多いチームから */
+  function packPairs(pairs) {
+    var left = pairs.slice(), rounds = [];
+    while (left.length) {
+      var deg = {}; left.forEach(function (p) { deg[p[0]] = (deg[p[0]] || 0) + 1; deg[p[1]] = (deg[p[1]] || 0) + 1; });
+      var best = null;
+      for (var a = 0; a < 40; a++) {
+        var ord = shuffle(left).sort(function (x, y) { return (deg[y[0]] + deg[y[1]]) - (deg[x[0]] + deg[x[1]]); });
+        if (a % 2) ord = shuffle(left);
+        var used = {}, rd = [];
+        ord.forEach(function (p) { if (used[p[0]] || used[p[1]]) return; used[p[0]] = used[p[1]] = 1; rd.push(p); });
+        if (!best || rd.length > best.length) best = rd;
+      }
+      rounds.push(best); left = left.filter(function (p) { return best.indexOf(p) < 0; });
+    }
+    return rounds;
+  }
+
+  /* ---------- チームを組む ---------- */
+  /* ids：出る人  T：チーム数  fixed：先に決めた組（途中までの組もよい）  met：同じ組になった回数
+     人数の差は最大1（決めた組がそれより多いときは、その組はそのまま）。戻り値 [[id..]..] または理由の文字 */
+  function makeTeams(ids, T, fixed, met) {
+    fixed = (fixed || []).map(function (g) { return g.filter(function (x) { return ids.indexOf(x) >= 0; }); }).filter(function (g) { return g.length; });
+    met = met || {};
+    if (fixed.length > T) return '決めた組が ' + fixed.length + ' あります。チーム数（' + T + '）を増やしてください';
+    var inFix = {}; fixed.forEach(function (g) { g.forEach(function (x) { inFix[x] = 1; }); });
+    var free = ids.filter(function (x) { return !inFix[x]; });
+    /* 少ないところから1人ずつ足して、人数をそろえる */
+    var size = []; for (var i = 0; i < T; i++) size.push(fixed[i] ? fixed[i].length : 0);
+    var add = size.map(function () { return 0; });
+    free.forEach(function () { var m = 0; size.forEach(function (v, j) { if (v <= size[m]) m = j; }); size[m]++; add[m]++; });
+    if (size.some(function (v) { return !v; })) return '1人もいないチームができます。チーム数を減らしてください';
+    var best = null, bc = Infinity;
+    for (var a = 0; a < 400 && bc > 0; a++) {
+      var sh = shuffle(free), pos = 0, cost = 0;
+      var g = size.map(function (_, j) { var x = (fixed[j] || []).slice(), f0 = x.length; x = x.concat(sh.slice(pos, pos + add[j])); pos += add[j];
+        for (var p = 0; p < x.length; p++) for (var q = Math.max(p + 1, f0); q < x.length; q++) cost += met[pairKey(x[p], x[q])] || 0; return x; });
+      if (cost < bc) { bc = cost; best = g; }
+    }
+    return best;
+  }
+
   /* ---------- コートと第N試合 ---------- */
   /* rounds：[[ {t:[..], g:組}... ], ...]  コート数ごとに区切って第N試合とコートを付ける */
-  function assignSlots(rounds, courts, startSlot) {
+  function assignSlots(rounds, courts, startSlot, startR) {
     var out = [], slot = startSlot || 0;
     rounds.forEach(function (rd, ri) {
       for (var i = 0; i < rd.length; i += courts) {
         slot++;
-        rd.slice(i, i + courts).forEach(function (m, j) { m.r = ri + 1; m.n = slot; m.c = j + 1; out.push(m); });
+        rd.slice(i, i + courts).forEach(function (m, j) { m.r = (startR || 0) + ri + 1; m.n = slot; m.c = j + 1; out.push(m); });
       }
     });
     return { list: out, last: slot };
@@ -195,7 +276,7 @@ var ENG = (function () {
     teamIds.forEach(function (id) { rows[id] = { id: id, pl: 0, w: 0, d: 0, l: 0, wins: 0, sw: 0, sl: 0, pt: 0, pa: 0, rp: 0, first: 0, rest: 0 }; });
     matches.forEach(function (m) {
       if (!m.t || m.t.some(function (x) { return !rows[x]; })) return;
-      var k = m.t.length, ev = evalMatch(m, f, false, k);
+      var k = m.t.length, ev = evalMatch(m, m.f || f, false, k);
       if (!ev.done) return;
       var setsAll = ev.sets.reduce(function (s, v) { return s + v; }, 0);
       var ptsAll = ev.pts.reduce(function (s, v) { return s + v; }, 0);
@@ -292,7 +373,8 @@ var ENG = (function () {
     return res;
   }
   /* 試合の中身から、トーナメントの各試合のチームを決める。seeds：シード順のチームID。get(id)：保存された試合（s,pk）。f(match)：その試合の形 */
-  function resolveBracket(bracket, seeds, saved, fOf) {
+  function resolveBracket(bracket, seeds, saved, fOf, isOut) {
+    isOut = isOut || function () { return false; };
     var memo = {}, byId = {};
     bracket.forEach(function (m) { byId[m.id] = m; });
     function team(src) {
@@ -311,6 +393,8 @@ var ENG = (function () {
       var ev = ready ? evalMatch({ t: t, s: sv.s, pk: sv.pk }, fOf(bm), true, 2) : evalMatch({ t: [null, null], s: [] }, fOf(bm), true, 2);
       /* 保存された結果の対戦チームが今のチームと違うとき（前の試合を直した）は、結果を使わない */
       if (ready && sv.x && (sv.x[0] !== t[0] || sv.x[1] !== t[1])) { ev = evalMatch({ t: t, s: [] }, fOf(bm), true, 2); ev.stale = true; }
+      /* 途中で帰ったチーム：結果のない試合は相手の不戦勝 */
+      if (ready && !ev.done && !(sv.s && sv.s.length && !ev.stale) && (isOut(t[0]) || isOut(t[1]))) { var wi = isOut(t[0]) ? 1 : 0; ev = { done: true, wo: true, sets: [0, 0], pts: [0, 0], place: wi ? [2, 1] : [1, 2], win: wi, draw: false, needPick: false, played: 0, hasPts: false }; }
       memo[id] = { t: t, ev: ev, ready: ready, bm: bm };
       return memo[id];
     }
@@ -348,7 +432,7 @@ var ENG = (function () {
 
   return {
     setRandom: setRandom, shuffle: shuffle, rid: rid,
-    maxSets: maxSets, fmtName: fmtName, fmtShort: fmtShort, setWinner: setWinner, setNeedsPick: setNeedsPick, evalMatch: evalMatch,
+    maxSets: maxSets, byTotal: byTotal, maxPt: maxPt, pairKey: pairKey, packPairs: packPairs, makeTeams: makeTeams, fmtName: fmtName, fmtShort: fmtShort, setWinner: setWinner, setNeedsPick: setNeedsPick, evalMatch: evalMatch,
     roundRobin: roundRobin, splitGroups: splitGroups, partsFor: partsFor, roundsMatch: roundsMatch, assignSlots: assignSlots, buildLeague: buildLeague,
     KEYS: KEYS, tableRows: tableRows, rankTeams: rankTeams,
     seedOrder: seedOrder, buildBracket: buildBracket, resolveBracket: resolveBracket, bracketPlaces: bracketPlaces

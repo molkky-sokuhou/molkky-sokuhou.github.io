@@ -11,14 +11,16 @@ var BK = (function () {
   /* 参加者の送信：サーバーで読み直してから書く。同じ中身ならそのまま成功（送り直しの安全）
      item = { op, ev, id, base, s, pk, x, pin, pinId } 戻り値 'ok' | 'same'。断るときは code 付きの例外 */
   function judgeSubmit(doc, item) {
-    if (!doc || doc.ev !== item.ev) throw err('event', '大会が変わりました');
+    if (!doc || doc.ev !== item.ev) throw err('event', 'ゲームが変わりました');
     if (doc.status !== 'run' || !doc.input) throw err('closed', '結果の入力は締め切られています');
     var m = doc.m && doc.m[item.id];
-    if (!m) throw err('nomatch', 'この試合はもうありません');
+    if (!m || m.off) throw err('nomatch', 'この試合はもうありません');
+    if (item.t && m.t && !same(item.t, m.t)) throw err('nomatch', 'この試合の組み合わせが変わりました');
     var cur = { s: m.s || [], pk: m.pk === undefined ? null : m.pk };
     var mine = { s: item.s || [], pk: item.pk === undefined ? null : item.pk };
     if (m.v === item.op) return 'same';
     if (same(cur, mine) && (cur.s.length > 0)) return 'same';
+    if (item.fk && formKey(formOf(fixCfg(doc.cfg), m)) !== item.fk) throw err('nomatch', '運営が試合の形を変えました。画面を確かめて入れ直してください');
     if ((m.v || '') !== (item.base || '')) { var e = err('conflict', 'ほかの人が先に別の結果を入れています'); e.current = deep(m); throw e; }
     return 'ok';
   }
@@ -30,10 +32,15 @@ var BK = (function () {
     return n;
   }
 
+  /* Firestore は「配列の直下の配列」を保存できない。練習でも同じように断る */
+  function noNest(v, inArr) { if (Array.isArray(v)) { if (inArr) throw err('invalid-argument', '保存できない形です（配列の中の配列）'); v.forEach(function (x) { noNest(x, true); }); } else if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { noNest(v[k], false); }); }
+  /* 一緒に書くもの（_also）・消すもの（_del）と、画面へ返すだけの覚え書き（_ で始まるもの）を分ける */
+  function split(next) { var also = next._also || {}, del = next._del || [], note = {}, d = {}; Object.keys(next).forEach(function (k) { if (k.charAt(0) === '_') { if (k !== '_also' && k !== '_del') note[k] = next[k]; } else d[k] = next[k]; }); noNest(d); Object.keys(also).forEach(function (k) { noNest(also[k]); }); return { d: d, also: also, del: del, note: note }; }
+
   /* ================= 練習（この端末の中だけ） ================= */
   function fakeBackend(opts) {
     opts = opts || {};
-    var KEY = opts.key || 'minmoru_demo_v1';
+    var KEY = opts.key || 'minmoru_demo_v2';
     var ch = null; try { ch = new BroadcastChannel(KEY); } catch (e) {}
     var subs = [], online = true, delay = opts.delay == null ? 350 : opts.delay;
     function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
@@ -73,8 +80,9 @@ var BK = (function () {
           var cur = deep(DB[path]) || null;
           var next = fn(cur, Date.now());
           if (next === null || next === undefined) return cur;
-          next.at = Date.now();
-          DB[path] = deep(next); changed(); return deep(next);
+          var x = split(next); x.d.at = Date.now();
+          DB[path] = deep(x.d); Object.keys(x.also).forEach(function (k) { DB[k] = deep(x.also[k]); }); x.del.forEach(function (k) { delete DB[k]; });
+          changed(); return Object.assign(deep(x.d), x.note);
         });
       },
       setStaff: function (path, data) { return wait(function () { DB[path] = deep(data); changed(); }); },
@@ -164,8 +172,9 @@ var BK = (function () {
               var cur = d.exists() ? plain(d.data()) : null;
               var next = fn(cur, Date.now());
               if (next === null || next === undefined) { out = cur; return; }
-              next = deep(next); next.at = X.F.serverTimestamp();
-              tx.set(ref, next); out = next;
+              var x = split(next), w = deep(x.d); w.at = X.F.serverTimestamp();
+              tx.set(ref, w); Object.keys(x.also).forEach(function (k) { tx.set(X.F.doc(X.db, k), deep(x.also[k])); }); x.del.forEach(function (k) { tx.delete(X.F.doc(X.db, k)); });
+              out = Object.assign({}, w, x.note);
             });
           }).then(function () { return out; });
         });
