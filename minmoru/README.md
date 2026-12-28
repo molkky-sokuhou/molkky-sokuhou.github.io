@@ -11,6 +11,7 @@
   - `admin.js` 運営画面・Firestore のルール（rulesText）とルールの公開ボタン
   - `cards.js` 結果の画像（成績表・全試合・リーグ表）
 - `firebase-config.json` があれば本番の設定として埋め込む（なければ参加者画面は「準備中」、運営画面は練習だけ）
+- 公開の前に必ず：`python3 test/ios_fields.py`（iPhoneの日付欄のはみ出し）と `python3 test/live_gate.py`（本番の画面・「最新にする」）
 - 試験：`node test/engine.test.js`、`node test/ops.test.js`（形式×試合の形×本戦の分け方×人数の通しと、途中変更400通り）、`out/` を http で出してから `python3 test/flow.py`
 
 ## データ（Firestore）
