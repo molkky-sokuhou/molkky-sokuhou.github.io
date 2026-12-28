@@ -67,6 +67,11 @@ section[hidden]{display:none}
 .amt span{font-size:1.6rem;font-weight:700}
 .amt input{flex:1;width:100%;border:0;background:none;font-size:2.2rem;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;padding:2px 0;outline-offset:4px}
 input[type=text],input[type=date],input[type=number]{width:100%;min-height:48px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:max(16px,1rem)}
+/* iPhoneの日付欄は枠の幅を守らず右へはみ出す。枠と余白は外の箱に持たせ、中の欄には付けない */
+.datebox{width:100%;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:0 12px;overflow:hidden}
+.datebox input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:46px;margin:0;padding:8px 0;border:0;border-radius:0;background:none;text-align:left}
+.datebox input::-webkit-date-and-time-value{text-align:left;margin:0}
+.datebox:focus-within{outline:3px solid var(--sub);outline-offset:2px}.datebox input:focus{outline:none}
 input[type=file]{width:100%;font-size:max(16px,.9rem)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:0 14px;border:1px solid var(--rule);border-radius:22px;background:var(--bg);cursor:pointer;white-space:nowrap}
@@ -202,7 +207,7 @@ __LOGO__<h1>__TITLE__<small id="subT">__SUB__</small></h1>
 <div class="f"><label for="memo">内容</label><input type="text" id="memo" maxlength="60" placeholder="__MEMOPH__"></div>
 <div class="f" id="whoBox"><span class="lb" id="whoLb">払ったお金</span><div class="chips" id="whos"></div><div id="otherBox" hidden><input type="text" id="otherWho" maxlength="12" placeholder="名前（例：しらい。）" aria-label="立て替えた人・預かった人の名前" style="margin-top:10px"><label class="chk"><input type="checkbox" id="keepP"> 次からも選べるように、選択肢に入れる</label></div><p class="hint" id="whoHint"></p></div>
 <div class="f" id="toBox" hidden><span class="lb">どこへ</span><div class="chips" id="tos"></div></div>
-<div class="f"><label for="date">日付</label><input type="date" id="date"><p class="hint" id="dateHint" hidden></p></div>
+<div class="f"><label for="date">日付</label><div class="datebox"><input type="date" id="date"></div><p class="hint" id="dateHint" hidden></p></div>
 <div class="f"><label class="chk"><input type="checkbox" id="receipt"> 領収書・レシートがある</label></div>
 <div class="go"><button class="btn pri" id="save" type="submit">記入する</button></div>
 <div class="go" id="editBtns" hidden><button class="btn" type="button" id="cancelEdit">やめる</button><button class="btn del" type="button" id="delBtn">この記録を消す</button></div>
