@@ -2097,7 +2097,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.29-2', FB_VER = '13.2.0';
+  var VER = '2026.12.29-3', FB_VER = '13.2.0';
   /* 持ち主のアドレスは公開ページに書かない。ログインした人のアドレスの指紋が合うかで見分ける（画面の出し分け用。守りはルール）。練習は OWNER_TRY */
   var OWNER_FP = '5ac7841c26482187', OWNER_TRY = 'owner@example.com';
   function mailFp(m) {
@@ -4592,7 +4592,7 @@ window.UZFB_OWN = true;
       + '<label class="f">名前<input type="text" id="kaN" maxlength="20"></label>'
       + '<div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-kap="' + p + '" aria-pressed="false">' + p + '</button>'; }).join('') + '</div></div>'
       + '<label class="f">理由 <small>例：優勝・準優勝・3位・4位・出場権（運営）</small><input type="text" id="kaD" maxlength="30" value="出場権（運営）"></label>'
-      + '<p class="errmsg" id="kaE"></p><button class="btn go" type="button" id="kaB">' + ic('plus') + '渦ノ極に追加</button></div>';
+      + '<p class="errmsg" id="kaE"></p><button class="btn" type="button" id="kaB">' + ic('plus') + '渦ノ極に追加</button></div>';
     var dk = {}, dup = 0; rows.forEach(function (x) { var k = [String(x.event).replace(/（.*）/, '').trim(), x.kind, UZX.norm(x.name), x.detail || '', x.num || ''].join('|'); if (dk[k]) dup++; dk[k] = 1; });
     if (dup) h += '<div class="hero" style="border-color:var(--bad)"><div class="k">同じ記録が重なっています</div><p class="small" style="margin:4px 0 8px">同じ回・同じ人・同じ内容の行が ' + dup + '件 重なっています（大会名の書き方が違うときに起きます）。まとめると、正式な大会名の行を1つだけ残します。</p><button class="btn sm" id="dedupB">重なりをまとめる（' + dup + '件）</button></div>';
     h += '<h3>年間記録</h3><div class="list">' + (rows.filter(function (r) { return r.kind !== '参加'; }).map(function (r) {
@@ -4706,7 +4706,7 @@ window.UZFB_OWN = true;
       h += '<p class="small muted" style="margin:0 0 10px">' + jw('渦ノ極に決まっている人は、名前を選んで、出られるかどうかを送ってください（これが渦ノ極のエントリーです）。出られない人の分は、渦ノ道の補欠から繰り上げます。') + (ph.close ? '締切 ' + fmtDT(ph.close, 1) + '。' : '') + 'それまでは送り直せます。</p>'
         + '<div class="f" style="font-weight:700">名前<select id="cN" style="width:100%;margin-top:6px"><option value="">選んでください</option>' + es.map(function (e) { return '<option' + (e.name === xc.name ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>'
         + '<div class="seg" style="margin:12px 0"><button type="button" data-cv="出場" aria-pressed="' + (xc.v === '出場') + '">出場する</button><button type="button" data-cv="欠席" aria-pressed="' + (xc.v === '欠席') + '">出られない</button></div>'
-        + '<input type="text" id="cH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><p class="errmsg" id="cE"></p><button class="btn wide" id="cS">' + ic('send') + '送る</button>';
+        + '<input type="text" id="cH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><p class="errmsg" id="cE"></p><button class="btn wide go" id="cS">' + ic('send') + '送る</button>';
     } else h += '<p class="small muted" style="margin:0">' + (!es.length ? '出場者の名簿の準備中です。名簿が入ると、ここで出場の確認ができます。' : ph.k === 'before' ? '受付 ' + fmtDT(ph.open, 1) + '〜' : '締め切りました。出られなくなったときは、運営に知らせてください。') + '</p>';
     h += '</div>';
     h += '<p class="small muted">' + jw('出場者は、渦潮の成績と渦ノ道の通過者で決まります（いま ' + n + '人。「出場者」で見られます）。渦ノ道の通過者は、渦ノ道が終わってから加わります。') + '</p>';
@@ -4743,7 +4743,7 @@ window.UZFB_OWN = true;
       h += '<div class="card"><h3 style="margin-top:0">出られる日を教えてください</h3><p class="small muted" style="margin:0 0 10px">渦ノ極に出る人だけが答えます。いちばん多くの人が出られる日に決めます。答え直すと、前の答えと入れ替わります。</p>'
         + '<div class="f" style="font-weight:700">名前<select id="pN" style="width:100%;margin-top:6px;font-size:17px;padding:10px;border-radius:10px"><option value="">選んでください</option>' + es.map(function (e) { return '<option' + (e.name === xp.name ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>'
         + '<div class="list" style="margin:12px 0">' + P.days.map(function (d, i) { return '<div class="row"><span class="nm" style="white-space:normal">' + esc(d) + '</span><span class="seg" style="margin:0;flex:none"><button type="button" data-pa="' + i + '" data-v="○" aria-pressed="' + (xp.ans[i] === '○') + '">○</button><button type="button" data-pa="' + i + '" data-v="×" aria-pressed="' + (xp.ans[i] === '×') + '">×</button></span></div>'; }).join('') + '</div>'
-        + '<input type="text" id="pH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><p class="errmsg" id="pE"></p><button class="btn wide" id="pS">' + ic('send') + '送る</button></div>';
+        + '<input type="text" id="pH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><p class="errmsg" id="pE"></p><button class="btn wide go" id="pS">' + ic('send') + '送る</button></div>';
     }
     after(function () {
       var s = $('pS'); if (!s) return;
