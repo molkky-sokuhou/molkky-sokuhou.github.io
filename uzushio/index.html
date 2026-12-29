@@ -2097,7 +2097,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.29-1', FB_VER = '13.2.0';
+  var VER = '2026.12.29-2', FB_VER = '13.2.0';
   /* 持ち主のアドレスは公開ページに書かない。ログインした人のアドレスの指紋が合うかで見分ける（画面の出し分け用。守りはルール）。練習は OWNER_TRY */
   var OWNER_FP = '5ac7841c26482187', OWNER_TRY = 'owner@example.com';
   function mailFp(m) {
@@ -4592,7 +4592,7 @@ window.UZFB_OWN = true;
       + '<label class="f">名前<input type="text" id="kaN" maxlength="20"></label>'
       + '<div class="f" style="font-weight:700">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-kap="' + p + '" aria-pressed="false">' + p + '</button>'; }).join('') + '</div></div>'
       + '<label class="f">理由 <small>例：優勝・準優勝・3位・4位・出場権（運営）</small><input type="text" id="kaD" maxlength="30" value="出場権（運営）"></label>'
-      + '<p class="errmsg" id="kaE"></p><button class="btn" type="button" id="kaB">' + ic('plus') + '渦ノ極に追加</button></div>';
+      + '<p class="errmsg" id="kaE"></p><button class="btn go" type="button" id="kaB">' + ic('plus') + '渦ノ極に追加</button></div>';
     var dk = {}, dup = 0; rows.forEach(function (x) { var k = [String(x.event).replace(/（.*）/, '').trim(), x.kind, UZX.norm(x.name), x.detail || '', x.num || ''].join('|'); if (dk[k]) dup++; dk[k] = 1; });
     if (dup) h += '<div class="hero" style="border-color:var(--bad)"><div class="k">同じ記録が重なっています</div><p class="small" style="margin:4px 0 8px">同じ回・同じ人・同じ内容の行が ' + dup + '件 重なっています（大会名の書き方が違うときに起きます）。まとめると、正式な大会名の行を1つだけ残します。</p><button class="btn sm" id="dedupB">重なりをまとめる（' + dup + '件）</button></div>';
     h += '<h3>年間記録</h3><div class="list">' + (rows.filter(function (r) { return r.kind !== '参加'; }).map(function (r) {
