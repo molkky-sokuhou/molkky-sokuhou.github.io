@@ -8,10 +8,21 @@
 <title>渦潮</title>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
-<script>try{var f=localStorage.getItem('uz_fs');if(f==='l'||f==='xl')document.documentElement.dataset.fs=f}catch(e){}try{var t=localStorage.getItem('uz_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+<script>try{var f=localStorage.getItem('uz_fs');if(f==='l'||f==='xl')document.documentElement.dataset.fs=f}catch(e){}try{var t=localStorage.getItem('uz_theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}
+/* 大会の種類（色を分ける）。決め方は src/fb.js の TRY・BOX・KIND と同じ */
+(function(){var q=new URLSearchParams(location.search),t=q.get('try'),b=q.get('box')||'',k=t!=null?t:b,d=document.documentElement;
+d.dataset.kind=/^michi/.test(k)?'michi':/^kiwami/.test(k)?'kiwami':'uzu'})()</script>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--ink:#15171c;--sub:#5d6470;--line:#dcdfe5;--pri:#15171c;--on:#fff;--sea:#0f6e8c;--seabg:#e3f1f6;--ok:#1d7a3e;--okbg:#e3f3e8;--wait:#a85b00;--waitbg:#fdf0dd;--bad:#b42318;--badbg:#fdeceb;--gold:#a87b00;--goldbg:#fbf2d4;color-scheme:light}
 [data-theme=dark]{--bg:#101215;--card:#1b1e23;--ink:#eceef2;--sub:#a3a9b4;--line:#33373f;--pri:#eceef2;--on:#101215;--sea:#6cc4dd;--seabg:#14323c;--ok:#74d394;--okbg:#14301f;--wait:#f2b25c;--waitbg:#3a2a12;--bad:#ff8d84;--badbg:#3c1a18;--gold:#f0cf6a;--goldbg:#3a3015;color-scheme:dark}
+/* 大会ごとの色（2026-12-29）：土台2色＋見せたい所だけの1色。band＝上の帯、pan＝いちばん大事な枠、acc＝主役のボタン。sea 系は勝者・自分の行などの控えめな色
+   渦潮＝黒×白×紫／渦ノ道＝鉄色×白×黄緑／渦ノ極＝金×墨×白 */
+:root{--band:#000;--bandink:#fff;--bandsub:#c9c6d1;--edge:#8c00f2;--pan:#0b0a0f;--pansub:#bdb8c9;--panline:#3b3547;--acc:#8c00f2;--onacc:#fff;--accline:#8c00f2;--big:#fff;--sea:#7400cc;--seabg:#f3e9ff}
+[data-theme=dark]{--pan:#1d1429;--accline:#a43dff;--sea:#c99aff;--seabg:#2a1a3d}
+[data-kind=michi]{--band:#0f3a35;--bandsub:#bcd3cc;--edge:#c9fa64;--pan:#0f3a35;--pansub:#bcd3cc;--panline:#3c645d;--acc:#c9fa64;--onacc:#112c0f;--accline:#112c0f;--big:#c9fa64;--pri:#112c0f;--sea:#0a6f5c;--seabg:#e0f4ee}
+[data-kind=michi][data-theme=dark]{--accline:#c9fa64;--pri:#eceef2;--sea:#4fd6bb;--seabg:#12352f}
+[data-kind=kiwami]{--band:#ecb91f;--bandink:#1a1405;--bandsub:#463609;--edge:#1a1405;--pan:#1a1405;--pansub:#d3c69d;--panline:#514520;--acc:#ecb91f;--onacc:#1a1405;--accline:#1a1405;--big:#ecb91f;--pri:#1a1405;--sea:#7d5a00;--seabg:#fbf1cf}
+[data-kind=kiwami][data-theme=dark]{--band:#1a1405;--bandink:#ecb91f;--bandsub:#d3c69d;--edge:#ecb91f;--pan:#2a210a;--accline:#ecb91f;--pri:#eceef2;--sea:#f0cf6a;--seabg:#33290f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -22,14 +33,16 @@ a{color:var(--sea)}
 svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 /* 上の帯 */
-.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
+.top{position:sticky;top:0;z-index:20;background:var(--band);color:var(--bandink);border-bottom:3px solid var(--edge);padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
 .top .in{max-width:40rem;margin:0 auto;display:flex;align-items:center;gap:10px}
 .top h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.06em}
 .top h1{white-space:nowrap}
-.top .ev{font-size:13px;color:var(--sub);line-height:1.35;flex:1}
-.top .ev b{color:var(--ink);font-weight:700}
+.top .ev{font-size:13px;color:var(--bandsub);line-height:1.35;flex:1}
+.top .ev b{color:var(--bandink);font-weight:700}
 .ib{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .adm-badge{border:0;cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;background:var(--pri);color:var(--on);padding:2px 8px;border-radius:999px}
+.top .in .ib{background:transparent;border-color:color-mix(in srgb,var(--bandink) 45%,transparent)}
+.top .in .adm-badge{background:var(--bandink);color:var(--band)}
 main{max-width:40rem;margin:0 auto;padding:12px 12px 24px}
 h2{font-size:20px;margin:6px 0 10px}
 h3{font-size:16px;margin:18px 0 8px}
@@ -73,6 +86,11 @@ input::-webkit-datetime-edit{padding:0}
 .hero .k{font-size:13px;color:var(--sub);font-weight:700}
 .hero .v{font-size:24px;font-weight:900;line-height:1.3;margin:2px 0}
 .hero .v.court{font-size:40px;font-variant-numeric:tabular-nums}
+/* 主役の枠：濃い色で塗る（ok・wait・off と、赤い枠の注意は白いまま） */
+.hero:not(.ok):not(.wait):not(.off):not([style]){--card:var(--pan);--ink:#fff;--sub:var(--pansub);--line:var(--panline);--bg:var(--panline);--bad:#ff9d95;--ok:#8fe0aa;--okbg:#17402a;--wait:#f8c987;--waitbg:#4a3414;--badbg:#4d211e;--pri:#fff;--on:#15171c;--sea:var(--big);color:#fff;border-color:var(--pan);color-scheme:dark}
+.hero:not(.ok):not(.wait):not(.off):not([style]) .v.court{color:var(--big)}
+/* 主役のボタンだけ、3色目を使う */
+.big-act,.hero:not([style]) .btn:not(.ghost):not(.danger):not(.armed),.sheet .btns .btn:not(.ghost):not(.danger):not(.armed),.btn.go{background:var(--acc);color:var(--onacc);border-color:var(--accline)}
 .hero.ok{border-color:var(--ok)}.hero.wait{border-color:var(--wait)}.hero.off{border-color:var(--line)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
@@ -139,7 +157,7 @@ input,select,textarea{font-size:16px!important}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom)}
 .tabbar .in{max-width:40rem;margin:0 auto;display:flex}
 .tabbar button{flex:1;min-height:60px;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700;cursor:pointer}
-.tabbar button[aria-selected=true]{color:var(--ink)}
+.tabbar button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 4px 0 var(--tabln,var(--acc))}
 .tabbar button[aria-selected=true] svg.i{stroke-width:2.6}
 .tabbar .dot{position:absolute;margin:-30px 0 0 22px;width:9px;height:9px;border-radius:50%;background:var(--bad)}
 /* シート（下から出る画面） */
@@ -189,9 +207,10 @@ footer .lnk{background:none;border:0;text-decoration:underline;cursor:pointer;pa
 .trybar-more{max-width:40rem;margin:8px auto 0;background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px}
 .trybar .trybar-more .btn{border-color:var(--line);background:var(--card);color:var(--ink)}
 .trybar .trybar-more #tryDraw{background:#c2410c;border-color:#c2410c;color:#fff}
-html.try .top{border-bottom:3px solid #c2410c}
+html.try .top{border-bottom-color:var(--edge)}
 html.try .hero{position:relative}
 html.try .hero::after{content:'練習';position:absolute;top:10px;right:12px;font-size:12px;font-weight:700;color:#c2410c;border:1px solid #c2410c;border-radius:999px;padding:0 8px;background:var(--card)}
+html.try .hero:not(.ok):not(.wait):not(.off):not([style])::after{color:#ffb38a;border-color:#ffb38a}
 html.try .sent .bigt::after{content:'（練習）';font-size:16px}
 html.try .sheet h3:first-child::before{content:'練習';display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#c2410c;border-radius:999px;padding:0 8px;margin-right:6px;vertical-align:middle}
 [data-theme=dark] html.try .hero::after,html.try[data-theme=dark] .hero::after{color:#ff9a66;border-color:#ff9a66}
@@ -2078,7 +2097,7 @@ window.UZFB_OWN = true;
    守りは Firestore のルール（下の RULES）。練習（?fake=1）はこのブラウザの中だけの模擬サーバーで、ルールと同じ判定をする */
 (function () {
   'use strict';
-  var VER = '2026.12.23-1', FB_VER = '13.2.0';
+  var VER = '2026.12.29-1', FB_VER = '13.2.0';
   /* 持ち主のアドレスは公開ページに書かない。ログインした人のアドレスの指紋が合うかで見分ける（画面の出し分け用。守りはルール）。練習は OWNER_TRY */
   var OWNER_FP = '5ac7841c26482187', OWNER_TRY = 'owner@example.com';
   function mailFp(m) {
@@ -3256,7 +3275,8 @@ window.UZFB_OWN = true;
 
   /* ---------- 明るい・暗い ---------- */
   var root = document.documentElement;
-  function themeLabel() { var d = root.dataset.theme === 'dark'; $('thBtn').innerHTML = ic(d ? 'sun' : 'moon'); $('thBtn').setAttribute('aria-label', d ? '明るい画面にする' : '暗い画面にする'); }
+  function themeLabel() { var d = root.dataset.theme === 'dark'; $('thBtn').innerHTML = ic(d ? 'sun' : 'moon'); $('thBtn').setAttribute('aria-label', d ? '明るい画面にする' : '暗い画面にする');
+    var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = FB.try ? '#c2410c' : getComputedStyle(root).getPropertyValue('--band').trim() || '#000'; }
   $('thBtn').onclick = function () { var t = root.dataset.theme === 'dark' ? 'light' : 'dark'; root.dataset.theme = t; try { localStorage.setItem('uz_theme', t); } catch (e) {} themeLabel(); };
   themeLabel();
   // 文字の大きさ：押すたびに 標準 → 大きめ → 特大 → 標準
@@ -3469,7 +3489,7 @@ window.UZFB_OWN = true;
         + '<div class="f" style="font-weight:700;margin:0 0 12px">居住地<div class="seg" role="radiogroup">' + S.prefs.map(function (p) { return '<button type="button" role="radio" data-pref="' + p + '" aria-checked="' + (p === draft.pref) + '">' + p + '</button>'; }).join('') + '</div></div>'
         + '<label class="f">オープンチャットでの名前 <small>運営が参加を確かめるために使います（ほかの人には見えません）</small><input type="text" id="eOc" maxlength="30" value="' + esc(draft.oc) + '" required></label>'
         + '<input type="text" id="eHp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">'
-        + '<p class="errmsg" id="eErr"></p><button class="btn wide" type="submit" id="eSend">' + ic('send') + '申し込む</button></form></div>';
+        + '<p class="errmsg" id="eErr"></p><button class="btn wide go" type="submit" id="eSend">' + ic('send') + '申し込む</button></form></div>';
     }
     h += '<details class="card"><summary style="font-weight:700;cursor:pointer">オープンチャットの案内をもう一度見る</summary><label class="f" style="margin-top:10px">申し込んだモルックネーム<input type="text" id="oaN" maxlength="20"></label><p class="errmsg" id="oaE"></p><button class="btn ghost sm" type="button" id="oaB">案内を出す</button></details>';
     after(function () {
@@ -4647,7 +4667,7 @@ window.UZFB_OWN = true;
         + '<div class="f" style="font-weight:700;margin:0 0 12px">居住地<div class="seg">' + S.prefs.map(function (p) { return '<button type="button" data-xp="' + p + '" aria-pressed="' + (p === xd.pref) + '">' + p + '</button>'; }).join('') + '</div></div>'
         + '<label class="f">お気持ち <small>運営だけが読みます（500文字まで）</small><textarea id="xM" maxlength="500" rows="5" placeholder="渦ノ極への思いを自由に（例：渦ノ極に出たい理由、初代渦王になったら）">' + esc(xd.msg) + '</textarea></label>'
         + '<input type="text" id="xH" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">'
-        + '<p class="errmsg" id="xE"></p><button class="btn wide" type="submit" id="xS">' + ic('send') + '申し込む</button></form></div>';
+        + '<p class="errmsg" id="xE"></p><button class="btn wide go" type="submit" id="xS">' + ic('send') + '申し込む</button></form></div>';
     }
     after(function (p) {
       var f = $('xF'); if (!f) return;
@@ -5418,7 +5438,7 @@ window.UZFB_OWN = true;
   }
   var CK = { ink: '#15171c', sub: '#4f5662', line: '#d9dce2', pale: '#f2f3f5', paper: '#fbfaf7', win: '#e2efe6', winInk: '#17663a', muted: '#8a909b', top: '#fbf1cf', gold: '#e2bd56', lose: '#9aa0aa' };
   var CKFONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans CJK JP","BIZ UDPGothic","Yu Gothic",sans-serif';
-  function ckHead() { return FB.kind === 'michi' ? { bg: '#2c4549', ink: '#fff', acc: '#cfe3df' } : FB.kind === 'kiwami' ? { bg: '#6f5410', ink: '#fff', acc: '#ffe9a8' } : { bg: '#15171c', ink: '#fff', acc: '#e2bd56' }; }
+  function ckHead() { return FB.kind === 'michi' ? { bg: '#0f3a35', ink: '#fff', acc: '#c9fa64' } : FB.kind === 'kiwami' ? { bg: '#1a1405', ink: '#fff', acc: '#ecb91f' } : { bg: '#000', ink: '#fff', acc: '#c99aff' }; }
   // iPhone の Safari は1枚の画像の画素数に上限がある（約1670万）。超えるときは全体を縮めて描く
   function cardKit(W, H) {
     var cv = document.createElement('canvas'), k = Math.min(1, Math.sqrt(15000000 / (W * H)));
