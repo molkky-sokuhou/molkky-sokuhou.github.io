@@ -144,6 +144,8 @@ button.mrow { cursor: pointer; }
 .tbl th, .tbl td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; font-size: .9375rem; }
 .tbl th { background: var(--panel-2); font-weight: 900; font-size: .8125rem; line-height: 1.3; }
 .tbl td.tn { text-align: left; font-weight: 800; }
+.tbl.rate th, .tbl.rate td { padding-inline: 4px; }
+.tbl.rate td.tn { min-width: 4.6em; }
 .tbl td.tn .mem { display: block; font-weight: 500; color: var(--muted); font-size: .8125rem; }
 .tbl td.rk { font-weight: 900; font-size: 1.1rem; width: 40px; }
 .tbl tr.me td { background: var(--me); }
@@ -491,7 +493,7 @@ var ENG = (function () {
       for (var att = 0; att < 300; att++) {
         /* お休みは、まだ休んでいない人から */
         var order = shuffle(ids);
-        if (used < ids.length) order.sort(function (a, b) { return byes[a] - byes[b]; });
+        if (used < ids.length) order.sort(function (a, b) { return byes[b] - byes[a]; });
         var rest = order.slice(used), play = shuffle(order.slice(0, used));
         var groups = [], pos = 0, cost = 0;
         for (var p = 0; p < parts.length; p++) { var g = play.slice(pos, pos + parts[p]); pos += parts[p]; groups.push(g);
@@ -588,7 +590,7 @@ var ENG = (function () {
 
   /* ---------- 順位 ---------- */
   var KEYS = {
-    w: '勝ち数', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決'
+    w: '勝ち数', wr: '勝率', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決'
   };
   /* matches：このリーグの試合（{t, s, pk}）。f：試合の形 */
   function tableRows(teamIds, matches, f) {
@@ -609,10 +611,10 @@ var ENG = (function () {
         else { if (pl === 1) R.w++; else R.l++; R.rp += pl === 1 ? 2 : pl === 2 ? 1 : 0; }
       });
     });
-    Object.keys(rows).forEach(function (id) { var R = rows[id]; R.wins = R.w + R.d / 2; R.sd = R.sw - R.sl; R.pd = R.pt - R.pa; });
+    Object.keys(rows).forEach(function (id) { var R = rows[id]; R.wins = R.w + R.d / 2; R.wr = R.pl ? R.wins / R.pl : 0; R.sd = R.sw - R.sl; R.pd = R.pt - R.pa; });
     return rows;
   }
-  function keyVal(R, k) { return k === 'w' ? R.wins : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
+  function keyVal(R, k) { return k === 'w' ? R.wins : k === 'wr' ? R.wr : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
 
   /* 並べる：keys の順に比べ、並んだら次のキー。h2h は並んだチームどうしの試合だけで勝ち数を比べる。
      最後まで並んだら manual（運営が決めた順）。manual にもなければ同順位（tied:true） */
@@ -1002,7 +1004,7 @@ var BK = (function () {
 
 /* みんもる：共通（設定の既定値・大会の中身の読み解き・文言） */
 'use strict';
-var VER = "2026.12.30-1";
+var VER = "2026.12.30-2";
 var RULES_NO = 2;
 /* Firebase の設定（プロジェクトを作ったら入れる）。null のあいだは練習だけ */
 var FIREBASE_CONFIG = {"apiKey": "AIzaSyD1MRkqV8jkIpR7kvhNGoTFSPFkoTe7IZk", "authDomain": "minmoru-17d18.firebaseapp.com", "projectId": "minmoru-17d18", "storageBucket": "minmoru-17d18.firebasestorage.app", "messagingSenderId": "589805030560", "appId": "1:589805030560:web:fce85700d9a2ddc3188dc5", "cid": "589805030560-j9p5nems6ojhlbk3vv5aq4i38o0q2blg.apps.googleusercontent.com"};
@@ -1041,7 +1043,7 @@ function defCfg() {
     lg: { times: 1, groups: 2, rounds: 4, size: 2 },
     ko: { k: 'none', n: [4, 0, 0], third: false },
     f1: { k: 'one' }, f2: [{ k: 'one' }, { k: 'one' }, { k: 'one' }], ff: null, r100: 'pts',
-    input: 'pts', keys: ['w', 'sw', 'pt'], tie: 'mo', courts: 4,
+    input: 'pts', keys: ['w', 'sw', 'pt'], tie: 'mo', minG: 0, courts: 4,
     lim: { turn: 0, time: 0, end: 'this', r37: false }
   };
 }
@@ -1054,6 +1056,7 @@ function fixCfg(c) {
   if (!Array.isArray(c.keys) || !c.keys.length) c.keys = d.keys.slice();
   c.unit = Math.max(1, Math.min(8, num(c.unit, 2)));
   c.courts = Math.max(1, Math.min(40, num(c.courts, 4)));
+  c.minG = Math.max(0, Math.floor(num(c.minG, 0))); /* 順位に入る最低の試合数。0＝決めない */
   if (c.fmt === 'ko') c.ko.k = 'all';
   return c;
 }
@@ -1074,7 +1077,7 @@ function formKey(f) { return f.k + (f.n || '') + (f.r || ''); }
 
 /* 使える順位の決め方（入れ方・チーム数で使えないものを外す） */
 function keyOptions(c) {
-  var ks = ['w', 'rp', 'sw', 'sd', 'pt', 'pd', 'h2h'];
+  var ks = ['w', 'wr', 'rp', 'sw', 'sd', 'pt', 'pd', 'h2h'];
   return ks.filter(function (k) {
     if (c.input === 'win' && (k === 'pt' || k === 'pd')) return false;
     if (matchSize(c) === 3 && (k === 'pd' || k === 'h2h')) return false;
@@ -1087,9 +1090,17 @@ function effKeys(c) {
   var k = (c.keys || []).map(function (x) { return three && x === 'w' ? 'rp' : !three && x === 'rp' ? 'w' : x; }).filter(function (x, i, a) { return ok.indexOf(x) >= 0 && a.indexOf(x) === i; });
   return k.length ? k.slice(0, 3) : [three ? 'rp' : 'w'];
 }
-var KEY_JA = { w: '勝ち数', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決' };
+var KEY_JA = { w: '勝ち数', wr: '勝率', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決' };
 function tieJa(c) { return c.tie === 'jk' ? 'ジャンケン' : 'モルックアウト'; }
-function howRank(c) { return effKeys(c).map(function (k) { return KEY_JA[k]; }).join(' → ') + ' → 並んだら' + tieJa(c); }
+function howRank(c) { return effKeys(c).map(function (k) { return KEY_JA[k]; }).join(' → ') + ' → 並んだら' + tieJa(c) + (c.minG ? '。' + c.minG + '試合以上で順位に入る' : ''); }
+function pct(v) { var x = Math.round(v * 1000) / 10; return (x % 1 ? x.toFixed(1) : x) + '%'; }
+/* 1チームの試合数の見込み（いちばん少ないチームと、いちばん多いチーム） */
+function gamesEach(c, N) {
+  if (N < 2 || !hasLeague(c)) return { min: 0, max: 0 };
+  if (c.fmt === 'rnd') { var u = ENG.partsFor(N, matchSize(c)).reduce(function (a, b) { return a + b; }, 0) * c.lg.rounds / N; return { min: Math.floor(u), max: Math.ceil(u) }; }
+  var g = c.fmt === 'grp' ? c.lg.groups : 1, t = c.lg.times || 1;
+  return { min: Math.max(0, (Math.floor(N / g) - 1) * t), max: (Math.ceil(N / g) - 1) * t };
+}
 
 function unitName(u) { return u === 1 ? '個人戦' : u === 2 ? 'ペア戦' : u + '人チーム戦'; }
 function leagueJa(c) {
@@ -1159,13 +1170,17 @@ function derive(doc) {
     /* 途中で帰ったチームは、残っているチームの下に並べる */
     var ms = lg.filter(function (m) { return (m.g || 0) === gi && !m.xc; });
     var rows = ENG.rankTeams(g, ms, full(cfg, cfg.f1), keys, (st.order || {})[gi] || []);
-    if (!g.some(out)) return rows;
-    var act = rows.filter(function (r) { return !out(r.id); }), gone = rows.filter(function (r) { return out(r.id); });
-    act.forEach(function (r) { if (r.tie.length) { r.tie = r.tie.filter(function (x) { return !out(x); }); if (r.tie.length < 2) r.tie = []; } });
+    /* 最低の試合数に届いていないチームは、いちばん下に順位なしで並べる */
+    var low = {}; rows.forEach(function (r) { if (r.row.pl < cfg.minG) low[r.id] = 1; });
+    var skip = function (id) { return out(id) || !!low[id]; };
+    if (!g.some(skip)) return rows;
+    var act = rows.filter(function (r) { return !skip(r.id); }), gone = rows.filter(function (r) { return out(r.id) && !low[r.id]; }), few = rows.filter(function (r) { return low[r.id]; });
+    act.forEach(function (r) { if (r.tie.length) { r.tie = r.tie.filter(function (x) { return !skip(x); }); if (r.tie.length < 2) r.tie = []; } });
     var seen = {}; act.forEach(function (r) { if (r.tie.length) { var k = r.tie.join(); seen[k] = seen[k] || r.tie; r.tie = seen[k]; } });
     act.forEach(function (r, i) { r.rank = i && r.tie.length && act[i - 1].tie === r.tie ? act[i - 1].rank : i + 1; });
     gone.forEach(function (r, i) { r.rank = act.length + i + 1; r.tie = []; r.gone = true; });
-    return act.concat(gone);
+    few.forEach(function (r) { r.rank = null; r.tie = []; r.few = cfg.minG - r.row.pl; r.gone = out(r.id); });
+    return act.concat(gone, few);
   });
   (doc.br || []).forEach(function (b, bi) {
     var fin = b.b.filter(function (x) { return !x.third; }).reduce(function (a, x) { return !a || x.kr > a.kr ? x : a; }, null);
@@ -1192,18 +1207,23 @@ function derive(doc) {
   D.allDone = all.length > 0 && all.every(function (m) { return m.ev.done; });
   return D;
 }
-function kv(R, k) { return k === 'w' ? R.wins : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
+/* 勝率で決めるゲームで、その組の勝率（予選だけのゲームの成績に添える） */
+function rateJa(D, id) {
+  if (D.keys.indexOf('wr') < 0 || D.brs.length) return '';
+  var t = ''; D.stand.forEach(function (s) { s.forEach(function (r) { if (r.id === id && r.row.pl) t = '勝率' + pct(r.row.wr); }); }); return t;
+}
+function kv(R, k) { return k === 'w' ? R.wins : k === 'wr' ? R.wr : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
 
 /* 予選の順番（全部のチーム）。グループが複数なら、グループの中の順位 → 決め方の順に比べる */
 function leagueOrder(D) {
   if (D.stand.length <= 1) return (D.stand[0] || []).map(function (r) { return { id: r.id, place: r.rank, gone: r.gone }; });
   var keys = D.keys.filter(function (k) { return k !== 'h2h'; }), rows = [];
-  D.stand.forEach(function (s, gi) { s.forEach(function (r, i) { rows.push({ id: r.id, gr: r.gone ? 999 : i, rk: r.rank, r: r.row, g: gi, gone: r.gone }); }); });
+  D.stand.forEach(function (s, gi) { s.forEach(function (r, i) { rows.push({ id: r.id, gr: r.few ? 1000 : r.gone ? 999 : i, rk: r.rank, r: r.row, g: gi, gone: r.gone, few: r.few }); }); });
   rows.sort(function (a, b) { if (a.gr !== b.gr) return a.gr - b.gr; for (var i = 0; i < keys.length; i++) { var d = kv(b.r, keys[i]) - kv(a.r, keys[i]); if (d) return d; } return a.g - b.g; });
   var out = [];
   rows.forEach(function (x, i) {
     var p = rows[i - 1], same = p && p.rk === x.rk && !p.gone === !x.gone && keys.every(function (k) { return kv(p.r, k) === kv(x.r, k); });
-    out.push({ id: x.id, place: same ? out[i - 1].place : i + 1, gone: x.gone });
+    out.push({ id: x.id, place: x.few ? null : same ? out[i - 1].place : i + 1, gone: x.gone });
   });
   return out;
 }
@@ -1252,7 +1272,7 @@ function finalPlaces(D) {
   });
   if (hasLeague(D.cfg)) {
     var lo = leagueOrder(D).filter(function (x) { return !inKo[x.id]; });
-    lo.forEach(function (x, i) { var p = i > 0 && x.place === lo[i - 1].place ? lo[i - 1].out : base + i + 1; x.out = p; res.push({ id: x.id, place: p }); });
+    lo.forEach(function (x, i) { var p = x.place === null ? null : i > 0 && x.place === lo[i - 1].place ? lo[i - 1].out : base + i + 1; x.out = p; res.push({ id: x.id, place: p }); });
   }
   res.sort(function (a, b) { return (a.place || 999) - (b.place || 999); });
   return res;
@@ -1449,6 +1469,7 @@ var OPS = {
     if (n < 2) return 'チームが2つ以上必要です';
     if (c.fmt === 'grp' && n < c.lg.groups * 2) return c.lg.groups + 'グループに分けるには、' + (c.lg.groups * 2) + 'チーム以上必要です（いま ' + n + '）';
     if (c.fmt === 'rnd' && c.lg.size === 3 && n < 3) return '3チーム戦には3チーム以上必要です';
+    var ge = gamesEach(c, n); if (hasLeague(c) && c.minG > ge.min) return '順位に入る最低の試合数が' + c.minG + '試合です。この形式だと' + ge.min + '試合までのチームが出るので、' + ge.min + '以下にしてください';
     return koProblem(c, n);
   },
   start: function (doc, cfg, seenRev) {
@@ -1516,9 +1537,11 @@ var OPS = {
   changeRules: function (doc, W) { /* 制限・順位の決め方 */
     OPS.need(doc, 'run'); var d = clone(doc); d.cfg = fixCfg(d.cfg);
     var k = effKeys(Object.assign({}, d.cfg, { keys: W.keys }));
-    if (d.br.length && k.join() !== effKeys(d.cfg).join()) { if (hasResults(d, 2)) stop('本戦の結果が入っているので、順位の決め方は変えられません'); }
-    var was = effKeys(d.cfg).join(); d.cfg.keys = k; d.cfg.tie = W.tie; d.cfg.lim = clone(W.lim);
-    if (was !== k.join()) { d.st.order = {}; if (d.br.length && hasLeague(d.cfg)) OPS._dropKo(d); }
+    var mg = Math.max(0, num(W.minG, 0)), diff = k.join() !== effKeys(d.cfg).join() || (hasLeague(d.cfg) && mg !== d.cfg.minG);
+    if (d.br.length && diff) { if (hasResults(d, 2)) stop('本戦の結果が入っているので、順位の決め方は変えられません'); }
+    var was = effKeys(d.cfg).join(); d.cfg.keys = k; d.cfg.tie = W.tie; d.cfg.minG = mg; d.cfg.lim = clone(W.lim);
+    if (was !== k.join()) d.st.order = {};
+    if (diff && d.br.length && hasLeague(d.cfg)) OPS._dropKo(d);
     d.rev = newRev(); return d;
   },
   changeCourts: function (doc, n) {
@@ -1796,7 +1819,7 @@ function mapHtml(m, opts) {
 /* ---------- 版の自動切り替え ---------- */
 var verBusy = null; // 入れ替えを待つ理由を返す関数（送信中など）
 function checkVersion(manual) {
-  if (window.__PREVIEW || VER === "2026.12.30-1" || location.protocol === 'file:') return;
+  if (window.__PREVIEW || VER === "2026.12.30-2" || location.protocol === 'file:') return;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || !j.v || j.v === VER) return;
     var why = verBusy && verBusy();
@@ -2028,20 +2051,21 @@ function viewStand(D) {
 function standTable(D, rows, gi, me, admin) {
   var c = D.cfg, k3 = matchSize(c) === 3, cuts = {}, acc = 0;
   if (hasKo(c) && c.ko.k !== 'all' && (c.fmt === 'grp' || D.stand.length === 1)) koCounts(c, rows.filter(function (r) { return !r.gone; }).length * (c.fmt === 'grp' ? c.lg.groups : 1)).forEach(function (n) { acc += c.fmt === 'grp' ? Math.round(n / c.lg.groups) : n; cuts[acc] = 1; });
-  var bySet = c.f1.k === 'two' || c.f1.k === 'bo';
+  var showR = D.keys.indexOf('wr') >= 0, live = 0; /* live：残っているチームの何番目か（本戦の境目の線） */
+  var bySet = (c.f1.k === 'two' || c.f1.k === 'bo') && (!showR || D.keys.some(function (k) { return k === 'sw' || k === 'sd'; }));
   var top = rows[0] && rows[0].row, firstKey = D.keys[0];
   var dr = rows.some(function (r) { return r.row.d; }); /* 引き分けの欄を出すか */
-  var head = '<tr><th>順位</th><th style="text-align:left">' + (c.unit === 1 ? '名前' : 'チーム') + '</th><th>' + (k3 ? '1位<br>回数' : dr ? '勝-分-負' : '勝-負') + '</th>' + (k3 ? '<th>順位点</th>' : '') + (bySet ? '<th>取った<br>セット</th>' : '') + (c.input !== 'win' ? '<th>総得点</th>' : '') + '<th>首位<br>との差</th></tr>';
+  var head = '<tr><th>順位</th><th style="text-align:left">' + (c.unit === 1 ? '名前' : 'チーム') + '</th><th>' + (k3 ? '1位<br>回数' : dr ? '勝-分-負' : '勝-負') + '</th>' + (showR ? '<th>勝率</th>' : '') + (k3 ? '<th>順位点</th>' : '') + (bySet ? '<th>取った<br>セット</th>' : '') + (c.input !== 'win' ? '<th>総得点</th>' : '') + (c.minG && k3 ? '<th>試合</th>' : '') + (showR ? '' : '<th>首位<br>との差</th>') + '</tr>';
   var body = rows.map(function (r, i) {
     var R = r.row, gap = top ? kv(top, firstKey) - kv(R, firstKey) : 0;
     if (!R.pl && !(top && top.pl)) gap = 0;
     var gapTxt = i === 0 ? '—' : (firstKey === 'pt' || firstKey === 'pd' ? gap + '点' : firstKey === 'w' ? gap + '勝' : String(gap));
-    var cls = (R.id === me ? 'me' : '') + (cuts[i + 1] && i < rows.length - 1 ? ' cut' : '') + (r.gone ? ' gone' : '');
-    return '<tr class="' + cls + '"><td class="rk">' + r.rank + (r.tie.length ? '<div class="small muted">並び</div>' : '') + '</td><td class="tn"><span class="nm">' + escn(teamName(D, r.id)) + '</span>' + (r.gone ? '<span class="mem">途中で帰りました</span>' : '') + (memOf(D, r.id) ? '<span class="mem nm">' + escn(memOf(D, r.id)) + '</span>' : '') + '</td>' +
-      '<td>' + (k3 ? R.w : dr ? R.w + '-' + R.d + '-' + R.l : R.w + '-' + R.l) + '</td>' + (k3 ? '<td>' + R.rp + '</td>' : '') + (bySet ? '<td>' + R.sw + '</td>' : '') + (c.input !== 'win' ? '<td>' + R.pt + '</td>' : '') + '<td>' + gapTxt + '</td></tr>';
+    var cls = (R.id === me ? 'me' : '') + (!r.gone && cuts[++live] && i < rows.length - 1 ? ' cut' : '') + (r.gone ? ' gone' : '');
+    return '<tr class="' + cls + '"><td class="rk">' + (r.rank || '—') + (r.tie.length ? '<div class="small muted">並び</div>' : '') + '</td><td class="tn"><span class="nm">' + escn(teamName(D, r.id)) + '</span>' + (r.gone ? '<span class="mem">途中で帰りました</span>' : r.few ? '<span class="mem">' + (D.lgDone ? '試合数が不足' : 'あと' + r.few + '試合') + '</span>' : '') + (memOf(D, r.id) ? '<span class="mem nm">' + escn(memOf(D, r.id)) + '</span>' : '') + '</td>' +
+      '<td>' + (k3 ? R.w : dr ? R.w + '-' + R.d + '-' + R.l : R.w + '-' + R.l) + '</td>' + (showR ? '<td style="white-space:nowrap"><b>' + (R.pl ? pct(R.wr) : '—') + '</b></td>' : '') + (k3 ? '<td>' + R.rp + '</td>' : '') + (bySet ? '<td>' + R.sw + '</td>' : '') + (c.input !== 'win' ? '<td>' + R.pt + '</td>' : '') + (c.minG && k3 ? '<td>' + R.pl + '</td>' : '') + (showR ? '' : '<td>' + gapTxt + '</td>') + '</tr>';
   }).join('');
   var anyTie = D.lgDone && rows.some(function (r) { return r.tie.length; });
-  return (D.stand.length > 1 ? '<h3 style="margin:14px 0 6px">' + letter(gi) + 'グループ</h3>' : '') + '<div class="tblwrap"><table class="tbl">' + head + body + '</table></div>' +
+  return (D.stand.length > 1 ? '<h3 style="margin:14px 0 6px">' + letter(gi) + 'グループ</h3>' : '') + '<div class="tblwrap"><table class="tbl' + (showR ? ' rate' : '') + '">' + head + body + '</table></div>' +
     (anyTie ? '<p class="small muted">' + wb('同じ|順位の|チームは、|決め方で|差が|つかなかった|ところです。|' + tieJa(c) + 'の|結果を|運営が|入れると|決まります。') + '</p>' : '');
 }
 function bracketHtml(D, me, still) {
@@ -2054,7 +2078,7 @@ function bracketHtml(D, me, still) {
 function finalHtml(D, me) {
   return '<h2 class="h-sec">最終順位</h2><div class="final">' + (D.doc.final || []).map(function (f) {
     var st = teamStats(D, f.id);
-    return '<div class="fr' + (f.id === me ? ' me' : '') + '"><div class="pl">' + (f.place || '—') + '</div><div class="nm"><b>' + escn(teamName(D, f.id)) + '</b>' + (memOf(D, f.id) ? '<span class="mem">' + escn(memOf(D, f.id)) + '</span>' : '') + '</div><div class="rec">' + st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗</div></div>';
+    return '<div class="fr' + (f.id === me ? ' me' : '') + '"><div class="pl">' + (f.place || '—') + '</div><div class="nm"><b>' + escn(teamName(D, f.id)) + '</b>' + (memOf(D, f.id) ? '<span class="mem">' + escn(memOf(D, f.id)) + '</span>' : '') + '</div><div class="rec">' + st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗' + (rateJa(D, f.id) ? '<br>' + rateJa(D, f.id) : '') + '</div></div>';
   }).join('') + '</div>';
 }
 
@@ -2639,7 +2663,10 @@ function wzLim(W) {
       if (i <= cur.length) { ok.forEach(function (x) { if (cur.indexOf(x) >= 0 && cur.indexOf(x) < i) return; h += '<button data-act="key" data-i="' + i + '" data-kx="' + x + '" aria-pressed="' + (cur[i] === x) + '">' + KEY_JA[x].replace('取った', '') + '</button>'; }); if (i) h += '<button data-act="key" data-i="' + i + '" data-kx="" aria-pressed="' + !cur[i] + '">なし</button>'; }
       h += '</div>';
     }
-    h += '</div>' + (matchSize(W) === 3 ? '<p class="small muted">' + wb('順位点は、|1試合ごとに|1位2点・|2位1点です。') + '</p>' : '') + '</div>';
+    h += '</div>' + (matchSize(W) === 3 ? '<p class="small muted">' + wb('順位点は、|1試合ごとに|1位2点・|2位1点です。') + '</p>' : '') + (cur.indexOf('wr') >= 0 ? '<p class="small muted">' + wb('勝率は、|勝った数 ÷ 試合数です。|引き分けは|半分の|勝ちと|数えます。') + '</p>' : '') + '</div>';
+    var ge = gamesEach(W, nT());
+    h += q('順位に入る最低の試合数', '<div class="lim">' + seg('v.min', [[true, '決める'], [false, '決めない']], W.minG > 0) + (W.minG ? stepper('minG', W.minG, '試合', 1, Math.max(1, ge.max, W.minG), 1) : '') + '</div>',
+      (W.minG ? '届かない|チームは、|順位なしで|いちばん下に|並びます。' + (hasKo(W) ? '|本戦に|進む数が|足りないときだけ、|そこから|入ります。' : '') : '') + (ge.max ? '|いまの|形式だと、|1チーム|' + (ge.min === ge.max ? ge.max : ge.min + '〜' + ge.max) + '試合です。' : ''));
   }
   h += q('それでも並んだら', seg('tie', [['mo', 'モルック|アウト'], ['jk', 'ジャンケン']], W.tie));
   return h + q('ターン制限（1セット）', '<div class="lim">' + seg('v.turn', [[true, 'あり'], [false, 'なし']], L.turn > 0) + (L.turn ? stepper('lim.turn', L.turn, 'ターン', 1, 50, 1) : '') + '</div>') +
@@ -2679,6 +2706,8 @@ function aRun(D) {
   if (waits.length) h += '<h3 class="ph">第' + cur + '試合の結果待ち<span class="muted">　全体 ' + doneN + ' / ' + D.all.length + '</span></h3>' + waits.map(function (m) { return matchRow(D, m, null, true); }).join('');
   var ties = openTies(D);
   if (ties.length && !D.brs.length) h += '<div class="box" style="border-color:var(--yellow)"><h3>順位が並んでいます</h3><p class="small">' + wb(tieJa(c) + 'を|したら、|順番を|入れてください。|入れなくても|先へ|進めます。') + '</p>' + ties.map(function (t) { return '<div class="row" style="margin-top:8px"><span class="grow nm"><b>' + (D.stand.length > 1 ? letter(t.g) + 'グループ ' : '') + t.rank + '位</b>　' + t.ids.map(function (id) { return escn(teamName(D, id)); }).join('／') + '</span><button class="btn sm" data-act="tie" data-g="' + t.g + '" data-ids="' + t.ids.join(',') + '">順番を入れる</button></div>'; }).join('') + '</div>';
+  var few = D.lgDone && !D.brs.length ? D.stand.reduce(function (a, s) { return a.concat(s.filter(function (r) { return r.few; })); }, []) : [];
+  if (few.length) h += '<div class="note">' + wb('試合数が|' + c.minG + '試合に|届かず、|順位なしの|チームが') + few.length + wb('つ|あります：') + '<span class="nm">' + few.map(function (r) { return escn(teamName(D, r.id)); }).join('、') + '</span>。<br>' + wb('最低の|試合数は|「制限と順位」で|変えられます。') + '</div>';
   h += '<div class="box flat"><h3>途中で変える</h3><div class="chg">';
   var bt = function (act, t, x) { return '<button class="btn sm" data-act="' + act + '" ' + (x || '') + '>' + t + '</button>'; };
   h += bt('edit', '試合の形', 'data-e="match"');
@@ -3049,6 +3078,7 @@ function setW(key, val) {
   else if (key === 'v.pin') { runOp(function (cur) { return OPS.setPin(cur, '', val); }, '').catch(NOP); return; }
   else if (key === 'v.ff') W.ff = val ? { k: 'bo', n: 2 } : null;
   else if (key === 'v.rest') { var i = koParts(W) - 1; W.ko.n[i] = val ? 0 : Math.max(1, (W.ko.n[i - 1] || 1)); }
+  else if (key === 'v.min') W.minG = val ? W.minG || Math.max(1, Math.ceil(gamesEach(W, nT()).min / 2)) : 0;
   else if (key === 'v.turn') W.lim.turn = val ? W.lim.turn || 10 : 0;
   else if (key === 'v.time') W.lim.time = val ? W.lim.time || 45 : 0;
   else if (key === 'ko.k') setKoK(W, val);
@@ -3155,7 +3185,7 @@ function makeImage(kind, D0) {
       var mem = memOf(D, f.id);
       meas.font = '500 24px ' + CF;
       if (mem) wrapText(meas, mem, W - 200).forEach(function (s) { add(s, '500 24px ' + CF, '#565a68', 150, 32); });
-      add(st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗' + '' + (D.cfg.input !== 'win' ? '　総得点 ' + st.pt : ''), '600 24px ' + CF, '#1b7543', 150, 40, { gap: true });
+      add(st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗' + (rateJa(D, f.id) ? '　' + rateJa(D, f.id) : '') + (D.cfg.input !== 'win' ? '　総得点 ' + st.pt : ''), '600 24px ' + CF, '#1b7543', 150, 40, { gap: true });
       /* 1チーム分の枠の高さ */
       var i0 = lines.length - 1; while (i0 >= 0 && lines[i0].place === undefined) i0--;
       var hsum = 0; for (var q = i0; q < lines.length; q++) hsum += lines[q].h;
@@ -3226,7 +3256,7 @@ function makeLeagueImage(D) {
         x.font = '600 16px ' + CF; x.fillStyle = '#565a68'; x.fillText(sub, cx + cw / 2, y + 40); x.textAlign = 'left';
       });
       var rk = D.stand[b.g][i].rank;
-      x.textAlign = 'center'; x.font = '900 30px ' + CF; x.fillStyle = '#d8121a'; x.fillText(String(rk), x0 + nameW + n * cw + cw / 2, y + 16); x.textAlign = 'left';
+      x.textAlign = 'center'; x.font = '900 30px ' + CF; x.fillStyle = '#d8121a'; x.fillText(String(rk || '—'), x0 + nameW + n * cw + cw / 2, y + 16); x.textAlign = 'left';
       y += 64;
     });
     y += 16;

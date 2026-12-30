@@ -260,7 +260,10 @@ function wzLim(W) {
       if (i <= cur.length) { ok.forEach(function (x) { if (cur.indexOf(x) >= 0 && cur.indexOf(x) < i) return; h += '<button data-act="key" data-i="' + i + '" data-kx="' + x + '" aria-pressed="' + (cur[i] === x) + '">' + KEY_JA[x].replace('取った', '') + '</button>'; }); if (i) h += '<button data-act="key" data-i="' + i + '" data-kx="" aria-pressed="' + !cur[i] + '">なし</button>'; }
       h += '</div>';
     }
-    h += '</div>' + (matchSize(W) === 3 ? '<p class="small muted">' + wb('順位点は、|1試合ごとに|1位2点・|2位1点です。') + '</p>' : '') + '</div>';
+    h += '</div>' + (matchSize(W) === 3 ? '<p class="small muted">' + wb('順位点は、|1試合ごとに|1位2点・|2位1点です。') + '</p>' : '') + (cur.indexOf('wr') >= 0 ? '<p class="small muted">' + wb('勝率は、|勝った数 ÷ 試合数です。|引き分けは|半分の|勝ちと|数えます。') + '</p>' : '') + '</div>';
+    var ge = gamesEach(W, nT());
+    h += q('順位に入る最低の試合数', '<div class="lim">' + seg('v.min', [[true, '決める'], [false, '決めない']], W.minG > 0) + (W.minG ? stepper('minG', W.minG, '試合', 1, Math.max(1, ge.max, W.minG), 1) : '') + '</div>',
+      (W.minG ? '届かない|チームは、|順位なしで|いちばん下に|並びます。' + (hasKo(W) ? '|本戦に|進む数が|足りないときだけ、|そこから|入ります。' : '') : '') + (ge.max ? '|いまの|形式だと、|1チーム|' + (ge.min === ge.max ? ge.max : ge.min + '〜' + ge.max) + '試合です。' : ''));
   }
   h += q('それでも並んだら', seg('tie', [['mo', 'モルック|アウト'], ['jk', 'ジャンケン']], W.tie));
   return h + q('ターン制限（1セット）', '<div class="lim">' + seg('v.turn', [[true, 'あり'], [false, 'なし']], L.turn > 0) + (L.turn ? stepper('lim.turn', L.turn, 'ターン', 1, 50, 1) : '') + '</div>') +
@@ -300,6 +303,8 @@ function aRun(D) {
   if (waits.length) h += '<h3 class="ph">第' + cur + '試合の結果待ち<span class="muted">　全体 ' + doneN + ' / ' + D.all.length + '</span></h3>' + waits.map(function (m) { return matchRow(D, m, null, true); }).join('');
   var ties = openTies(D);
   if (ties.length && !D.brs.length) h += '<div class="box" style="border-color:var(--yellow)"><h3>順位が並んでいます</h3><p class="small">' + wb(tieJa(c) + 'を|したら、|順番を|入れてください。|入れなくても|先へ|進めます。') + '</p>' + ties.map(function (t) { return '<div class="row" style="margin-top:8px"><span class="grow nm"><b>' + (D.stand.length > 1 ? letter(t.g) + 'グループ ' : '') + t.rank + '位</b>　' + t.ids.map(function (id) { return escn(teamName(D, id)); }).join('／') + '</span><button class="btn sm" data-act="tie" data-g="' + t.g + '" data-ids="' + t.ids.join(',') + '">順番を入れる</button></div>'; }).join('') + '</div>';
+  var few = D.lgDone && !D.brs.length ? D.stand.reduce(function (a, s) { return a.concat(s.filter(function (r) { return r.few; })); }, []) : [];
+  if (few.length) h += '<div class="note">' + wb('試合数が|' + c.minG + '試合に|届かず、|順位なしの|チームが') + few.length + wb('つ|あります：') + '<span class="nm">' + few.map(function (r) { return escn(teamName(D, r.id)); }).join('、') + '</span>。<br>' + wb('最低の|試合数は|「制限と順位」で|変えられます。') + '</div>';
   h += '<div class="box flat"><h3>途中で変える</h3><div class="chg">';
   var bt = function (act, t, x) { return '<button class="btn sm" data-act="' + act + '" ' + (x || '') + '>' + t + '</button>'; };
   h += bt('edit', '試合の形', 'data-e="match"');
@@ -670,6 +675,7 @@ function setW(key, val) {
   else if (key === 'v.pin') { runOp(function (cur) { return OPS.setPin(cur, '', val); }, '').catch(NOP); return; }
   else if (key === 'v.ff') W.ff = val ? { k: 'bo', n: 2 } : null;
   else if (key === 'v.rest') { var i = koParts(W) - 1; W.ko.n[i] = val ? 0 : Math.max(1, (W.ko.n[i - 1] || 1)); }
+  else if (key === 'v.min') W.minG = val ? W.minG || Math.max(1, Math.ceil(gamesEach(W, nT()).min / 2)) : 0;
   else if (key === 'v.turn') W.lim.turn = val ? W.lim.turn || 10 : 0;
   else if (key === 'v.time') W.lim.time = val ? W.lim.time || 45 : 0;
   else if (key === 'ko.k') setKoK(W, val);

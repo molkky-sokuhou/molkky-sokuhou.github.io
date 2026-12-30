@@ -12,6 +12,7 @@
   - `cards.js` 結果の画像（成績表・全試合・リーグ表）
 - `firebase-config.json` があれば本番の設定として埋め込む（なければ参加者画面は「準備中」、運営画面は練習だけ）
 - 公開の前に必ず：`python3 test/ios_fields.py`（iPhoneの日付欄のはみ出し）と `python3 test/live_gate.py`（本番の画面・「最新にする」）
+- 順位は勝率（勝ち＋引き分け半分 ÷ 試合数）でも決められる。`cfg.minG`＝順位に入る最低の試合数（届かないチームは rank・place が null で最後に並ぶ。画面は「—」）
 - 画面は続けて押しても拡大しない（`touch-action: manipulation`）。入力欄は16px以上を保つ（小さいとiPhoneが拡大する）。`python3 test/no_zoom.py` で確かめる
 - 試験：`node test/engine.test.js`、`node test/ops.test.js`（形式×試合の形×本戦の分け方×人数の通しと、途中変更400通り）、`out/` を http で出してから `python3 test/flow.py`
 

@@ -171,7 +171,7 @@ var ENG = (function () {
       for (var att = 0; att < 300; att++) {
         /* お休みは、まだ休んでいない人から */
         var order = shuffle(ids);
-        if (used < ids.length) order.sort(function (a, b) { return byes[a] - byes[b]; });
+        if (used < ids.length) order.sort(function (a, b) { return byes[b] - byes[a]; });
         var rest = order.slice(used), play = shuffle(order.slice(0, used));
         var groups = [], pos = 0, cost = 0;
         for (var p = 0; p < parts.length; p++) { var g = play.slice(pos, pos + parts[p]); pos += parts[p]; groups.push(g);
@@ -268,7 +268,7 @@ var ENG = (function () {
 
   /* ---------- 順位 ---------- */
   var KEYS = {
-    w: '勝ち数', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決'
+    w: '勝ち数', wr: '勝率', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決'
   };
   /* matches：このリーグの試合（{t, s, pk}）。f：試合の形 */
   function tableRows(teamIds, matches, f) {
@@ -289,10 +289,10 @@ var ENG = (function () {
         else { if (pl === 1) R.w++; else R.l++; R.rp += pl === 1 ? 2 : pl === 2 ? 1 : 0; }
       });
     });
-    Object.keys(rows).forEach(function (id) { var R = rows[id]; R.wins = R.w + R.d / 2; R.sd = R.sw - R.sl; R.pd = R.pt - R.pa; });
+    Object.keys(rows).forEach(function (id) { var R = rows[id]; R.wins = R.w + R.d / 2; R.wr = R.pl ? R.wins / R.pl : 0; R.sd = R.sw - R.sl; R.pd = R.pt - R.pa; });
     return rows;
   }
-  function keyVal(R, k) { return k === 'w' ? R.wins : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
+  function keyVal(R, k) { return k === 'w' ? R.wins : k === 'wr' ? R.wr : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
 
   /* 並べる：keys の順に比べ、並んだら次のキー。h2h は並んだチームどうしの試合だけで勝ち数を比べる。
      最後まで並んだら manual（運営が決めた順）。manual にもなければ同順位（tied:true） */

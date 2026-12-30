@@ -105,6 +105,7 @@ var OPS = {
     if (n < 2) return 'チームが2つ以上必要です';
     if (c.fmt === 'grp' && n < c.lg.groups * 2) return c.lg.groups + 'グループに分けるには、' + (c.lg.groups * 2) + 'チーム以上必要です（いま ' + n + '）';
     if (c.fmt === 'rnd' && c.lg.size === 3 && n < 3) return '3チーム戦には3チーム以上必要です';
+    var ge = gamesEach(c, n); if (hasLeague(c) && c.minG > ge.min) return '順位に入る最低の試合数が' + c.minG + '試合です。この形式だと' + ge.min + '試合までのチームが出るので、' + ge.min + '以下にしてください';
     return koProblem(c, n);
   },
   start: function (doc, cfg, seenRev) {
@@ -172,9 +173,11 @@ var OPS = {
   changeRules: function (doc, W) { /* 制限・順位の決め方 */
     OPS.need(doc, 'run'); var d = clone(doc); d.cfg = fixCfg(d.cfg);
     var k = effKeys(Object.assign({}, d.cfg, { keys: W.keys }));
-    if (d.br.length && k.join() !== effKeys(d.cfg).join()) { if (hasResults(d, 2)) stop('本戦の結果が入っているので、順位の決め方は変えられません'); }
-    var was = effKeys(d.cfg).join(); d.cfg.keys = k; d.cfg.tie = W.tie; d.cfg.lim = clone(W.lim);
-    if (was !== k.join()) { d.st.order = {}; if (d.br.length && hasLeague(d.cfg)) OPS._dropKo(d); }
+    var mg = Math.max(0, num(W.minG, 0)), diff = k.join() !== effKeys(d.cfg).join() || (hasLeague(d.cfg) && mg !== d.cfg.minG);
+    if (d.br.length && diff) { if (hasResults(d, 2)) stop('本戦の結果が入っているので、順位の決め方は変えられません'); }
+    var was = effKeys(d.cfg).join(); d.cfg.keys = k; d.cfg.tie = W.tie; d.cfg.minG = mg; d.cfg.lim = clone(W.lim);
+    if (was !== k.join()) d.st.order = {};
+    if (diff && d.br.length && hasLeague(d.cfg)) OPS._dropKo(d);
     d.rev = newRev(); return d;
   },
   changeCourts: function (doc, n) {

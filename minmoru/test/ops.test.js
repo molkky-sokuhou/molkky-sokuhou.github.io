@@ -91,3 +91,19 @@ console.log('途中変更 400通り ok');
  assert.throws(()=>BK.judgeSubmit(e,i2),/形を変え/);assert.strictEqual(BK.judgeSubmit(e,Object.assign({},it,{op:'p4',base:'p1',s:[{p:[3,50]}]})),'ok');
  const c=op(d,'cutLeague','all',C.resSig(d,1));assert.throws(()=>BK.judgeSubmit(c,i2),/もうありません/);
  assert.throws(()=>OPS.cutLeague(d,'all','x'),/新しい結果/);console.log('送信 ok');}
+
+// 勝率と最低試合数
+{let d=begin(6,{unit:1,fmt:'rr',keys:['wr'],minG:3});const T=C.derive(d).tord,win=(a,b)=>{const D=C.derive(d),m=D.lg.find(m=>m.t.includes(a)&&m.t.includes(b)),i=m.t.indexOf(a);d=op(d,'setResult',m.id,{ev:d.ev,op:'u'+ENG.rid(8),s:[{p:i?[3,50]:[50,3]}],fk:'one'},m.v||'',false);};
+ // T0 3勝0敗、T1 3勝2敗、T2 2勝1敗、T3 1試合1勝、T4・T5 は負け
+ win(T[0],T[1]);win(T[0],T[4]);win(T[0],T[5]);win(T[1],T[4]);win(T[1],T[5]);win(T[1],T[3]);win(T[2],T[1]);win(T[2],T[4]);win(T[5],T[2]);
+ d=op(d,'cutLeague','all',C.resSig(d,1));let s=C.derive(d).stand[0];
+ assert.strictEqual(JSON.stringify(s.map(r=>[T.indexOf(r.id),r.rank]).slice(0,3)),'[[0,1],[2,2],[1,3]]'); // 勝率 100%・66.7%・60%（勝ち数なら T1 が2位）
+ const x=s.find(r=>r.id===T[3]);assert.strictEqual(x.rank,null);assert.strictEqual(x.few,2);assert.strictEqual(s[5].id,T[3]);
+ const f=op(d,'finish');assert.strictEqual(f.final.find(y=>y.id===T[3]).place,null);assert.strictEqual(f.final.filter(y=>y.place===1).length,1);assert.strictEqual(C.summarize(f).ps[f.teams[T[3]].pids[0]].pl,0);
+ const e=op(d,'changeRules',Object.assign({},d.cfg,{minG:0}));assert(C.derive(e).stand[0].every(r=>r.rank));
+ const q=op(op(d,'changeRules',Object.assign({},d.cfg,{minG:3})),'advance',C.fixCfg(Object.assign({},d.cfg,{ko:{k:'top',n:[4,0,0]}})));assert(!q.br[0].seeds.includes(T[3]));
+ const r=op(q,'changeRules',Object.assign({},q.cfg,{minG:1}));assert.strictEqual(r.br.length,0); // 順位が変わるので本戦は出し直し
+ assert.throws(()=>OPS.start(op(OPS.newDay(null),'addPeople',names(4)),cfgOf({unit:1,minG:4})),/最低/);
+ assert.strictEqual(C.pct(2/3),'66.7%');assert.strictEqual(C.pct(.75),'75%');
+ for(let n=4;n<17;n++)for(const [fmt,lg] of lgs.slice(0,6)){const g=begin(n,{unit:1,fmt,lg});if(!g)continue;const D=C.derive(g),cnt=D.tord.map(t=>D.lg.filter(m=>m.t.includes(t)).length),e=C.gamesEach(D.cfg,n);assert(Math.min(...cnt)>=e.min&&Math.max(...cnt)<=e.max,fmt+JSON.stringify(lg)+n+' '+JSON.stringify(e)+cnt);}
+ console.log('勝率・最低試合数 ok');}

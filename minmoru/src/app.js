@@ -212,20 +212,21 @@ function viewStand(D) {
 function standTable(D, rows, gi, me, admin) {
   var c = D.cfg, k3 = matchSize(c) === 3, cuts = {}, acc = 0;
   if (hasKo(c) && c.ko.k !== 'all' && (c.fmt === 'grp' || D.stand.length === 1)) koCounts(c, rows.filter(function (r) { return !r.gone; }).length * (c.fmt === 'grp' ? c.lg.groups : 1)).forEach(function (n) { acc += c.fmt === 'grp' ? Math.round(n / c.lg.groups) : n; cuts[acc] = 1; });
-  var bySet = c.f1.k === 'two' || c.f1.k === 'bo';
+  var showR = D.keys.indexOf('wr') >= 0, live = 0; /* live：残っているチームの何番目か（本戦の境目の線） */
+  var bySet = (c.f1.k === 'two' || c.f1.k === 'bo') && (!showR || D.keys.some(function (k) { return k === 'sw' || k === 'sd'; }));
   var top = rows[0] && rows[0].row, firstKey = D.keys[0];
   var dr = rows.some(function (r) { return r.row.d; }); /* 引き分けの欄を出すか */
-  var head = '<tr><th>順位</th><th style="text-align:left">' + (c.unit === 1 ? '名前' : 'チーム') + '</th><th>' + (k3 ? '1位<br>回数' : dr ? '勝-分-負' : '勝-負') + '</th>' + (k3 ? '<th>順位点</th>' : '') + (bySet ? '<th>取った<br>セット</th>' : '') + (c.input !== 'win' ? '<th>総得点</th>' : '') + '<th>首位<br>との差</th></tr>';
+  var head = '<tr><th>順位</th><th style="text-align:left">' + (c.unit === 1 ? '名前' : 'チーム') + '</th><th>' + (k3 ? '1位<br>回数' : dr ? '勝-分-負' : '勝-負') + '</th>' + (showR ? '<th>勝率</th>' : '') + (k3 ? '<th>順位点</th>' : '') + (bySet ? '<th>取った<br>セット</th>' : '') + (c.input !== 'win' ? '<th>総得点</th>' : '') + (c.minG && k3 ? '<th>試合</th>' : '') + (showR ? '' : '<th>首位<br>との差</th>') + '</tr>';
   var body = rows.map(function (r, i) {
     var R = r.row, gap = top ? kv(top, firstKey) - kv(R, firstKey) : 0;
     if (!R.pl && !(top && top.pl)) gap = 0;
     var gapTxt = i === 0 ? '—' : (firstKey === 'pt' || firstKey === 'pd' ? gap + '点' : firstKey === 'w' ? gap + '勝' : String(gap));
-    var cls = (R.id === me ? 'me' : '') + (cuts[i + 1] && i < rows.length - 1 ? ' cut' : '') + (r.gone ? ' gone' : '');
-    return '<tr class="' + cls + '"><td class="rk">' + r.rank + (r.tie.length ? '<div class="small muted">並び</div>' : '') + '</td><td class="tn"><span class="nm">' + escn(teamName(D, r.id)) + '</span>' + (r.gone ? '<span class="mem">途中で帰りました</span>' : '') + (memOf(D, r.id) ? '<span class="mem nm">' + escn(memOf(D, r.id)) + '</span>' : '') + '</td>' +
-      '<td>' + (k3 ? R.w : dr ? R.w + '-' + R.d + '-' + R.l : R.w + '-' + R.l) + '</td>' + (k3 ? '<td>' + R.rp + '</td>' : '') + (bySet ? '<td>' + R.sw + '</td>' : '') + (c.input !== 'win' ? '<td>' + R.pt + '</td>' : '') + '<td>' + gapTxt + '</td></tr>';
+    var cls = (R.id === me ? 'me' : '') + (!r.gone && cuts[++live] && i < rows.length - 1 ? ' cut' : '') + (r.gone ? ' gone' : '');
+    return '<tr class="' + cls + '"><td class="rk">' + (r.rank || '—') + (r.tie.length ? '<div class="small muted">並び</div>' : '') + '</td><td class="tn"><span class="nm">' + escn(teamName(D, r.id)) + '</span>' + (r.gone ? '<span class="mem">途中で帰りました</span>' : r.few ? '<span class="mem">' + (D.lgDone ? '試合数が不足' : 'あと' + r.few + '試合') + '</span>' : '') + (memOf(D, r.id) ? '<span class="mem nm">' + escn(memOf(D, r.id)) + '</span>' : '') + '</td>' +
+      '<td>' + (k3 ? R.w : dr ? R.w + '-' + R.d + '-' + R.l : R.w + '-' + R.l) + '</td>' + (showR ? '<td style="white-space:nowrap"><b>' + (R.pl ? pct(R.wr) : '—') + '</b></td>' : '') + (k3 ? '<td>' + R.rp + '</td>' : '') + (bySet ? '<td>' + R.sw + '</td>' : '') + (c.input !== 'win' ? '<td>' + R.pt + '</td>' : '') + (c.minG && k3 ? '<td>' + R.pl + '</td>' : '') + (showR ? '' : '<td>' + gapTxt + '</td>') + '</tr>';
   }).join('');
   var anyTie = D.lgDone && rows.some(function (r) { return r.tie.length; });
-  return (D.stand.length > 1 ? '<h3 style="margin:14px 0 6px">' + letter(gi) + 'グループ</h3>' : '') + '<div class="tblwrap"><table class="tbl">' + head + body + '</table></div>' +
+  return (D.stand.length > 1 ? '<h3 style="margin:14px 0 6px">' + letter(gi) + 'グループ</h3>' : '') + '<div class="tblwrap"><table class="tbl' + (showR ? ' rate' : '') + '">' + head + body + '</table></div>' +
     (anyTie ? '<p class="small muted">' + wb('同じ|順位の|チームは、|決め方で|差が|つかなかった|ところです。|' + tieJa(c) + 'の|結果を|運営が|入れると|決まります。') + '</p>' : '');
 }
 function bracketHtml(D, me, still) {
@@ -238,7 +239,7 @@ function bracketHtml(D, me, still) {
 function finalHtml(D, me) {
   return '<h2 class="h-sec">最終順位</h2><div class="final">' + (D.doc.final || []).map(function (f) {
     var st = teamStats(D, f.id);
-    return '<div class="fr' + (f.id === me ? ' me' : '') + '"><div class="pl">' + (f.place || '—') + '</div><div class="nm"><b>' + escn(teamName(D, f.id)) + '</b>' + (memOf(D, f.id) ? '<span class="mem">' + escn(memOf(D, f.id)) + '</span>' : '') + '</div><div class="rec">' + st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗</div></div>';
+    return '<div class="fr' + (f.id === me ? ' me' : '') + '"><div class="pl">' + (f.place || '—') + '</div><div class="nm"><b>' + escn(teamName(D, f.id)) + '</b>' + (memOf(D, f.id) ? '<span class="mem">' + escn(memOf(D, f.id)) + '</span>' : '') + '</div><div class="rec">' + st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗' + (rateJa(D, f.id) ? '<br>' + rateJa(D, f.id) : '') + '</div></div>';
   }).join('') + '</div>';
 }
 

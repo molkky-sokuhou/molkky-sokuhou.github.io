@@ -39,7 +39,7 @@ function defCfg() {
     lg: { times: 1, groups: 2, rounds: 4, size: 2 },
     ko: { k: 'none', n: [4, 0, 0], third: false },
     f1: { k: 'one' }, f2: [{ k: 'one' }, { k: 'one' }, { k: 'one' }], ff: null, r100: 'pts',
-    input: 'pts', keys: ['w', 'sw', 'pt'], tie: 'mo', courts: 4,
+    input: 'pts', keys: ['w', 'sw', 'pt'], tie: 'mo', minG: 0, courts: 4,
     lim: { turn: 0, time: 0, end: 'this', r37: false }
   };
 }
@@ -52,6 +52,7 @@ function fixCfg(c) {
   if (!Array.isArray(c.keys) || !c.keys.length) c.keys = d.keys.slice();
   c.unit = Math.max(1, Math.min(8, num(c.unit, 2)));
   c.courts = Math.max(1, Math.min(40, num(c.courts, 4)));
+  c.minG = Math.max(0, Math.floor(num(c.minG, 0))); /* 順位に入る最低の試合数。0＝決めない */
   if (c.fmt === 'ko') c.ko.k = 'all';
   return c;
 }
@@ -72,7 +73,7 @@ function formKey(f) { return f.k + (f.n || '') + (f.r || ''); }
 
 /* 使える順位の決め方（入れ方・チーム数で使えないものを外す） */
 function keyOptions(c) {
-  var ks = ['w', 'rp', 'sw', 'sd', 'pt', 'pd', 'h2h'];
+  var ks = ['w', 'wr', 'rp', 'sw', 'sd', 'pt', 'pd', 'h2h'];
   return ks.filter(function (k) {
     if (c.input === 'win' && (k === 'pt' || k === 'pd')) return false;
     if (matchSize(c) === 3 && (k === 'pd' || k === 'h2h')) return false;
@@ -85,9 +86,17 @@ function effKeys(c) {
   var k = (c.keys || []).map(function (x) { return three && x === 'w' ? 'rp' : !three && x === 'rp' ? 'w' : x; }).filter(function (x, i, a) { return ok.indexOf(x) >= 0 && a.indexOf(x) === i; });
   return k.length ? k.slice(0, 3) : [three ? 'rp' : 'w'];
 }
-var KEY_JA = { w: '勝ち数', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決' };
+var KEY_JA = { w: '勝ち数', wr: '勝率', rp: '順位点', sw: '取ったセット数', sd: 'セットの差', pt: '総得点', pd: '得失点差', h2h: '直接対決' };
 function tieJa(c) { return c.tie === 'jk' ? 'ジャンケン' : 'モルックアウト'; }
-function howRank(c) { return effKeys(c).map(function (k) { return KEY_JA[k]; }).join(' → ') + ' → 並んだら' + tieJa(c); }
+function howRank(c) { return effKeys(c).map(function (k) { return KEY_JA[k]; }).join(' → ') + ' → 並んだら' + tieJa(c) + (c.minG ? '。' + c.minG + '試合以上で順位に入る' : ''); }
+function pct(v) { var x = Math.round(v * 1000) / 10; return (x % 1 ? x.toFixed(1) : x) + '%'; }
+/* 1チームの試合数の見込み（いちばん少ないチームと、いちばん多いチーム） */
+function gamesEach(c, N) {
+  if (N < 2 || !hasLeague(c)) return { min: 0, max: 0 };
+  if (c.fmt === 'rnd') { var u = ENG.partsFor(N, matchSize(c)).reduce(function (a, b) { return a + b; }, 0) * c.lg.rounds / N; return { min: Math.floor(u), max: Math.ceil(u) }; }
+  var g = c.fmt === 'grp' ? c.lg.groups : 1, t = c.lg.times || 1;
+  return { min: Math.max(0, (Math.floor(N / g) - 1) * t), max: (Math.ceil(N / g) - 1) * t };
+}
 
 function unitName(u) { return u === 1 ? '個人戦' : u === 2 ? 'ペア戦' : u + '人チーム戦'; }
 function leagueJa(c) {
@@ -157,13 +166,17 @@ function derive(doc) {
     /* 途中で帰ったチームは、残っているチームの下に並べる */
     var ms = lg.filter(function (m) { return (m.g || 0) === gi && !m.xc; });
     var rows = ENG.rankTeams(g, ms, full(cfg, cfg.f1), keys, (st.order || {})[gi] || []);
-    if (!g.some(out)) return rows;
-    var act = rows.filter(function (r) { return !out(r.id); }), gone = rows.filter(function (r) { return out(r.id); });
-    act.forEach(function (r) { if (r.tie.length) { r.tie = r.tie.filter(function (x) { return !out(x); }); if (r.tie.length < 2) r.tie = []; } });
+    /* 最低の試合数に届いていないチームは、いちばん下に順位なしで並べる */
+    var low = {}; rows.forEach(function (r) { if (r.row.pl < cfg.minG) low[r.id] = 1; });
+    var skip = function (id) { return out(id) || !!low[id]; };
+    if (!g.some(skip)) return rows;
+    var act = rows.filter(function (r) { return !skip(r.id); }), gone = rows.filter(function (r) { return out(r.id) && !low[r.id]; }), few = rows.filter(function (r) { return low[r.id]; });
+    act.forEach(function (r) { if (r.tie.length) { r.tie = r.tie.filter(function (x) { return !skip(x); }); if (r.tie.length < 2) r.tie = []; } });
     var seen = {}; act.forEach(function (r) { if (r.tie.length) { var k = r.tie.join(); seen[k] = seen[k] || r.tie; r.tie = seen[k]; } });
     act.forEach(function (r, i) { r.rank = i && r.tie.length && act[i - 1].tie === r.tie ? act[i - 1].rank : i + 1; });
     gone.forEach(function (r, i) { r.rank = act.length + i + 1; r.tie = []; r.gone = true; });
-    return act.concat(gone);
+    few.forEach(function (r) { r.rank = null; r.tie = []; r.few = cfg.minG - r.row.pl; r.gone = out(r.id); });
+    return act.concat(gone, few);
   });
   (doc.br || []).forEach(function (b, bi) {
     var fin = b.b.filter(function (x) { return !x.third; }).reduce(function (a, x) { return !a || x.kr > a.kr ? x : a; }, null);
@@ -190,18 +203,23 @@ function derive(doc) {
   D.allDone = all.length > 0 && all.every(function (m) { return m.ev.done; });
   return D;
 }
-function kv(R, k) { return k === 'w' ? R.wins : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
+/* 勝率で決めるゲームで、その組の勝率（予選だけのゲームの成績に添える） */
+function rateJa(D, id) {
+  if (D.keys.indexOf('wr') < 0 || D.brs.length) return '';
+  var t = ''; D.stand.forEach(function (s) { s.forEach(function (r) { if (r.id === id && r.row.pl) t = '勝率' + pct(r.row.wr); }); }); return t;
+}
+function kv(R, k) { return k === 'w' ? R.wins : k === 'wr' ? R.wr : k === 'rp' ? R.rp : k === 'sw' ? R.sw : k === 'sd' ? R.sd : k === 'pt' ? R.pt : k === 'pd' ? R.pd : 0; }
 
 /* 予選の順番（全部のチーム）。グループが複数なら、グループの中の順位 → 決め方の順に比べる */
 function leagueOrder(D) {
   if (D.stand.length <= 1) return (D.stand[0] || []).map(function (r) { return { id: r.id, place: r.rank, gone: r.gone }; });
   var keys = D.keys.filter(function (k) { return k !== 'h2h'; }), rows = [];
-  D.stand.forEach(function (s, gi) { s.forEach(function (r, i) { rows.push({ id: r.id, gr: r.gone ? 999 : i, rk: r.rank, r: r.row, g: gi, gone: r.gone }); }); });
+  D.stand.forEach(function (s, gi) { s.forEach(function (r, i) { rows.push({ id: r.id, gr: r.few ? 1000 : r.gone ? 999 : i, rk: r.rank, r: r.row, g: gi, gone: r.gone, few: r.few }); }); });
   rows.sort(function (a, b) { if (a.gr !== b.gr) return a.gr - b.gr; for (var i = 0; i < keys.length; i++) { var d = kv(b.r, keys[i]) - kv(a.r, keys[i]); if (d) return d; } return a.g - b.g; });
   var out = [];
   rows.forEach(function (x, i) {
     var p = rows[i - 1], same = p && p.rk === x.rk && !p.gone === !x.gone && keys.every(function (k) { return kv(p.r, k) === kv(x.r, k); });
-    out.push({ id: x.id, place: same ? out[i - 1].place : i + 1, gone: x.gone });
+    out.push({ id: x.id, place: x.few ? null : same ? out[i - 1].place : i + 1, gone: x.gone });
   });
   return out;
 }
@@ -250,7 +268,7 @@ function finalPlaces(D) {
   });
   if (hasLeague(D.cfg)) {
     var lo = leagueOrder(D).filter(function (x) { return !inKo[x.id]; });
-    lo.forEach(function (x, i) { var p = i > 0 && x.place === lo[i - 1].place ? lo[i - 1].out : base + i + 1; x.out = p; res.push({ id: x.id, place: p }); });
+    lo.forEach(function (x, i) { var p = x.place === null ? null : i > 0 && x.place === lo[i - 1].place ? lo[i - 1].out : base + i + 1; x.out = p; res.push({ id: x.id, place: p }); });
   }
   res.sort(function (a, b) { return (a.place || 999) - (b.place || 999); });
   return res;

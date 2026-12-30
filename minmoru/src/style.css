@@ -137,6 +137,8 @@ button.mrow { cursor: pointer; }
 .tbl th, .tbl td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; font-size: .9375rem; }
 .tbl th { background: var(--panel-2); font-weight: 900; font-size: .8125rem; line-height: 1.3; }
 .tbl td.tn { text-align: left; font-weight: 800; }
+.tbl.rate th, .tbl.rate td { padding-inline: 4px; }
+.tbl.rate td.tn { min-width: 4.6em; }
 .tbl td.tn .mem { display: block; font-weight: 500; color: var(--muted); font-size: .8125rem; }
 .tbl td.rk { font-weight: 900; font-size: 1.1rem; width: 40px; }
 .tbl tr.me td { background: var(--me); }

@@ -48,7 +48,7 @@ function makeImage(kind, D0) {
       var mem = memOf(D, f.id);
       meas.font = '500 24px ' + CF;
       if (mem) wrapText(meas, mem, W - 200).forEach(function (s) { add(s, '500 24px ' + CF, '#565a68', 150, 32); });
-      add(st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗' + '' + (D.cfg.input !== 'win' ? '　総得点 ' + st.pt : ''), '600 24px ' + CF, '#1b7543', 150, 40, { gap: true });
+      add(st.w + '勝' + (st.d ? st.d + '分' : '') + st.l + '敗' + (rateJa(D, f.id) ? '　' + rateJa(D, f.id) : '') + (D.cfg.input !== 'win' ? '　総得点 ' + st.pt : ''), '600 24px ' + CF, '#1b7543', 150, 40, { gap: true });
       /* 1チーム分の枠の高さ */
       var i0 = lines.length - 1; while (i0 >= 0 && lines[i0].place === undefined) i0--;
       var hsum = 0; for (var q = i0; q < lines.length; q++) hsum += lines[q].h;
@@ -119,7 +119,7 @@ function makeLeagueImage(D) {
         x.font = '600 16px ' + CF; x.fillStyle = '#565a68'; x.fillText(sub, cx + cw / 2, y + 40); x.textAlign = 'left';
       });
       var rk = D.stand[b.g][i].rank;
-      x.textAlign = 'center'; x.font = '900 30px ' + CF; x.fillStyle = '#d8121a'; x.fillText(String(rk), x0 + nameW + n * cw + cw / 2, y + 16); x.textAlign = 'left';
+      x.textAlign = 'center'; x.font = '900 30px ' + CF; x.fillStyle = '#d8121a'; x.fillText(String(rk || '—'), x0 + nameW + n * cw + cw / 2, y + 16); x.textAlign = 'left';
       y += 64;
     });
     y += 16;
