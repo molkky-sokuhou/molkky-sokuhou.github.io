@@ -20,7 +20,7 @@
 html { -webkit-text-size-adjust: 100%; font-size: 100%; }
 html[data-fs="1"] { font-size: 112.5%; }
 html[data-fs="2"] { font-size: 125%; }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; touch-action: manipulation; } /* 続けて押しても拡大しない（2本指の拡大は残す） */
 [hidden] { display: none !important; }
 body {
   margin: 0; font-family: var(--f); font-weight: 500; font-size: 1rem; line-height: 1.7; color: var(--ink);

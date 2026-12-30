@@ -529,6 +529,8 @@ document.addEventListener('visibilitychange', function () {
 function switchMode(m) { S.mode = m; LS.set('mm_mode_prev', m); if (m === 'admin' && typeof adminEnter === 'function') adminEnter(); else { subscribe(); render(); } window.scrollTo(0, 0); }
 function boot() {
   applyLook();
+  /* iPhone の2回押し拡大の念押し（touch-action が効かない場面の備え） */
+  document.addEventListener('dblclick', function (e) { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) e.preventDefault(); }, { passive: false });
   verBusy = function () { return Object.keys(SENDING).length ? 'send' : S.mode === 'admin' && typeof A !== 'undefined' && A.dirty ? 'setup' : (SHEET ? 'sheet' : (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) ? 'typing' : '')); };
   var admin = window.__PREVIEW ? LS.get('mm_mode_prev', 'view') === 'admin' : /\/admin\/?$/.test(location.pathname) || window.__ADMIN;
   if (!admin && !FIREBASE_CONFIG && !window.__PREVIEW && !/[?&]demo=1/.test(location.search)) {

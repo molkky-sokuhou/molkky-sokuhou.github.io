@@ -27,7 +27,7 @@
 html { -webkit-text-size-adjust: 100%; font-size: 100%; }
 html[data-fs="1"] { font-size: 112.5%; }
 html[data-fs="2"] { font-size: 125%; }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; touch-action: manipulation; } /* 続けて押しても拡大しない（2本指の拡大は残す） */
 [hidden] { display: none !important; }
 body {
   margin: 0; font-family: var(--f); font-weight: 500; font-size: 1rem; line-height: 1.7; color: var(--ink);
@@ -1002,7 +1002,7 @@ var BK = (function () {
 
 /* みんもる：共通（設定の既定値・大会の中身の読み解き・文言） */
 'use strict';
-var VER = "2026.12.28-7";
+var VER = "2026.12.30-1";
 var RULES_NO = 2;
 /* Firebase の設定（プロジェクトを作ったら入れる）。null のあいだは練習だけ */
 var FIREBASE_CONFIG = {"apiKey": "AIzaSyD1MRkqV8jkIpR7kvhNGoTFSPFkoTe7IZk", "authDomain": "minmoru-17d18.firebaseapp.com", "projectId": "minmoru-17d18", "storageBucket": "minmoru-17d18.firebasestorage.app", "messagingSenderId": "589805030560", "appId": "1:589805030560:web:fce85700d9a2ddc3188dc5", "cid": "589805030560-j9p5nems6ojhlbk3vv5aq4i38o0q2blg.apps.googleusercontent.com"};
@@ -1796,7 +1796,7 @@ function mapHtml(m, opts) {
 /* ---------- 版の自動切り替え ---------- */
 var verBusy = null; // 入れ替えを待つ理由を返す関数（送信中など）
 function checkVersion(manual) {
-  if (window.__PREVIEW || VER === "2026.12.28-7" || location.protocol === 'file:') return;
+  if (window.__PREVIEW || VER === "2026.12.30-1" || location.protocol === 'file:') return;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || !j.v || j.v === VER) return;
     var why = verBusy && verBusy();
@@ -2345,6 +2345,8 @@ document.addEventListener('visibilitychange', function () {
 function switchMode(m) { S.mode = m; LS.set('mm_mode_prev', m); if (m === 'admin' && typeof adminEnter === 'function') adminEnter(); else { subscribe(); render(); } window.scrollTo(0, 0); }
 function boot() {
   applyLook();
+  /* iPhone の2回押し拡大の念押し（touch-action が効かない場面の備え） */
+  document.addEventListener('dblclick', function (e) { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) e.preventDefault(); }, { passive: false });
   verBusy = function () { return Object.keys(SENDING).length ? 'send' : S.mode === 'admin' && typeof A !== 'undefined' && A.dirty ? 'setup' : (SHEET ? 'sheet' : (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) ? 'typing' : '')); };
   var admin = window.__PREVIEW ? LS.get('mm_mode_prev', 'view') === 'admin' : /\/admin\/?$/.test(location.pathname) || window.__ADMIN;
   if (!admin && !FIREBASE_CONFIG && !window.__PREVIEW && !/[?&]demo=1/.test(location.search)) {
