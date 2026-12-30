@@ -283,7 +283,7 @@ import {initializeAuth,indexedDBLocalPersistence,browserLocalPersistence,browser
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,getDocsFromServer,getDocFromServer,runTransaction,onSnapshot,terminate,clearIndexedDbPersistence,setDoc,updateDoc,deleteDoc,writeBatch,query,where,orderBy,limit,arrayUnion,arrayRemove} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 {
 window.bootUp=1;
-const VERSION='2026.12.28-1';
+const VERSION='2026.12.30-1';
 const CFG={"book": "tokumol", "fund": "金庫（現金）", "places": ["金庫（現金）", "銀行口座"], "fundAlias": ["会のお金"], "people": ["マルック", "会長"], "opening": true, "bigLabel": "会のお金の残高（精算をすべて済ませた後）", "inCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "outCats": ["大会・イベント", "グッズ・制作物", "協賛・寄付", "普及・体験会", "大会との受け渡し", "その他"], "link": {"book": "torikera", "cat": "大会との受け渡し", "otherCat": "会との受け渡し", "otherShort": "大会", "otherFund": "大会の封筒"}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -493,7 +493,7 @@ function mirrorOf(b,book){return{...(b.by?{by:b.by}:{}),...(b.edited?{edited:b.e
 function partnerRef(id,book){return F.doc(fs,'choubo',book,'entries',id)}
 function partnerOf(b,book,userMemo,selfBook=BOOK){const out=b.type==='out',self=CFG.multi?taiName(selfBook):'徳モル';
  return{date:b.date,type:out?'in':'out',amount:b.amount,cat:L.otherCat,memo:userMemo||(self+(out?'から':'へ')),who:CFG.multi?(b.otherWho||L.otherFund):L.otherFund,receipt:true,settled:false,createdAt:b.createdAt,link:CFG.multi?selfBook:'tokumol',...(CFG.multi?{}:{otherWho:b.who}),...(b.by?{by:b.by}:{}),...(b.edited?{edited:b.edited}:{})}}
-function fail(err){const c=err&&err.code;console.error(err);if(c==='permission-denied'){note('このアカウントには記入の許可がありません。マルックさんに「記入できる人」へ追加してもらってください。締めた年度の記録を変えようとしたときも、この表示になります。')}else toast('保存できませんでした。もう一度試してください。')}
+function fail(err){const c=err&&err.code;console.error(err);if(c==='permission-denied'){note('このアカウントには記入の許可がありません。マルックさんに「記入できる人」へ追加してもらってください。締めた年度の記録を変えようとしたときも、この表示になります。');toast('許可がないため保存できませんでした。くわしくは画面のいちばん上に出ています')}else toast('保存できませんでした。もう一度試してください。')}
 
 /* 記録 */
 function sorted(){return entries.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''))}
@@ -577,7 +577,11 @@ function renderSum(){
 function hashStr(t){let a=0x811c9dc5,b=0x01000193;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=Math.imul(b^c,2246822519)>>>0}return a.toString(36)+b.toString(36)}
 const netOf=items=>items.reduce((s,x)=>s+(x.type==='out'?x.amount:-x.amount),0);
 const keyOf=items=>items.map(x=>x.id+':'+x.amount+':'+x.type).sort().join('|');
-$('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=b.dataset.p,book=BOOK;
+/* 返事が来ないまま待ち続けない（iPhoneで画面に戻った直後などに起きる）。時間切れは電波なしと同じ扱い */
+const inTime=(p,ms)=>{let t;return Promise.race([p,new Promise((_,x)=>{t=setTimeout(()=>x({code:'unavailable'}),ms)})]).finally(()=>clearTimeout(t))};
+let settling=false;
+$('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return;if(settling){toast('前の精算を確かめています。少し待ってください');return}settling=true;try{await settleOne(b.dataset.p)}finally{settling=false}};
+async function settleOne(p){const book=BOOK;
  /* 確認の前に、対象の記録と金額を決めておき、確定のときに変わっていないか確かめる */
  const items=entries.filter(x=>pend(x)&&x.who===p),key=keyOf(items),v=netOf(items);
  let src=null,res;
@@ -592,9 +596,11 @@ $('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return
  const now=entries.filter(x=>pend(x)&&x.who===p);
  if(book!==BOOK||keyOf(now)!==key){toast('確かめている間に記録が変わりました。もう一度確かめてください');return}
  /* 電波があれば、サーバーの記録とも比べてから済みにする */
- try{const srv=await Promise.all(items.map(x=>F.getDocFromServer(F.doc(fs,'choubo',book,'entries',x.id))));
+ toast('確かめています…');
+ try{const srv=await inTime(Promise.all(items.map(x=>F.getDocFromServer(F.doc(fs,'choubo',book,'entries',x.id)))),4000);
   if(srv.some((d,k)=>!d.exists()||Number(d.data().amount)!==items[k].amount||d.data().type!==items[k].type||d.data().who!==p||d.data().settled)){toast('別の端末で記録が変わっています。届くのを待ってから、もう一度確かめてください');return}}
  catch(err){if(err&&err.code!=='unavailable'){fail(err);return}}
+ if(book!==BOOK||keyOf(entries.filter(x=>pend(x)&&x.who===p))!==key){toast('確かめている間に記録が変わりました。もう一度確かめてください');return}
  /* 同じ記録の組を精算すると、どの端末でも同じ番号になる（2台で押しても、徳モル側は1件） */
  const sid='s'+hashStr(book+'|'+p+'|'+key);
  const bt=F.writeBatch(fs);items.forEach(x=>bt.update(F.doc(fs,'choubo',book,'entries',x.id),{settled:true,settledAt:today(),settledBy:stamp(),...(src?{settledFrom:src,settleId:sid}:{})}));
@@ -602,7 +608,7 @@ $('#settle').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return
  /* 金庫から返した・金庫に入れた分は、徳モル出納帳にも入れる */
  const toK=src==='kinko'||src==='bank';
  if(toK)bt.set(F.doc(fs,'choubo','tokumol','entries',sid),{by:stamp(),date:today(),type:v>0?'out':'in',amount:Math.abs(v),cat:'大会・イベント',memo:taiName(book)+'：'+p+'さん'+(v>0?'へ立て替えの返金':'から預かったお金'),who:KMAP[SRCK[src]],receipt:true,settled:false,createdAt:new Date().toISOString(),mirror:book});
- bt.commit().catch(fail);toast(p+'さんの精算を済みにしました'+(toK?'（徳モル出納帳にも入れました）':''))};
+ bt.commit().catch(fail);toast(p+'さんの精算を済みにしました'+(toK?'（徳モル出納帳にも入れました）':''))}
 /* 設定は、変えた項目だけを書く。まだ届いていないうちは書かない（はじめの残高などを初期値で上書きしない） */
 let setLoaded=false,setHas=false,queued=[];
 async function saveSettings(patch){
