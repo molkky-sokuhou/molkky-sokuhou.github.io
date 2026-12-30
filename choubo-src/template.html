@@ -149,7 +149,7 @@ table.rep{width:100%;border-collapse:collapse;margin:6px 0 14px;font-variant-num
 .toast button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid currentColor;background:none;color:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
 dialog{border:0;border-radius:12px;padding:20px;width:min(92vw,440px);background:var(--paper);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog p{margin:0 0 16px;white-space:pre-line}
+dialog p{margin:0 0 16px;white-space:pre-line;overflow-wrap:anywhere}
 dialog .go{margin-top:0}
 textarea{width:100%;min-height:160px;max-width:100%;font:13px/1.5 ui-monospace,monospace;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px}
 @media (prefers-reduced-motion:no-preference){.toast.on{animation:up .2s ease-out}@keyframes up{from{transform:translate(-50%,12px);opacity:0}}}
@@ -393,7 +393,18 @@ const amountInput=$('#amount');
 const toNum=s=>Number(String(s).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^\d]/g,''))||0;
 amountInput.oninput=()=>{const n=toNum(amountInput.value);amountInput.value=n?n.toLocaleString('ja-JP'):''};
 function resetForm(){editing=null;form={t:form.t,cat:null,who:CFG.fund};amountInput.value='';$('#memo').value='';$('#date').value=today();$('#receipt').checked=false;$('#otherWho').value='';$('#keepP').checked=false;$('#save').textContent='記入する';$('#editBtns').hidden=true;$('#byInfo').hidden=true;$('#unsetBox').hidden=true;$('#hisBox').hidden=true;renderForm()}
-function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;if(e.mirror&&!CFG.multi){toast('「'+taiName(e.mirror)+'」の大会精算で記入した記録です。直すときは大会精算から直してください');return}editing=e;form.linkBook=e.link&&!CFG.multi?e.link:null;const ow=isPerson(e.who)&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund),to:e.to||null,linkBook:e.link&&!CFG.multi?e.link:null};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;{const parts=[];if(e.by)parts.push('記入：'+e.by.name+' '+whenStr(e.by.at)+(e.by.how?'（'+e.by.how+'）':''));if(e.edited)parts.push('直した：'+e.edited.name+' '+whenStr(e.edited.at));if(e.settled&&e.settledBy)parts.push('精算：'+e.settledBy.name+' '+whenStr(e.settledBy.at));$('#byInfo').textContent=parts.join(' ／ ');$('#byInfo').hidden=!parts.length}$('#unsetBox').hidden=!(e.settled&&e.who&&e.who!==CFG.fund)||(isClosed(e.settledAt||e.date));renderForm();show('add');showHistory(e.id)}
+/* 大会精算から入った記録は、ここでは直せないので中身だけを見せる。精算の記録なら、元の立て替え・預かりも出す */
+const ymd=d=>String(d||'').split('-').map(Number).join('/');
+function showMirror(e){
+ const L1=[`${e.memo||e.cat}`,'',`日付：${ymd(e.date)}`,`金額：${yen(e.amount)}（${e.type==='in'?'収入':'支出'}）`,`分類：${e.cat||'なし'}`,`お金：${e.who||''}`,`領収書：${e.receipt?'あり':'なし'}`];
+ if(e.by)L1.push(`記入：${e.by.name} ${whenStr(e.by.at)}`);if(e.edited)L1.push(`直した：${e.edited.name} ${whenStr(e.edited.at)}`);if(e.pending)L1.push('まだ送信待ちです');
+ const tai=taiName(e.mirror),head=L1.join('\n'),foot=x=>`\n\n「${tai}」の大会精算から入った記録です。直すときは、大会精算の「記録」で${x?'上の元の記録を開いて「精算を取り消す」を押してください。':'同じ記録を開いてください。'}`;
+ const text=head+foot(false);ask(text,'閉じる');$('#dlgNo').hidden=true;$('#dlgYes').focus();
+ F.getDocs(F.query(F.collection(fs,'choubo',e.mirror,'entries'),F.where('settleId','==',e.id))).then(q=>{
+  const xs=q.docs.map(d=>d.data()).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  if(!xs.length||!$('#dlg').open||$('#dlgT').textContent!==text)return;
+  $('#dlgT').textContent=head+'\n\n元の記録\n'+xs.map(x=>`${ymd(x.date)} ${x.memo||x.cat} ${yen(x.amount)}（${x.who}さんの${x.type==='out'?'立て替え':'預かり'}、領収書${x.receipt?'あり':'なし'}）`).join('\n')+foot(true)}).catch(()=>{})}
+function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;if(e.mirror&&!CFG.multi){showMirror(e);return}editing=e;form.linkBook=e.link&&!CFG.multi?e.link:null;const ow=isPerson(e.who)&&!people().includes(e.who);form={t:e.type,cat:e.cat,who:ow?OTHER:(e.who||CFG.fund),to:e.to||null,linkBook:e.link&&!CFG.multi?e.link:null};$('#otherWho').value=ow?e.who:'';$('#keepP').checked=false;amountInput.value=Number(e.amount).toLocaleString('ja-JP');$('#memo').value=e.memo||'';$('#date').value=e.date||today();$('#receipt').checked=!!e.receipt;$('#save').textContent='直した内容で保存';$('#editBtns').hidden=false;{const parts=[];if(e.by)parts.push('記入：'+e.by.name+' '+whenStr(e.by.at)+(e.by.how?'（'+e.by.how+'）':''));if(e.edited)parts.push('直した：'+e.edited.name+' '+whenStr(e.edited.at));if(e.settled&&e.settledBy)parts.push('精算：'+e.settledBy.name+' '+whenStr(e.settledBy.at));$('#byInfo').textContent=parts.join(' ／ ');$('#byInfo').hidden=!parts.length}$('#unsetBox').hidden=!(e.settled&&e.who&&e.who!==CFG.fund)||(isClosed(e.settledAt||e.date));renderForm();show('add');showHistory(e.id)}
 $('#cancelEdit').onclick=()=>{resetForm();show('list')};
 $('#delBtn').onclick=async()=>{if(!editing)return;
  /* 消す相手は、確認の前に決めておく（確認中に大会を切り替えても、別の帳簿を消さない） */
@@ -660,6 +671,7 @@ function makeDemo(){
  put('tokumol','link1','2026-12-01','out',30000,'大会との受け渡し','トリケラスリーへ（準備金）','会のお金',true,false,'torikera');
  put('torikera','link1','2026-12-01','in',30000,'会との受け渡し','徳モルから（準備金）','大会の封筒',true,false,'tokumol');
  st['choubo/torikera/entries/t2'].mirror='tokumol';put('tokumol','t2','2027-02-10','out',22000,'大会・イベント','トリケラスリー2歩目：北公園の使用料','会のお金',true);st['choubo/tokumol/entries/t2'].mirror='torikera';
+ st['choubo/tdemo1/entries/u9']={date:'2026-09-14',type:'out',amount:11209,cat:'賞品・記念品',memo:'駄菓子と景品',who:'会長',receipt:true,settled:true,settledAt:'2026-12-02',settledFrom:'kinko',settleId:'sdemo'};put('tokumol','sdemo','2026-12-02','out',11209,'大会・イベント','渦潮2.0：会長さんへ立て替えの返金','会のお金',true);st['choubo/tokumol/entries/sdemo'].mirror='tdemo1';
  st['choubo/_index/taikai/torikera']={name:'トリケラスリー2歩目',done:false,at:1,budget:60000};st['choubo/_index/taikai/tdemo1']={name:'渦潮2.0',done:true,at:0};
  put('tdemo1','u1','2026-09-14','in',36000,'参加費','参加費（24名）','会長',true,true);put('tdemo1','u2','2026-09-14','out',12000,'賞品・記念品','優勝トロフィー','会長',true,true);
  st['choubo/tokumol/settings/main']={people:['マルック','会長'],openings:{'金庫（現金）':22000,'銀行口座':30000}};
